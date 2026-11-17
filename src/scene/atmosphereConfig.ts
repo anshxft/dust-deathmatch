@@ -1,0 +1,27 @@
+export type Quality = 'high' | 'low'
+
+export function pickQuality(env: { isMobile: boolean; cores: number; override?: Quality | null }): Quality {
+  if (env.override) return env.override
+  return env.isMobile || env.cores <= 4 ? 'low' : 'high'
+}
+
+/** Wrap v into [center - half, center + half) so particles follow the camera without popping. */
+export function wrapAround(v: number, center: number, half: number): number {
+  const size = half * 2
+  const rel = v - (center - half)
+  return center - half + (((rel % size) + size) % size)
+}
+
+export function detectQuality(): Quality {
+  if (typeof window === 'undefined') return 'high'
+  const param = new URLSearchParams(window.location.search).get('quality')
+  const override = param === 'high' || param === 'low' ? param : null
+  const isMobile =
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches
+  return pickQuality({ isMobile, cores: navigator.hardwareConcurrency ?? 8, override })
+}
+
+export const QUALITY = {
+  high: { dust: 2600, tumbleweeds: 6, shadowMap: 2048, postFx: true, dpr: [1, 1.75] as [number, number] },
+  low: { dust: 500, tumbleweeds: 3, shadowMap: 1024, postFx: false, dpr: [0.75, 1] as [number, number] },
+} as const
