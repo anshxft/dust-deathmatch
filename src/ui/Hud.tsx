@@ -79,7 +79,7 @@ export function ClickToPlay() {
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
       <div className="text-center text-[#f4ead8] [text-shadow:0_2px_6px_#000]">
         <div className="text-4xl font-bold tracking-wide">Click to play</div>
-        <div className="mt-3 text-sm opacity-80">WASD move · Mouse aim · Click shoot · R reload · Space jump · Ctrl crouch · Shift walk · Esc pause</div>
+        <div className="mt-3 text-sm opacity-80">WASD move · Mouse aim · Click shoot · R reload · Space jump · Shift sprint · Ctrl crouch · C walk · Esc pause</div>
       </div>
     </div>
   )

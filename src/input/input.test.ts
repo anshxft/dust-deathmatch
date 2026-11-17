@@ -16,7 +16,10 @@ describe('inputFromState', () => {
   it('maps actions', () => {
     expect(inputFromState(k('Space'), false).jump).toBe(true)
     expect(inputFromState(k('ControlLeft'), false).crouch).toBe(true)
-    expect(inputFromState(k('ShiftLeft'), false).walk).toBe(true)
+    expect(inputFromState(k('ShiftLeft'), false).sprint).toBe(true)
+    expect(inputFromState(k('ShiftLeft'), false).walk).toBe(false)
+    expect(inputFromState(k('KeyC'), false).walk).toBe(true)
+    expect(inputFromState(k('KeyC'), false).crouch).toBe(false)
     expect(inputFromState(k('KeyR'), false).reload).toBe(true)
     expect(inputFromState(k(), true).fire).toBe(true)
     expect(inputFromState(k(), false).fire).toBe(false)

@@ -13,6 +13,7 @@ export type PlayerHandle = {
   isOnGround: () => boolean
   isCrouching: () => boolean
   isWalking: () => boolean
+  isSprinting: () => boolean
   addLookKick: (yaw: number, pitch: number) => void
   input: () => MoveInput
 }
@@ -28,6 +29,8 @@ const CAPSULE_RADIUS = 0.35
 const FOOT_TO_CENTER = CAPSULE_HALF + CAPSULE_RADIUS
 const MAX_DT = 1 / 30
 const STEP_DISTANCE = 2.2
+const BASE_FOV = 75
+const SPRINT_FOV = 83
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 
 export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) {
@@ -45,6 +48,7 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
   const eyeHeight = useRef<number>(MOVE.eyeStand)
   const jumpHeld = useRef(false)
   const stepDist = useRef(0)
+  const sprinting = useRef(false)
 
   const controllerRef = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
   useEffect(() => {
@@ -69,6 +73,7 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
     isOnGround: () => grounded.current,
     isCrouching: () => input.current.crouch,
     isWalking: () => input.current.walk,
+    isSprinting: () => sprinting.current,
     addLookKick: (y, p) => {
       yaw.current += y
       pitch.current = THREE.MathUtils.clamp(pitch.current + p, -PITCH_LIMIT, PITCH_LIMIT)
@@ -97,7 +102,14 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
       wish[0] /= len
       wish[1] /= len
     }
-    const maxSpeed = inp.crouch ? MOVE.crouchSpeed : inp.walk ? MOVE.walkSpeed : MOVE.runSpeed
+    sprinting.current = inp.sprint && inp.forward > 0 && !inp.crouch && !inp.walk && !inp.fire
+    const maxSpeed = inp.crouch
+      ? MOVE.crouchSpeed
+      : inp.walk
+        ? MOVE.walkSpeed
+        : sprinting.current
+          ? MOVE.sprintSpeed
+          : MOVE.runSpeed
     velH.current = nextVelocity(velH.current, wish, grounded.current, maxSpeed, dt)
 
     if (grounded.current && inp.jump && !jumpHeld.current) velY.current = MOVE.jumpSpeed
@@ -128,7 +140,7 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
     const horizSpeed = Math.hypot(velH.current[0], velH.current[1])
     if (grounded.current && !inp.walk && !inp.crouch && horizSpeed > MOVE.walkSpeed + 0.5) {
       stepDist.current += horizSpeed * dt
-      if (stepDist.current >= STEP_DISTANCE) {
+      if (stepDist.current >= (sprinting.current ? STEP_DISTANCE * 1.3 : STEP_DISTANCE)) {
         stepDist.current = 0
         sfx.play('step')
       }
@@ -139,6 +151,14 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
     camera.position.set(next.x, next.y - FOOT_TO_CENTER + eyeHeight.current, next.z)
     camera.rotation.order = 'YXZ'
     camera.rotation.set(pitch.current, yaw.current, 0)
+
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const targetFov = sprinting.current && horizSpeed > MOVE.runSpeed ? SPRINT_FOV : BASE_FOV
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8)
+        camera.updateProjectionMatrix()
+      }
+    }
   })
 
   return (

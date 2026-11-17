@@ -4,6 +4,7 @@ export type MoveInput = {
   jump: boolean
   crouch: boolean
   walk: boolean
+  sprint: boolean
   fire: boolean
   reload: boolean
 }
@@ -16,8 +17,9 @@ export function inputFromState(keys: ReadonlySet<string>, mouseDown: boolean): M
     forward: axis(keys, ['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']),
     right: axis(keys, ['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
     jump: keys.has('Space'),
-    crouch: keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyC'),
-    walk: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    crouch: keys.has('ControlLeft') || keys.has('ControlRight'),
+    walk: keys.has('KeyC'),
+    sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
     fire: mouseDown,
     reload: keys.has('KeyR'),
   }

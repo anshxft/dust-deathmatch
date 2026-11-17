@@ -1,5 +1,6 @@
 export const MOVE = {
-  runSpeed: 7.0,
+  runSpeed: 7.5,
+  sprintSpeed: 11.0,
   walkSpeed: 3.6,
   crouchSpeed: 2.7,
   accel: 40,

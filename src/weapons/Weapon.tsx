@@ -86,7 +86,8 @@ export function Weapon({ player }: Props) {
     const inp = pl.input()
 
     const before = gun.current
-    const { state, shots } = tickGun(before, RIFLE, gunDt(rawDt), inp.fire, inp.reload)
+    const sprinting = pl.isSprinting()
+    const { state, shots } = tickGun(before, RIFLE, gunDt(rawDt), inp.fire && !sprinting, inp.reload)
     gun.current = state
     if (state.reloadLeft > 0 && before.reloadLeft === 0) sfx.play('reload')
 
@@ -139,7 +140,7 @@ export function Weapon({ player }: Props) {
     if (vm) {
       vm.position.copy(camera.position)
       vm.quaternion.copy(camera.quaternion)
-      const reloadDip = state.reloadLeft > 0 ? 0.12 : 0
+      const reloadDip = state.reloadLeft > 0 ? 0.12 : sprinting ? 0.08 : 0
       vm.translateX(0.22)
       vm.translateY(-0.2 - reloadDip)
       vm.translateZ(-0.45 + kick.current * 0.04)
