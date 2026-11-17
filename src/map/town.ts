@@ -1,0 +1,119 @@
+import { buildBuilding, stairs, type BuildingDef, type Solid, type Vec3 } from './building'
+
+/** Grey-box western town. North = -z, south = +z. Main street runs N–S along x = 0. */
+
+export const TOWN_BOUNDS = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 }
+
+const WOOD = '#a88a64'
+const WOOD_DARK = '#7a6248'
+const ADOBE = '#c4a27a'
+const ROCK = '#8e7a64'
+const CRATE = '#8a6a44'
+
+// West row faces the street through east-side doors; back doors open to the west alley.
+const westRow: BuildingDef[] = [
+  { x: -13, z: -30, w: 10, d: 14, floors: 2, color: WOOD, doors: [{ side: 'e', at: 0 }, { side: 'w', at: 3 }], windows: [{ side: 'e', at: -4, floor: 1 }, { side: 'e', at: 4, floor: 1 }, { side: 'n', at: 0, floor: 1 }] }, // saloon
+  { x: -13, z: -12, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'e', at: 0 }, { side: 's', at: 2 }], windows: [{ side: 'e', at: 3, floor: 0 }] }, // general store
+  { x: -13, z: 4, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'e', at: 0 }, { side: 'w', at: -2 }], windows: [{ side: 'e', at: -3, floor: 0 }] }, // bank
+  { x: -13, z: 22, w: 10, d: 14, floors: 1, color: WOOD_DARK, doors: [{ side: 'e', at: 2 }, { side: 'e', at: -3 }, { side: 'w', at: 0 }] }, // stable
+]
+
+// East row faces the street through west-side doors; back doors open to the east alley.
+const eastRow: BuildingDef[] = [
+  { x: 13, z: -28, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'w', at: 0 }, { side: 'e', at: 2 }], windows: [{ side: 'w', at: 3, floor: 0 }] }, // sheriff office
+  { x: 13, z: -10, w: 10, d: 14, floors: 2, color: WOOD, doors: [{ side: 'w', at: 0 }, { side: 'e', at: -3 }], windows: [{ side: 'w', at: -4, floor: 1 }, { side: 'w', at: 4, floor: 1 }, { side: 's', at: 0, floor: 1 }] }, // hotel
+  { x: 13, z: 8, w: 8, d: 8, floors: 1, color: WOOD_DARK, doors: [{ side: 'w', at: 0 }], windows: [{ side: 's', at: 0, floor: 0 }] }, // barber
+  { x: 13, z: 24, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'w', at: -2 }, { side: 'n', at: 0 }], windows: [{ side: 'w', at: 2, floor: 0 }] }, // telegraph
+]
+
+function box(pos: Vec3, size: Vec3, color: string): Solid {
+  return { pos, size, color }
+}
+
+function waterTower(): Solid[] {
+  const top = 6
+  const out: Solid[] = [box([0, top - 0.15, -50], [5, 0.3, 5], WOOD_DARK)]
+  for (const [lx, lz] of [[-2.2, -52.2], [2.2, -52.2], [-2.2, -47.8], [2.2, -47.8]] as const) {
+    out.push(box([lx, (top - 0.3) / 2, lz], [0.4, top - 0.3, 0.4], WOOD_DARK))
+  }
+  // low railings on north, east and west edges for cover
+  out.push(box([0, top + 0.5, -52.4], [5, 1, 0.2], WOOD), box([-2.4, top + 0.5, -50], [0.2, 1, 5], WOOD), box([2.4, top + 0.5, -50], [0.2, 1, 5], WOOD))
+  // stairs climbing north from the street up to the platform's south edge
+  out.push(...stairs(0, -38.5, -1, top, 1.4, WOOD))
+  return out
+}
+
+function trainStation(): Solid[] {
+  const out: Solid[] = [box([38, 0.5, -10], [4, 1, 50], '#9a8670')] // platform
+  out.push(...stairs(38, 16.5, -1, 1, 3, '#9a8670')) // steps up to the platform's south end
+  out.push(box([38, 2.6, -28], [3, 2.2, 6], WOOD)) // ticket booth
+  out.push(box([44, 1.9, -18], [3, 3.8, 12], '#6e4b33'), box([44, 1.9, 2], [3, 3.8, 12], '#5f5045')) // wagon cars
+  out.push(box([43, 0.08, 0], [0.2, 0.16, 110], '#4a4038'), box([45, 0.08, 0], [0.2, 0.16, 110], '#4a4038')) // rails
+  return out
+}
+
+function windmillYard(): Solid[] {
+  const out: Solid[] = [box([-45, 5, -10], [3, 10, 3], WOOD_DARK), box([-45, 10, -8.4], [0.4, 7, 0.2], WOOD), box([-45, 10, -8.4], [7, 0.4, 0.2], WOOD)]
+  // low fence around the yard with gaps
+  out.push(box([-45, 0.6, -20], [16, 1.2, 0.2], WOOD), box([-45, 0.6, 0], [10, 1.2, 0.2], WOOD), box([-53, 0.6, -10], [0.2, 1.2, 20], WOOD))
+  out.push(box([-41, 0.7, -14], [2, 1.4, 1.2], WOOD), box([-48, 0.7, -4], [1.4, 1.4, 1.4], CRATE)) // trough, crate
+  return out
+}
+
+function streetCover(): Solid[] {
+  return [
+    box([-3, 0.8, -20], [2, 1.6, 4], WOOD_DARK), // wagon
+    box([4, 0.6, -2], [1.2, 1.2, 1.2], CRATE),
+    box([5.2, 0.6, -2], [1.2, 1.2, 1.2], CRATE),
+    box([4.6, 1.8, -2], [1.2, 1.2, 1.2], CRATE),
+    box([-4, 0.45, 12], [0.8, 0.9, 0.8], '#6b4a2e'), // barrels
+    box([-4, 0.45, 13], [0.8, 0.9, 0.8], '#6b4a2e'),
+    box([3, 0.8, 30], [2, 1.6, 4], WOOD_DARK), // wagon
+    box([0, 1, 42], [6, 2, 1.2], ADOBE), // well wall at south square
+    box([-28, 0.6, -18], [1.2, 1.2, 1.2], CRATE), // west alley
+    box([28, 0.6, 16], [1.2, 1.2, 1.2], CRATE), // east alley
+    box([-30, 1.5, 40], [8, 3, 6], ROCK), // rocks south-west
+    box([30, 1.2, 46], [6, 2.4, 5], ROCK), // rocks south-east
+    box([-32, 1.2, -46], [6, 2.4, 6], ROCK), // rocks north-west
+  ]
+}
+
+function boundary(): Solid[] {
+  const { minX, maxX, minZ, maxZ } = TOWN_BOUNDS
+  const len = maxX - minX + 4
+  const h = 8
+  return [
+    box([minX - 1, h / 2, 0], [2, h, len], ROCK),
+    box([maxX + 1, h / 2, 0], [2, h, len], ROCK),
+    box([0, h / 2, minZ - 1], [len, h, 2], ROCK),
+    box([0, h / 2, maxZ + 1], [len, h, 2], ROCK),
+  ]
+}
+
+export const TOWN_SOLIDS: Solid[] = [
+  ...westRow.flatMap(buildBuilding),
+  ...eastRow.flatMap(buildBuilding),
+  ...waterTower(),
+  ...trainStation(),
+  ...windmillYard(),
+  ...streetCover(),
+  ...boundary(),
+]
+
+const Y = 1.0
+export const TOWN_SPAWNS: Array<{ pos: Vec3; yaw: number }> = [
+  { pos: [0, Y, -32], yaw: Math.PI },
+  { pos: [0, Y, 20], yaw: 0 },
+  { pos: [0, Y, 52], yaw: 0 },
+  { pos: [-21, Y, -40], yaw: Math.PI },
+  { pos: [-21, Y, -5], yaw: 0 },
+  { pos: [-21, Y, 32], yaw: 0 },
+  { pos: [21, Y, -40], yaw: Math.PI },
+  { pos: [21, Y, 0], yaw: 0 },
+  { pos: [21, Y, 34], yaw: 0 },
+  { pos: [-45, Y, 12], yaw: Math.PI / 2 },
+  { pos: [-48, Y, -32], yaw: Math.PI / 2 },
+  { pos: [30, Y, -48], yaw: -Math.PI / 2 },
+  { pos: [32, Y, 30], yaw: -Math.PI / 2 },
+  { pos: [-14, Y, 50], yaw: 0 },
+]
