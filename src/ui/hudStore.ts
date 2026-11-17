@@ -9,10 +9,14 @@ export type HudState = {
   spread: number
   speed: number
   aiming: boolean
+  scoped: boolean
+  aimFov: number
+  gunName: string
+  slot: number
   hit: { kind: HitKind; at: number } | null
 }
 
-let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, aiming: false, hit: null }
+let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, aiming: false, scoped: false, aimFov: 50, gunName: 'Rifle', slot: 0, hit: null }
 const listeners = new Set<() => void>()
 
 export function setHud(patch: Partial<HudState>): void {
@@ -21,6 +25,10 @@ export function setHud(patch: Partial<HudState>): void {
   if (!changed) return
   state = next
   listeners.forEach((l) => l())
+}
+
+export function getHud(): HudState {
+  return state
 }
 
 export function useHud<T>(select: (s: HudState) => T): T {

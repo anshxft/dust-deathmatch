@@ -22,4 +22,7 @@ export const RIFLE: GunSpec = {
   spreadCrouchMult: 0.6,
   recoil: pattern,
   recoilResetSec: 0.35,
+  auto: true,
+  aimSpreadMult: 0.35,
+  aimFov: 50,
 }

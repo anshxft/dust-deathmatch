@@ -13,6 +13,10 @@ export type GunSpec = {
   spreadCrouchMult: number
   recoil: ReadonlyArray<readonly [number, number]>
   recoilResetSec: number
+  /** true = holds fire; false = one shot per click */
+  auto: boolean
+  aimSpreadMult: number
+  aimFov: number
 }
 
 export type GunState = {
@@ -21,6 +25,7 @@ export type GunState = {
   cooldown: number
   shotIndex: number
   sinceLastShot: number
+  triggerHeld: boolean
 }
 
 /** Longest frame the gun simulates: real time at low FPS, but no burst after a backgrounded tab. */
@@ -31,7 +36,7 @@ export function gunDt(rawDt: number): number {
 }
 
 export function initGun(spec: GunSpec): GunState {
-  return { ammo: spec.magSize, reloadLeft: 0, cooldown: 0, shotIndex: 0, sinceLastShot: Infinity }
+  return { ammo: spec.magSize, reloadLeft: 0, cooldown: 0, shotIndex: 0, sinceLastShot: Infinity, triggerHeld: false }
 }
 
 /** Advance the gun by dt. Frame-rate independent: may fire several shots in one long tick. */
@@ -44,6 +49,8 @@ export function tickGun(
 ): { state: GunState; shots: number } {
   const interval = 60 / spec.rpm
   let { ammo, reloadLeft, cooldown, shotIndex, sinceLastShot } = state
+  const pressedNow = wantFire && !state.triggerHeld
+  const canFire = spec.auto ? wantFire : pressedNow
   let shots = 0
   let time = dt
 
@@ -63,7 +70,7 @@ export function tickGun(
 
   if (reloadLeft === 0 && time > 0) {
     cooldown -= time
-    while (wantFire && ammo > 0 && cooldown <= 0) {
+    while (canFire && ammo > 0 && cooldown <= 0 && (spec.auto || shots === 0)) {
       ammo -= 1
       shots += 1
       shotIndex += 1
@@ -76,7 +83,7 @@ export function tickGun(
   sinceLastShot = shots > 0 ? 0 : sinceLastShot + dt
   if (sinceLastShot >= spec.recoilResetSec) shotIndex = 0
 
-  return { state: { ammo, reloadLeft, cooldown, shotIndex, sinceLastShot }, shots }
+  return { state: { ammo, reloadLeft, cooldown, shotIndex, sinceLastShot, triggerHeld: wantFire }, shots }
 }
 
 export function spreadFor(

@@ -25,5 +25,8 @@ describe('inputFromState', () => {
     expect(inputFromState(k(), false).fire).toBe(false)
     expect(inputFromState(k(), false, true).aim).toBe(true)
     expect(inputFromState(k(), false).aim).toBe(false)
+    expect(inputFromState(k('Digit1'), false).slot).toBe(0)
+    expect(inputFromState(k('Digit3'), false).slot).toBe(2)
+    expect(inputFromState(k(), false).slot).toBeNull()
   })
 })

@@ -20,6 +20,32 @@ export function AimDot() {
   return <div className="pointer-events-none absolute left-1/2 top-1/2 h-[4px] w-[4px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff4a3a] shadow-[0_0_3px_#000]" />
 }
 
+export function ScopeOverlay() {
+  return (
+    <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(circle at center, transparent 0 33vmin, #000 33.3vmin)' }}>
+      <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-black/80" />
+      <div className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-black/80" />
+    </div>
+  )
+}
+
+const SLOTS = ['Rifle', 'Pistol', 'Sniper']
+
+export function WeaponBar({ active, name }: { active: number; name: string }) {
+  return (
+    <div className="pointer-events-none absolute bottom-6 left-8 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
+      <div className="mb-1 text-2xl font-bold uppercase tracking-wider">{name}</div>
+      <div className="flex gap-2 text-xs">
+        {SLOTS.map((label, i) => (
+          <span key={label} className={i === active ? 'rounded bg-[#c98a3e]/80 px-2 py-0.5 text-black' : 'rounded px-2 py-0.5 opacity-60'}>
+            {i + 1} {label}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 const markerColor: Record<HitKind, string> = { body: '#ffffff', head: '#ff4a3a', kill: '#ff4a3a' }
 
 export function HitMarker({ kind, at }: { kind: HitKind | null; at: number }) {
@@ -63,9 +89,13 @@ export function Hud() {
   const reloading = useHud((s) => s.reloading)
   const hit = useHud((s) => s.hit)
   const aiming = useHud((s) => s.aiming)
+  const scoped = useHud((s) => s.scoped)
+  const gunName = useHud((s) => s.gunName)
+  const slot = useHud((s) => s.slot)
   return (
     <>
-      {aiming ? <AimDot /> : <Crosshair spread={spread} />}
+      {scoped ? <ScopeOverlay /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
+      <WeaponBar active={slot} name={gunName} />
       <HitMarker kind={hit?.kind ?? null} at={hit?.at ?? 0} />
       <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />
     </>
@@ -84,7 +114,7 @@ export function ClickToPlay() {
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
       <div className="text-center text-[#f4ead8] [text-shadow:0_2px_6px_#000]">
         <div className="text-4xl font-bold tracking-wide">Click to play</div>
-        <div className="mt-3 text-sm opacity-80">WASD move · Mouse aim · Click shoot · R reload · Space jump · Right-click zoom · Shift sprint · Ctrl crouch · C walk · Esc pause</div>
+        <div className="mt-3 text-sm opacity-80">WASD move · Mouse aim · Click shoot · R reload · Space jump · Right-click zoom · 1/2/3 or wheel switch gun · Shift sprint · Ctrl crouch · C walk · Esc pause</div>
       </div>
     </div>
   )

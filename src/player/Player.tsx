@@ -6,6 +6,7 @@ import { sfx } from '../audio/sfx'
 import { useInput } from '../input/useInput'
 import type { MoveInput } from '../input/input'
 import { MOVE, nextVelocity } from './movement'
+import { getHud } from '../ui/hudStore'
 
 export type PlayerHandle = {
   getEye: () => { position: THREE.Vector3; direction: THREE.Vector3 }
@@ -17,6 +18,7 @@ export type PlayerHandle = {
   isAiming: () => boolean
   addLookKick: (yaw: number, pitch: number) => void
   input: () => MoveInput
+  takeWheel: () => number
 }
 
 type Props = {
@@ -32,7 +34,6 @@ const MAX_DT = 1 / 30
 const STEP_DISTANCE = 2.2
 const BASE_FOV = 75
 const SPRINT_FOV = 83
-const AIM_FOV = 50
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 
 export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) {
@@ -40,7 +41,7 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
   const canvas = useThree((s) => s.gl.domElement)
   const { world, rapier } = useRapier()
   const body = useRef<RapierRigidBody>(null)
-  const { input, look } = useInput(canvas)
+  const { input, look, wheel } = useInput(canvas)
 
   const yaw = useRef(0)
   const pitch = useRef(0)
@@ -82,6 +83,11 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
       pitch.current = THREE.MathUtils.clamp(pitch.current + p, -PITCH_LIMIT, PITCH_LIMIT)
     },
     input: () => input.current,
+    takeWheel: () => {
+      const w = wheel.current
+      wheel.current = 0
+      return w
+    },
   }))
 
   useFrame((_, rawDt) => {
@@ -160,7 +166,7 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
     camera.rotation.set(pitch.current, yaw.current, 0)
 
     if (camera instanceof THREE.PerspectiveCamera) {
-      const targetFov = inp.aim ? AIM_FOV : sprinting.current && horizSpeed > MOVE.runSpeed ? SPRINT_FOV : BASE_FOV
+      const targetFov = inp.aim ? getHud().aimFov : sprinting.current && horizSpeed > MOVE.runSpeed ? SPRINT_FOV : BASE_FOV
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * (inp.aim ? 14 : 8))
         camera.updateProjectionMatrix()

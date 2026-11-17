@@ -1,5 +1,5 @@
 /** Procedural placeholder sounds (WebAudio). Self-made, no asset files. Replace with recorded CC0 sounds in polish. */
-export type SfxName = 'shot' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step'
+export type SfxName = 'shot' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
@@ -68,6 +68,10 @@ export const sfx = {
         burst(a, t, 0.04, 2500, 0.3, 'highpass')
         burst(a, t + 0.6, 0.05, 2000, 0.3, 'highpass')
         burst(a, t + 1.9, 0.06, 2200, 0.35, 'highpass')
+        break
+      case 'switch':
+        burst(a, t, 0.03, 3000, 0.25, 'highpass')
+        burst(a, t + 0.12, 0.04, 1800, 0.25, 'highpass')
         break
       case 'step':
         burst(a, t, 0.07, 400, 0.25)

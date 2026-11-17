@@ -10,6 +10,7 @@ export function useInput(target: HTMLElement | null) {
   const aimDown = useRef(false)
   const input = useRef<MoveInput>(inputFromState(keys.current, false))
   const look = useRef<LookDelta>({ dx: 0, dy: 0 })
+  const wheel = useRef(0)
 
   useEffect(() => {
     if (!target) return
@@ -53,6 +54,9 @@ export function useInput(target: HTMLElement | null) {
       if (!locked()) return
       look.current = { dx: look.current.dx + e.movementX, dy: look.current.dy + e.movementY }
     }
+    const onWheel = (e: WheelEvent) => {
+      if (locked()) wheel.current += Math.sign(e.deltaY)
+    }
     const onContextMenu = (e: MouseEvent) => e.preventDefault()
     const onLockChange = () => {
       if (!locked()) clear()
@@ -65,6 +69,7 @@ export function useInput(target: HTMLElement | null) {
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('blur', clear)
     target.addEventListener('contextmenu', onContextMenu)
+    window.addEventListener('wheel', onWheel, { passive: true })
     document.addEventListener('pointerlockchange', onLockChange)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
@@ -74,9 +79,10 @@ export function useInput(target: HTMLElement | null) {
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('blur', clear)
       target.removeEventListener('contextmenu', onContextMenu)
+      window.removeEventListener('wheel', onWheel)
       document.removeEventListener('pointerlockchange', onLockChange)
     }
   }, [target])
 
-  return { input, look }
+  return { input, look, wheel }
 }

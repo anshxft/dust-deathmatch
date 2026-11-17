@@ -6,7 +6,7 @@ import { sfx } from '../audio/sfx'
 import { setHud } from '../ui/hudStore'
 import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
-import { RIFLE } from './rifle'
+import { DRAW_SEC, LOADOUT, nextSlot } from './loadout'
 import { damageTarget } from './targets'
 
 type Props = { player: RefObject<PlayerHandle | null> }
@@ -14,13 +14,15 @@ type Props = { player: RefObject<PlayerHandle | null> }
 const DECALS = 64
 const PUFFS = 24
 const MUZZLE_SEC = 0.05
-const AIM_SPREAD_MULT = 0.35
 
 type Puff = { mesh: THREE.Mesh; life: number }
 
 export function Weapon({ player }: Props) {
   const { camera, scene } = useThree()
-  const gun = useRef<GunState>(initGun(RIFLE))
+  const guns = useRef<GunState[]>(LOADOUT.map((g) => initGun(g.spec)))
+  const slot = useRef(0)
+  const drawLeft = useRef(0)
+  const models = useRef<Array<THREE.Group | null>>([])
   const kick = useRef(0)
   const aimBlend = useRef(0)
   const muzzle = useRef(0)
@@ -87,19 +89,34 @@ export function Weapon({ player }: Props) {
     const dt = Math.min(rawDt, 1 / 30)
     const inp = pl.input()
 
-    const before = gun.current
+    // weapon switching: number keys or mouse wheel
+    const wanted = inp.slot ?? nextSlot(slot.current, LOADOUT.length, pl.takeWheel())
+    if (wanted !== slot.current) {
+      const prev = guns.current[slot.current]
+      guns.current[slot.current] = { ...prev, reloadLeft: 0, triggerHeld: true } // switching cancels reload
+      slot.current = wanted
+      drawLeft.current = DRAW_SEC
+      sfx.play('switch')
+    }
+    drawLeft.current = Math.max(0, drawLeft.current - dt)
+    const entry = LOADOUT[slot.current]
+    const spec = entry.spec
+
+    const before = guns.current[slot.current]
     const sprinting = pl.isSprinting()
-    const { state, shots } = tickGun(before, RIFLE, gunDt(rawDt), inp.fire && !sprinting, inp.reload)
-    gun.current = state
+    const canShoot = !sprinting && drawLeft.current === 0
+    const { state, shots } = tickGun(before, spec, gunDt(rawDt), inp.fire && canShoot, inp.reload)
+    guns.current[slot.current] = state
     if (state.reloadLeft > 0 && before.reloadLeft === 0) sfx.play('reload')
 
     const speed = pl.getSpeed()
     const aiming = pl.isAiming()
     aimBlend.current += ((aiming ? 1 : 0) - aimBlend.current) * Math.min(1, dt * 14)
-    const spread = spreadFor(RIFLE, speed, pl.isOnGround(), pl.isCrouching(), pl.isWalking()) * (aiming ? AIM_SPREAD_MULT : 1)
+    const spread = spreadFor(spec, speed, pl.isOnGround(), pl.isCrouching(), pl.isWalking()) * (aiming ? spec.aimSpreadMult : 1)
+    const scoped = entry.id === 'sniper' && aimBlend.current > 0.7
 
     for (let s = 0; s < shots; s += 1) {
-      const [ky, kp] = recoilAt(RIFLE, before.shotIndex + s)
+      const [ky, kp] = recoilAt(spec, before.shotIndex + s)
       pl.addLookKick(ky, kp)
       const eye = pl.getEye()
       const dir = applySpread(eye.direction, spread, Math.random)
@@ -113,7 +130,7 @@ export function Weapon({ player }: Props) {
       if (!hit) continue
       spawnImpact(hit.point, hit.normal, hit.targetId !== null)
       if (hit.targetId) {
-        const res = damageTarget(hit.targetId, damageFor(RIFLE, hit.distance, hit.isHead), hit.isHead)
+        const res = damageTarget(hit.targetId, damageFor(spec, hit.distance, hit.isHead), hit.isHead)
         if (res !== 'ignored') {
           sfx.play(res === 'kill' ? 'kill' : hit.isHead ? 'headshot' : 'hit')
           setHud({ hit: { kind: res === 'kill' ? 'kill' : hit.isHead ? 'head' : 'body', at: performance.now() } })
@@ -123,11 +140,15 @@ export function Weapon({ player }: Props) {
 
     setHud({
       ammo: state.ammo,
-      mag: RIFLE.magSize,
+      mag: spec.magSize,
       reloading: state.reloadLeft > 0,
       spread: Math.round(spread * 1000) / 1000,
       speed: Math.round(speed * 10) / 10,
       aiming,
+      scoped,
+      aimFov: spec.aimFov,
+      gunName: entry.name,
+      slot: slot.current,
     })
 
     // effects
@@ -145,7 +166,10 @@ export function Weapon({ player }: Props) {
     if (vm) {
       vm.position.copy(camera.position)
       vm.quaternion.copy(camera.quaternion)
-      const reloadDip = state.reloadLeft > 0 ? 0.12 : sprinting ? 0.08 : 0
+      const reloadDip = state.reloadLeft > 0 ? 0.12 : sprinting ? 0.08 : drawLeft.current * 0.5
+      models.current.forEach((m, i) => {
+        if (m) m.visible = i === slot.current && !scoped
+      })
       const a = aimBlend.current
       vm.translateX(0.22 * (1 - a))
       vm.translateY(THREE.MathUtils.lerp(-0.2, -0.105, a) - reloadDip)
@@ -155,14 +179,43 @@ export function Weapon({ player }: Props) {
 
   return (
     <group ref={viewmodel}>
-      <mesh>
-        <boxGeometry args={[0.07, 0.09, 0.6]} />
-        <meshStandardMaterial color="#2d2f33" metalness={0.6} roughness={0.4} />
-      </mesh>
-      <mesh position={[0, -0.09, 0.08]}>
-        <boxGeometry args={[0.05, 0.14, 0.06]} />
-        <meshStandardMaterial color="#3a2a1c" />
-      </mesh>
+      {/* rifle */}
+      <group ref={(g) => { models.current[0] = g }}>
+        <mesh>
+          <boxGeometry args={[0.07, 0.09, 0.6]} />
+          <meshStandardMaterial color="#2d2f33" metalness={0.6} roughness={0.4} />
+        </mesh>
+        <mesh position={[0, -0.09, 0.08]}>
+          <boxGeometry args={[0.05, 0.14, 0.06]} />
+          <meshStandardMaterial color="#3a2a1c" />
+        </mesh>
+      </group>
+      {/* pistol */}
+      <group ref={(g) => { models.current[1] = g }} visible={false} position={[0, 0.02, 0.12]}>
+        <mesh>
+          <boxGeometry args={[0.05, 0.07, 0.22]} />
+          <meshStandardMaterial color="#3b3d42" metalness={0.5} roughness={0.45} />
+        </mesh>
+        <mesh position={[0, -0.08, 0.06]} rotation-x={0.25}>
+          <boxGeometry args={[0.045, 0.12, 0.05]} />
+          <meshStandardMaterial color="#4a3020" />
+        </mesh>
+      </group>
+      {/* sniper */}
+      <group ref={(g) => { models.current[2] = g }} visible={false}>
+        <mesh>
+          <boxGeometry args={[0.06, 0.08, 0.85]} />
+          <meshStandardMaterial color="#3d4a33" metalness={0.3} roughness={0.6} />
+        </mesh>
+        <mesh position={[0, 0.075, 0.02]} rotation-x={Math.PI / 2}>
+          <cylinderGeometry args={[0.025, 0.025, 0.3, 12]} />
+          <meshStandardMaterial color="#1c1c1e" metalness={0.7} roughness={0.3} />
+        </mesh>
+        <mesh position={[0, -0.08, 0.18]}>
+          <boxGeometry args={[0.05, 0.12, 0.2]} />
+          <meshStandardMaterial color="#5a3d26" />
+        </mesh>
+      </group>
       <mesh ref={flash} position={[0, 0.01, -0.34]} visible={false}>
         <sphereGeometry args={[0.05, 8, 6]} />
         <meshBasicMaterial color="#ffd27a" />

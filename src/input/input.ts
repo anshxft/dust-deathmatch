@@ -8,6 +8,8 @@ export type MoveInput = {
   fire: boolean
   aim: boolean
   reload: boolean
+  /** 0-based weapon slot from number keys, or null */
+  slot: number | null
 }
 
 const axis = (keys: ReadonlySet<string>, plus: string[], minus: string[]): number =>
@@ -24,5 +26,6 @@ export function inputFromState(keys: ReadonlySet<string>, mouseDown: boolean, ai
     fire: mouseDown,
     aim: aimDown,
     reload: keys.has('KeyR'),
+    slot: keys.has('Digit1') ? 0 : keys.has('Digit2') ? 1 : keys.has('Digit3') ? 2 : null,
   }
 }
