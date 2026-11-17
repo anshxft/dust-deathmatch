@@ -13,10 +13,16 @@ export type HudState = {
   aimFov: number
   gunName: string
   slot: number
+  hp: number
+  dead: boolean
+  respawnIn: number
+  hurtAt: number
+  kills: number
+  deaths: number
   hit: { kind: HitKind; at: number } | null
 }
 
-let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, aiming: false, scoped: false, aimFov: 50, gunName: 'Rifle', slot: 0, hit: null }
+let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, aiming: false, scoped: false, aimFov: 50, gunName: 'Rifle', slot: 0, hp: 100, dead: false, respawnIn: 0, hurtAt: 0, kills: 0, deaths: 0, hit: null }
 const listeners = new Set<() => void>()
 
 export function setHud(patch: Partial<HudState>): void {

@@ -6,7 +6,10 @@ import { sfx } from '../audio/sfx'
 import { useInput } from '../input/useInput'
 import type { MoveInput } from '../input/input'
 import { MOVE, nextVelocity } from './movement'
-import { getHud } from '../ui/hudStore'
+import { getHud, setHud } from '../ui/hudStore'
+import { registerTarget } from '../weapons/targets'
+import { farthestSpawn, livingActors, registerActor } from '../bots/actors'
+import type { Vec3 } from '../map/building'
 
 export type PlayerHandle = {
   getEye: () => { position: THREE.Vector3; direction: THREE.Vector3 }
@@ -19,11 +22,15 @@ export type PlayerHandle = {
   addLookKick: (yaw: number, pitch: number) => void
   input: () => MoveInput
   takeWheel: () => number
+  isDead: () => boolean
+  getFeet: () => THREE.Vector3
 }
 
 type Props = {
   ref?: Ref<PlayerHandle>
   spawn?: [number, number, number]
+  /** respawn points; the one farthest from living enemies is used */
+  spawns?: Array<{ pos: Vec3 }>
   sensitivity?: number
 }
 
@@ -34,9 +41,12 @@ const MAX_DT = 1 / 30
 const STEP_DISTANCE = 2.2
 const BASE_FOV = 75
 const SPRINT_FOV = 83
+const MAX_HP = 100
+const RESPAWN_SEC = 5
+const NEUTRAL: MoveInput = { forward: 0, right: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, slot: null }
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 
-export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) {
+export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }: Props) {
   const camera = useThree((s) => s.camera)
   const canvas = useThree((s) => s.gl.domElement)
   const { world, rapier } = useRapier()
@@ -52,6 +62,11 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
   const jumpHeld = useRef(false)
   const stepDist = useRef(0)
   const sprinting = useRef(false)
+  const hp = useRef(MAX_HP)
+  const deadFor = useRef(-1)
+  const feet = useRef(new THREE.Vector3(...spawn))
+  const pendingTeleport = useRef<THREE.Vector3 | null>(null)
+  const protectedUntil = useRef(Infinity)
 
   const controllerRef = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
   useEffect(() => {
@@ -66,6 +81,35 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
       world.removeCharacterController(c)
     }
   }, [world])
+
+  useEffect(() => {
+    setHud({ hp: MAX_HP, dead: false, respawnIn: 0 })
+    const onLock = () => {
+      if (document.pointerLockElement && protectedUntil.current === Infinity) protectedUntil.current = performance.now() + 1500
+    }
+    document.addEventListener('pointerlockchange', onLock)
+    const offTarget = registerTarget('player', (damage) => {
+      if (deadFor.current >= 0 || performance.now() < protectedUntil.current) return 'ignored'
+      hp.current = Math.max(0, hp.current - damage)
+      setHud({ hp: hp.current, hurtAt: performance.now() })
+      if (hp.current > 0) return 'hit'
+      deadFor.current = 0
+      setHud({ dead: true, respawnIn: RESPAWN_SEC, deaths: getHud().deaths + 1 })
+      return 'kill'
+    })
+    const offActor = registerActor({
+      id: 'player',
+      kind: 'player',
+      alive: () => deadFor.current < 0 && performance.now() > protectedUntil.current,
+      feet: () => feet.current.clone(),
+      eye: () => camera.position.clone(),
+    })
+    return () => {
+      document.removeEventListener('pointerlockchange', onLock)
+      offTarget()
+      offActor()
+    }
+  }, [camera])
 
   useImperativeHandle(ref, () => ({
     getEye: () => ({
@@ -83,6 +127,8 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
       pitch.current = THREE.MathUtils.clamp(pitch.current + p, -PITCH_LIMIT, PITCH_LIMIT)
     },
     input: () => input.current,
+    isDead: () => deadFor.current >= 0,
+    getFeet: () => feet.current.clone(),
     takeWheel: () => {
       const w = wheel.current
       wheel.current = 0
@@ -94,7 +140,26 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
     const rb = body.current
     if (!rb) return
     const dt = Math.min(rawDt, MAX_DT)
-    const inp = input.current
+    const dead = deadFor.current >= 0
+    if (dead) {
+      deadFor.current += dt
+      const left = Math.max(0, RESPAWN_SEC - deadFor.current)
+      setHud({ respawnIn: Math.ceil(left) })
+      if (left <= 0) {
+        const enemies = livingActors()
+          .filter((a) => a.id !== 'player')
+          .map((a) => a.feet().toArray() as [number, number, number])
+        const s = spawns?.length ? farthestSpawn(spawns, enemies).pos : spawn
+        pendingTeleport.current = new THREE.Vector3(s[0], s[1], s[2])
+        deadFor.current = -1
+        hp.current = MAX_HP
+        velH.current = [0, 0]
+        velY.current = 0
+        protectedUntil.current = performance.now() + 2000
+        setHud({ hp: MAX_HP, dead: false, respawnIn: 0 })
+      }
+    }
+    const inp = dead ? NEUTRAL : input.current
 
     const fovScale = camera instanceof THREE.PerspectiveCamera ? camera.fov / BASE_FOV : 1
     const sens = sensitivity * fovScale
@@ -141,6 +206,12 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
 
     const p = rb.translation()
     const next = { x: p.x + moved.x, y: p.y + moved.y, z: p.z + moved.z }
+    if (pendingTeleport.current) {
+      next.x = pendingTeleport.current.x
+      next.y = pendingTeleport.current.y
+      next.z = pendingTeleport.current.z
+      pendingTeleport.current = null
+    }
     if (next.y < -30) {
       next.x = spawn[0]
       next.y = spawn[1]
@@ -149,6 +220,7 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
       velH.current = [0, 0]
     }
     rb.setNextKinematicTranslation(next)
+    feet.current.set(next.x, next.y - FOOT_TO_CENTER, next.z)
 
     const horizSpeed = Math.hypot(velH.current[0], velH.current[1])
     if (grounded.current && !inp.walk && !inp.crouch && horizSpeed > MOVE.walkSpeed + 0.5) {
@@ -159,11 +231,11 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
       }
     }
 
-    const targetEye = inp.crouch ? MOVE.eyeCrouch : MOVE.eyeStand
+    const targetEye = deadFor.current >= 0 ? 0.35 : inp.crouch ? MOVE.eyeCrouch : MOVE.eyeStand
     eyeHeight.current += (targetEye - eyeHeight.current) * Math.min(1, dt * 12)
     camera.position.set(next.x, next.y - FOOT_TO_CENTER + eyeHeight.current, next.z)
     camera.rotation.order = 'YXZ'
-    camera.rotation.set(pitch.current, yaw.current, 0)
+    camera.rotation.set(pitch.current, yaw.current, deadFor.current >= 0 ? Math.min(0.6, deadFor.current * 2) : 0)
 
     if (camera instanceof THREE.PerspectiveCamera) {
       const targetFov = inp.aim ? getHud().aimFov : sprinting.current && horizSpeed > MOVE.runSpeed ? SPRINT_FOV : BASE_FOV

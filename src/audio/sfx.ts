@@ -3,6 +3,7 @@ export type SfxName = 'shot' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' |
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
+let vol = 1
 
 function audio(): AudioContext | null {
   if (typeof window === 'undefined') return null
@@ -24,7 +25,7 @@ function burst(a: AudioContext, at: number, dur: number, freq: number, gain: num
   filter.type = type
   filter.frequency.value = freq
   const g = a.createGain()
-  g.gain.setValueAtTime(gain, at)
+  g.gain.setValueAtTime(Math.max(0.0011, gain * vol), at)
   g.gain.exponentialRampToValueAtTime(0.001, at + dur)
   src.connect(filter).connect(g).connect(a.destination)
   src.start(at)
@@ -37,7 +38,7 @@ function tone(a: AudioContext, at: number, dur: number, from: number, to: number
   o.frequency.setValueAtTime(from, at)
   o.frequency.exponentialRampToValueAtTime(to, at + dur)
   const g = a.createGain()
-  g.gain.setValueAtTime(gain, at)
+  g.gain.setValueAtTime(Math.max(0.0011, gain * vol), at)
   g.gain.exponentialRampToValueAtTime(0.001, at + dur)
   o.connect(g).connect(a.destination)
   o.start(at)
@@ -45,9 +46,11 @@ function tone(a: AudioContext, at: number, dur: number, from: number, to: number
 }
 
 export const sfx = {
-  play(name: SfxName): void {
+  play(name: SfxName, volume = 1): void {
+    if (volume <= 0.01) return
     const a = audio()
     if (!a) return
+    vol = volume
     const t = a.currentTime
     switch (name) {
       case 'shot':

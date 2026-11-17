@@ -25,10 +25,18 @@ export const RENDER_LAYERS = [SHOOTABLE_LAYER, VIEWMODEL_LAYER, FX_LAYER, DEAD_L
 const raycaster = new THREE.Raycaster()
 raycaster.layers.set(SHOOTABLE_LAYER)
 
-export function castShot(origin: THREE.Vector3, dir: THREE.Vector3, world: THREE.Object3D[], maxDist = 300): Hit | null {
+export function castShot(
+  origin: THREE.Vector3,
+  dir: THREE.Vector3,
+  world: THREE.Object3D[],
+  maxDist = 300,
+  ignoreTargetId?: string,
+): Hit | null {
   raycaster.set(origin, dir.clone().normalize())
   raycaster.far = maxDist
-  const first = raycaster.intersectObjects(world, true).find((h) => (h.object as THREE.Mesh).isMesh)
+  const first = raycaster
+    .intersectObjects(world, true)
+    .find((h) => (h.object as THREE.Mesh).isMesh && (!ignoreTargetId || h.object.userData.targetId !== ignoreTargetId))
   if (!first) return null
   const data = first.object.userData as { targetId?: string; part?: string }
   return {

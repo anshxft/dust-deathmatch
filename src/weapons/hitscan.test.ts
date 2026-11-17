@@ -64,3 +64,11 @@ describe('layers', () => {
     expect(castShot(origin.clone().setY(1.0), forward, [dead])).toBeNull()
   })
 })
+
+describe('castShot ignore', () => {
+  it('skips the shooter own hitboxes and hits what is behind them', () => {
+    const self = box([0, 1.0, -2], [0.6, 1.2, 0.4], { targetId: 'me', part: 'body' })
+    const hit = castShot(origin.clone().setY(1.0), forward, [self, ...targetAt(-10)], 300, 'me')
+    expect(hit?.targetId).toBe('d1')
+  })
+})

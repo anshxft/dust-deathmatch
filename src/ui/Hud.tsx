@@ -82,6 +82,47 @@ export function AmmoCounter({ ammo, mag, isReloading }: { ammo: number; mag: num
   )
 }
 
+function HealthBar({ hp }: { hp: number }) {
+  const color = hp > 50 ? '#7fd17a' : hp > 25 ? '#ffd34d' : '#ff5a4a'
+  return (
+    <div className="pointer-events-none absolute bottom-24 left-8 w-48 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
+      <div className="mb-1 text-3xl font-bold">{hp}</div>
+      <div className="h-2 w-full rounded bg-black/50">
+        <div className="h-2 rounded" style={{ width: hp + '%', background: color }} />
+      </div>
+    </div>
+  )
+}
+
+function HurtFlash({ at }: { at: number }) {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    if (!at) return
+    setOn(true)
+    const id = setTimeout(() => setOn(false), 220)
+    return () => clearTimeout(id)
+  }, [at])
+  if (!on) return null
+  return <div className="pointer-events-none absolute inset-0" style={{ boxShadow: 'inset 0 0 160px 40px rgba(200,20,10,0.55)' }} />
+}
+
+function DeathScreen({ respawnIn }: { respawnIn: number }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#3a0a05]/45 text-[#f4ead8] [text-shadow:0_2px_6px_#000]">
+      <div className="text-5xl font-bold uppercase tracking-widest">You died</div>
+      <div className="mt-3 font-mono text-lg">Respawn in {respawnIn}</div>
+    </div>
+  )
+}
+
+function Score({ kills, deaths }: { kills: number; deaths: number }) {
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 select-none rounded bg-black/40 px-3 py-1 font-mono text-sm text-[#f4ead8]">
+      K {kills} · D {deaths}
+    </div>
+  )
+}
+
 export function Hud() {
   const spread = useHud((s) => s.spread)
   const ammo = useHud((s) => s.ammo)
@@ -89,6 +130,12 @@ export function Hud() {
   const reloading = useHud((s) => s.reloading)
   const hit = useHud((s) => s.hit)
   const aiming = useHud((s) => s.aiming)
+  const hp = useHud((s) => s.hp)
+  const dead = useHud((s) => s.dead)
+  const respawnIn = useHud((s) => s.respawnIn)
+  const hurtAt = useHud((s) => s.hurtAt)
+  const kills = useHud((s) => s.kills)
+  const deaths = useHud((s) => s.deaths)
   const scoped = useHud((s) => s.scoped)
   const gunName = useHud((s) => s.gunName)
   const slot = useHud((s) => s.slot)
@@ -96,6 +143,10 @@ export function Hud() {
     <>
       {scoped ? <ScopeOverlay /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
       <WeaponBar active={slot} name={gunName} />
+      <HealthBar hp={hp} />
+      <Score kills={kills} deaths={deaths} />
+      <HurtFlash at={hurtAt} />
+      {dead && <DeathScreen respawnIn={respawnIn} />}
       <HitMarker kind={hit?.kind ?? null} at={hit?.at ?? 0} />
       <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />
     </>

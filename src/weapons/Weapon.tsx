@@ -3,7 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { PlayerHandle } from '../player/Player'
 import { sfx } from '../audio/sfx'
-import { setHud } from '../ui/hudStore'
+import { getHud, setHud } from '../ui/hudStore'
+import { emitShot } from '../bots/actors'
 import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
 import { DRAW_SEC, LOADOUT, nextSlot } from './loadout'
@@ -104,7 +105,8 @@ export function Weapon({ player }: Props) {
 
     const before = guns.current[slot.current]
     const sprinting = pl.isSprinting()
-    const canShoot = !sprinting && drawLeft.current === 0
+    const dead = pl.isDead()
+    const canShoot = !sprinting && !dead && drawLeft.current === 0
     const { state, shots } = tickGun(before, spec, gunDt(rawDt), inp.fire && canShoot, inp.reload)
     guns.current[slot.current] = state
     if (state.reloadLeft > 0 && before.reloadLeft === 0) sfx.play('reload')
@@ -123,7 +125,8 @@ export function Weapon({ player }: Props) {
       const world = [scene.getObjectByName('world'), scene.getObjectByName('targets')].filter(
         (o): o is THREE.Object3D => !!o,
       )
-      const hit = castShot(eye.position, dir, world)
+      const hit = castShot(eye.position, dir, world, 300, 'player')
+      emitShot(eye.position.toArray() as [number, number, number], 'player', performance.now() / 1000)
       kick.current = 1
       sfx.play('shot')
       muzzle.current = MUZZLE_SEC
@@ -131,6 +134,7 @@ export function Weapon({ player }: Props) {
       spawnImpact(hit.point, hit.normal, hit.targetId !== null)
       if (hit.targetId) {
         const res = damageTarget(hit.targetId, damageFor(spec, hit.distance, hit.isHead), hit.isHead)
+        if (res === 'kill') setHud({ kills: getHud().kills + 1 })
         if (res !== 'ignored') {
           sfx.play(res === 'kill' ? 'kill' : hit.isHead ? 'headshot' : 'hit')
           setHud({ hit: { kind: res === 'kill' ? 'kill' : hit.isHead ? 'head' : 'body', at: performance.now() } })
@@ -167,7 +171,7 @@ export function Weapon({ player }: Props) {
       vm.quaternion.copy(camera.quaternion)
       const reloadDip = state.reloadLeft > 0 ? 0.12 : sprinting ? 0.08 : drawLeft.current * 0.5
       models.current.forEach((m, i) => {
-        if (m) m.visible = i === slot.current && !scoped
+        if (m) m.visible = i === slot.current && !scoped && !dead
       })
       const a = aimBlend.current
       vm.translateX(0.22 * (1 - a))
