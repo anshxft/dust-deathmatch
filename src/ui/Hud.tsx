@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react'
+import { useHud, type HitKind } from './hudStore'
+
+const HIT_MARKER_MS = 150
+
+export function Crosshair({ spread }: { spread: number }) {
+  const gap = 4 + Math.min(spread * 500, 40)
+  const arm = 'absolute bg-[#f4ead8] shadow-[0_0_2px_#000]'
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-1/2 h-0 w-0">
+      <div className={`${arm} h-[2px] w-[8px]`} style={{ left: gap, top: -1 }} />
+      <div className={`${arm} h-[2px] w-[8px]`} style={{ left: -gap - 8, top: -1 }} />
+      <div className={`${arm} h-[8px] w-[2px]`} style={{ top: gap, left: -1 }} />
+      <div className={`${arm} h-[8px] w-[2px]`} style={{ top: -gap - 8, left: -1 }} />
+    </div>
+  )
+}
+
+const markerColor: Record<HitKind, string> = { body: '#ffffff', head: '#ff4a3a', kill: '#ff4a3a' }
+
+export function HitMarker({ kind, at }: { kind: HitKind | null; at: number }) {
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (!kind) return
+    setVisible(true)
+    const id = setTimeout(() => setVisible(false), HIT_MARKER_MS)
+    return () => clearTimeout(id)
+  }, [kind, at])
+  if (!visible || !kind) return null
+  const size = kind === 'kill' ? 14 : 10
+  const color = markerColor[kind]
+  const line = { position: 'absolute' as const, width: size, height: 2, background: color, boxShadow: '0 0 2px #000' }
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-1/2 h-0 w-0">
+      {[45, -45, 135, -135].map((deg) => (
+        <div
+          key={deg}
+          style={{ ...line, left: -size / 2, top: -1, transform: `rotate(${deg}deg) translateX(${size}px)` }}
+        />
+      ))}
+    </div>
+  )
+}
+
+export function AmmoCounter({ ammo, mag, isReloading }: { ammo: number; mag: number; isReloading: boolean }) {
+  return (
+    <div className="pointer-events-none absolute bottom-6 right-8 select-none text-right font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
+      <span className="text-5xl font-bold">{isReloading ? '--' : ammo}</span>
+      <span className="ml-2 text-xl opacity-70">/ {mag}</span>
+      {isReloading && <div className="text-sm uppercase tracking-widest opacity-80">reloading</div>}
+    </div>
+  )
+}
+
+export function Hud() {
+  const spread = useHud((s) => s.spread)
+  const ammo = useHud((s) => s.ammo)
+  const mag = useHud((s) => s.mag)
+  const reloading = useHud((s) => s.reloading)
+  const hit = useHud((s) => s.hit)
+  return (
+    <>
+      <Crosshair spread={spread} />
+      <HitMarker kind={hit?.kind ?? null} at={hit?.at ?? 0} />
+      <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />
+    </>
+  )
+}
+
+export function ClickToPlay() {
+  const [locked, setLocked] = useState(false)
+  useEffect(() => {
+    const onChange = () => setLocked(document.pointerLockElement !== null)
+    document.addEventListener('pointerlockchange', onChange)
+    return () => document.removeEventListener('pointerlockchange', onChange)
+  }, [])
+  if (locked) return null
+  return (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
+      <div className="text-center text-[#f4ead8] [text-shadow:0_2px_6px_#000]">
+        <div className="text-4xl font-bold tracking-wide">Click to play</div>
+        <div className="mt-3 text-sm opacity-80">WASD move · Mouse aim · Click shoot · R reload · Space jump · Ctrl crouch · Shift walk · Esc pause</div>
+      </div>
+    </div>
+  )
+}

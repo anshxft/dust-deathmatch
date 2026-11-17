@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { PlayerHandle } from '../player/Player'
+import { sfx } from '../audio/sfx'
 import { setHud } from '../ui/hudStore'
 import { damageFor, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
 import { applySpread, castShot } from './hitscan'
@@ -90,6 +91,7 @@ export function Weapon({ player }: Props) {
     const before = gun.current
     const { state, shots } = tickGun(before, RIFLE, dt, inp.fire, inp.reload)
     gun.current = state
+    if (state.reloadLeft > 0 && before.reloadLeft === 0) sfx.play('reload')
 
     const speed = pl.getSpeed()
     const spread = spreadFor(RIFLE, speed, pl.isOnGround(), pl.isCrouching(), pl.isWalking())
@@ -104,12 +106,14 @@ export function Weapon({ player }: Props) {
       )
       const hit = castShot(eye.position, dir, world)
       kick.current = 1
+      sfx.play('shot')
       muzzle.current = MUZZLE_SEC
       if (!hit) continue
       spawnImpact(hit.point, hit.normal, hit.targetId !== null)
       if (hit.targetId) {
         const res = damageTarget(hit.targetId, damageFor(RIFLE, hit.distance, hit.isHead), hit.isHead)
         if (res !== 'ignored') {
+          sfx.play(res === 'kill' ? 'kill' : hit.isHead ? 'headshot' : 'hit')
           setHud({ hit: { kind: res === 'kill' ? 'kill' : hit.isHead ? 'head' : 'body', at: performance.now() } })
         }
       }

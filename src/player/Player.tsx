@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
+import { sfx } from '../audio/sfx'
 import { useInput } from '../input/useInput'
 import type { MoveInput } from '../input/input'
 import { MOVE, nextVelocity } from './movement'
@@ -26,6 +27,7 @@ const CAPSULE_HALF = 0.5
 const CAPSULE_RADIUS = 0.35
 const FOOT_TO_CENTER = CAPSULE_HALF + CAPSULE_RADIUS
 const MAX_DT = 1 / 30
+const STEP_DISTANCE = 2.2
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 
 export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) {
@@ -42,6 +44,7 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
   const grounded = useRef(false)
   const eyeHeight = useRef<number>(MOVE.eyeStand)
   const jumpHeld = useRef(false)
+  const stepDist = useRef(0)
 
   const controllerRef = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
   useEffect(() => {
@@ -121,6 +124,15 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
       velH.current = [0, 0]
     }
     rb.setNextKinematicTranslation(next)
+
+    const horizSpeed = Math.hypot(velH.current[0], velH.current[1])
+    if (grounded.current && !inp.walk && !inp.crouch && horizSpeed > MOVE.walkSpeed + 0.5) {
+      stepDist.current += horizSpeed * dt
+      if (stepDist.current >= STEP_DISTANCE) {
+        stepDist.current = 0
+        sfx.play('step')
+      }
+    }
 
     const targetEye = inp.crouch ? MOVE.eyeCrouch : MOVE.eyeStand
     eyeHeight.current += (targetEye - eyeHeight.current) * Math.min(1, dt * 12)
