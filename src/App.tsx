@@ -32,7 +32,7 @@ export default function App() {
     <Canvas shadows dpr={QUALITY[QUALITY_LEVEL].dpr} camera={{ fov: 75, near: 0.05, far: 500 }}>
       <Atmosphere quality={QUALITY_LEVEL} />
       <Suspense fallback={null}>
-        <Physics>
+        <Physics timeStep="vary">
           <TownMap />
           <Player ref={player} spawn={SPAWN} />
         </Physics>

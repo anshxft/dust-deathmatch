@@ -38,7 +38,10 @@ export function useInput(target: HTMLElement | null) {
     }
     const onMouseDown = (e: MouseEvent) => {
       if (!locked()) {
-        target.requestPointerLock()
+        // raw mouse input (no OS acceleration) where supported, plain lock otherwise
+        Promise.resolve(target.requestPointerLock({ unadjustedMovement: true } as PointerLockOptions)).catch(() => {
+          void Promise.resolve(target.requestPointerLock()).catch(() => undefined)
+        })
         return
       }
       if (e.button === 0) mouseDown.current = true
