@@ -23,5 +23,7 @@ describe('inputFromState', () => {
     expect(inputFromState(k('KeyR'), false).reload).toBe(true)
     expect(inputFromState(k(), true).fire).toBe(true)
     expect(inputFromState(k(), false).fire).toBe(false)
+    expect(inputFromState(k(), false, true).aim).toBe(true)
+    expect(inputFromState(k(), false).aim).toBe(false)
   })
 })

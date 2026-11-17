@@ -7,17 +7,19 @@ export type LookDelta = { dx: number; dy: number }
 export function useInput(target: HTMLElement | null) {
   const keys = useRef(new Set<string>())
   const mouseDown = useRef(false)
+  const aimDown = useRef(false)
   const input = useRef<MoveInput>(inputFromState(keys.current, false))
   const look = useRef<LookDelta>({ dx: 0, dy: 0 })
 
   useEffect(() => {
     if (!target) return
     const sync = () => {
-      input.current = inputFromState(keys.current, mouseDown.current)
+      input.current = inputFromState(keys.current, mouseDown.current, aimDown.current)
     }
     const clear = () => {
       keys.current.clear()
       mouseDown.current = false
+      aimDown.current = false
       look.current = { dx: 0, dy: 0 }
       sync()
     }
@@ -38,21 +40,20 @@ export function useInput(target: HTMLElement | null) {
         target.requestPointerLock()
         return
       }
-      if (e.button === 0) {
-        mouseDown.current = true
-        sync()
-      }
+      if (e.button === 0) mouseDown.current = true
+      if (e.button === 2) aimDown.current = true
+      sync()
     }
     const onMouseUp = (e: MouseEvent) => {
-      if (e.button === 0) {
-        mouseDown.current = false
-        sync()
-      }
+      if (e.button === 0) mouseDown.current = false
+      if (e.button === 2) aimDown.current = false
+      sync()
     }
     const onMouseMove = (e: MouseEvent) => {
       if (!locked()) return
       look.current = { dx: look.current.dx + e.movementX, dy: look.current.dy + e.movementY }
     }
+    const onContextMenu = (e: MouseEvent) => e.preventDefault()
     const onLockChange = () => {
       if (!locked()) clear()
     }
@@ -63,6 +64,7 @@ export function useInput(target: HTMLElement | null) {
     window.addEventListener('mouseup', onMouseUp)
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('blur', clear)
+    target.addEventListener('contextmenu', onContextMenu)
     document.addEventListener('pointerlockchange', onLockChange)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
@@ -71,6 +73,7 @@ export function useInput(target: HTMLElement | null) {
       window.removeEventListener('mouseup', onMouseUp)
       window.removeEventListener('mousemove', onMouseMove)
       window.removeEventListener('blur', clear)
+      target.removeEventListener('contextmenu', onContextMenu)
       document.removeEventListener('pointerlockchange', onLockChange)
     }
   }, [target])

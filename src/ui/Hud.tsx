@@ -16,6 +16,10 @@ export function Crosshair({ spread }: { spread: number }) {
   )
 }
 
+export function AimDot() {
+  return <div className="pointer-events-none absolute left-1/2 top-1/2 h-[4px] w-[4px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff4a3a] shadow-[0_0_3px_#000]" />
+}
+
 const markerColor: Record<HitKind, string> = { body: '#ffffff', head: '#ff4a3a', kill: '#ff4a3a' }
 
 export function HitMarker({ kind, at }: { kind: HitKind | null; at: number }) {
@@ -58,9 +62,10 @@ export function Hud() {
   const mag = useHud((s) => s.mag)
   const reloading = useHud((s) => s.reloading)
   const hit = useHud((s) => s.hit)
+  const aiming = useHud((s) => s.aiming)
   return (
     <>
-      <Crosshair spread={spread} />
+      {aiming ? <AimDot /> : <Crosshair spread={spread} />}
       <HitMarker kind={hit?.kind ?? null} at={hit?.at ?? 0} />
       <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />
     </>
@@ -79,7 +84,7 @@ export function ClickToPlay() {
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
       <div className="text-center text-[#f4ead8] [text-shadow:0_2px_6px_#000]">
         <div className="text-4xl font-bold tracking-wide">Click to play</div>
-        <div className="mt-3 text-sm opacity-80">WASD move · Mouse aim · Click shoot · R reload · Space jump · Shift sprint · Ctrl crouch · C walk · Esc pause</div>
+        <div className="mt-3 text-sm opacity-80">WASD move · Mouse aim · Click shoot · R reload · Space jump · Right-click zoom · Shift sprint · Ctrl crouch · C walk · Esc pause</div>
       </div>
     </div>
   )

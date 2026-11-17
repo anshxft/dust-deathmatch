@@ -8,10 +8,11 @@ export type HudState = {
   reloading: boolean
   spread: number
   speed: number
+  aiming: boolean
   hit: { kind: HitKind; at: number } | null
 }
 
-let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, hit: null }
+let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, aiming: false, hit: null }
 const listeners = new Set<() => void>()
 
 export function setHud(patch: Partial<HudState>): void {

@@ -14,6 +14,7 @@ type Props = { player: RefObject<PlayerHandle | null> }
 const DECALS = 64
 const PUFFS = 24
 const MUZZLE_SEC = 0.05
+const AIM_SPREAD_MULT = 0.35
 
 type Puff = { mesh: THREE.Mesh; life: number }
 
@@ -21,6 +22,7 @@ export function Weapon({ player }: Props) {
   const { camera, scene } = useThree()
   const gun = useRef<GunState>(initGun(RIFLE))
   const kick = useRef(0)
+  const aimBlend = useRef(0)
   const muzzle = useRef(0)
   const viewmodel = useRef<THREE.Group>(null)
   const flash = useRef<THREE.Mesh>(null)
@@ -92,7 +94,9 @@ export function Weapon({ player }: Props) {
     if (state.reloadLeft > 0 && before.reloadLeft === 0) sfx.play('reload')
 
     const speed = pl.getSpeed()
-    const spread = spreadFor(RIFLE, speed, pl.isOnGround(), pl.isCrouching(), pl.isWalking())
+    const aiming = pl.isAiming()
+    aimBlend.current += ((aiming ? 1 : 0) - aimBlend.current) * Math.min(1, dt * 14)
+    const spread = spreadFor(RIFLE, speed, pl.isOnGround(), pl.isCrouching(), pl.isWalking()) * (aiming ? AIM_SPREAD_MULT : 1)
 
     for (let s = 0; s < shots; s += 1) {
       const [ky, kp] = recoilAt(RIFLE, before.shotIndex + s)
@@ -123,6 +127,7 @@ export function Weapon({ player }: Props) {
       reloading: state.reloadLeft > 0,
       spread: Math.round(spread * 1000) / 1000,
       speed: Math.round(speed * 10) / 10,
+      aiming,
     })
 
     // effects
@@ -141,8 +146,9 @@ export function Weapon({ player }: Props) {
       vm.position.copy(camera.position)
       vm.quaternion.copy(camera.quaternion)
       const reloadDip = state.reloadLeft > 0 ? 0.12 : sprinting ? 0.08 : 0
-      vm.translateX(0.22)
-      vm.translateY(-0.2 - reloadDip)
+      const a = aimBlend.current
+      vm.translateX(0.22 * (1 - a))
+      vm.translateY(THREE.MathUtils.lerp(-0.2, -0.105, a) - reloadDip)
       vm.translateZ(-0.45 + kick.current * 0.04)
     }
   })

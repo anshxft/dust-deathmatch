@@ -14,6 +14,7 @@ export type PlayerHandle = {
   isCrouching: () => boolean
   isWalking: () => boolean
   isSprinting: () => boolean
+  isAiming: () => boolean
   addLookKick: (yaw: number, pitch: number) => void
   input: () => MoveInput
 }
@@ -31,6 +32,7 @@ const MAX_DT = 1 / 30
 const STEP_DISTANCE = 2.2
 const BASE_FOV = 75
 const SPRINT_FOV = 83
+const AIM_FOV = 50
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 
 export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) {
@@ -74,6 +76,7 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
     isCrouching: () => input.current.crouch,
     isWalking: () => input.current.walk,
     isSprinting: () => sprinting.current,
+    isAiming: () => input.current.aim,
     addLookKick: (y, p) => {
       yaw.current += y
       pitch.current = THREE.MathUtils.clamp(pitch.current + p, -PITCH_LIMIT, PITCH_LIMIT)
@@ -87,8 +90,10 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
     const dt = Math.min(rawDt, MAX_DT)
     const inp = input.current
 
-    yaw.current -= look.current.dx * sensitivity
-    pitch.current = THREE.MathUtils.clamp(pitch.current - look.current.dy * sensitivity, -PITCH_LIMIT, PITCH_LIMIT)
+    const fovScale = camera instanceof THREE.PerspectiveCamera ? camera.fov / BASE_FOV : 1
+    const sens = sensitivity * fovScale
+    yaw.current -= look.current.dx * sens
+    pitch.current = THREE.MathUtils.clamp(pitch.current - look.current.dy * sens, -PITCH_LIMIT, PITCH_LIMIT)
     look.current = { dx: 0, dy: 0 }
 
     const sin = Math.sin(yaw.current)
@@ -102,11 +107,13 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
       wish[0] /= len
       wish[1] /= len
     }
-    sprinting.current = inp.sprint && inp.forward > 0 && !inp.crouch && !inp.walk && !inp.fire
+    sprinting.current = inp.sprint && inp.forward > 0 && !inp.crouch && !inp.walk && !inp.fire && !inp.aim
     const maxSpeed = inp.crouch
       ? MOVE.crouchSpeed
       : inp.walk
         ? MOVE.walkSpeed
+        : inp.aim
+          ? MOVE.aimSpeed
         : sprinting.current
           ? MOVE.sprintSpeed
           : MOVE.runSpeed
@@ -153,9 +160,9 @@ export function Player({ ref, spawn = [0, 2, 8], sensitivity = 0.0022 }: Props) 
     camera.rotation.set(pitch.current, yaw.current, 0)
 
     if (camera instanceof THREE.PerspectiveCamera) {
-      const targetFov = sprinting.current && horizSpeed > MOVE.runSpeed ? SPRINT_FOV : BASE_FOV
+      const targetFov = inp.aim ? AIM_FOV : sprinting.current && horizSpeed > MOVE.runSpeed ? SPRINT_FOV : BASE_FOV
       if (Math.abs(camera.fov - targetFov) > 0.05) {
-        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8)
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * (inp.aim ? 14 : 8))
         camera.updateProjectionMatrix()
       }
     }
