@@ -1,0 +1,24 @@
+export type MoveInput = {
+  forward: number
+  right: number
+  jump: boolean
+  crouch: boolean
+  walk: boolean
+  fire: boolean
+  reload: boolean
+}
+
+const axis = (keys: ReadonlySet<string>, plus: string[], minus: string[]): number =>
+  (plus.some((c) => keys.has(c)) ? 1 : 0) - (minus.some((c) => keys.has(c)) ? 1 : 0)
+
+export function inputFromState(keys: ReadonlySet<string>, mouseDown: boolean): MoveInput {
+  return {
+    forward: axis(keys, ['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']),
+    right: axis(keys, ['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
+    jump: keys.has('Space'),
+    crouch: keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyC'),
+    walk: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    fire: mouseDown,
+    reload: keys.has('KeyR'),
+  }
+}

@@ -1,0 +1,79 @@
+import { useEffect, useRef } from 'react'
+import { inputFromState, type MoveInput } from './input'
+
+export type LookDelta = { dx: number; dy: number }
+
+/** Keyboard + mouse state for the FPS player. Clears everything when focus or pointer lock is lost. */
+export function useInput(target: HTMLElement | null) {
+  const keys = useRef(new Set<string>())
+  const mouseDown = useRef(false)
+  const input = useRef<MoveInput>(inputFromState(keys.current, false))
+  const look = useRef<LookDelta>({ dx: 0, dy: 0 })
+
+  useEffect(() => {
+    if (!target) return
+    const sync = () => {
+      input.current = inputFromState(keys.current, mouseDown.current)
+    }
+    const clear = () => {
+      keys.current.clear()
+      mouseDown.current = false
+      look.current = { dx: 0, dy: 0 }
+      sync()
+    }
+    const locked = () => document.pointerLockElement === target
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!locked()) return
+      if (e.code === 'Space' || e.code.startsWith('Control')) e.preventDefault()
+      keys.current.add(e.code)
+      sync()
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.current.delete(e.code)
+      sync()
+    }
+    const onMouseDown = (e: MouseEvent) => {
+      if (!locked()) {
+        target.requestPointerLock()
+        return
+      }
+      if (e.button === 0) {
+        mouseDown.current = true
+        sync()
+      }
+    }
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 0) {
+        mouseDown.current = false
+        sync()
+      }
+    }
+    const onMouseMove = (e: MouseEvent) => {
+      if (!locked()) return
+      look.current = { dx: look.current.dx + e.movementX, dy: look.current.dy + e.movementY }
+    }
+    const onLockChange = () => {
+      if (!locked()) clear()
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    target.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('blur', clear)
+    document.addEventListener('pointerlockchange', onLockChange)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      target.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('blur', clear)
+      document.removeEventListener('pointerlockchange', onLockChange)
+    }
+  }, [target])
+
+  return { input, look }
+}
