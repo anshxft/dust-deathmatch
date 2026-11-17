@@ -54,3 +54,13 @@ describe('applySpread', () => {
     }
   })
 })
+
+describe('layers', () => {
+  it('camera renders dead dummies but shots ignore them', async () => {
+    const { RENDER_LAYERS, DEAD_LAYER } = await import('./hitscan')
+    expect(RENDER_LAYERS).toContain(DEAD_LAYER)
+    const dead = box([0, 1.0, -10], [0.6, 1.2, 0.4], { targetId: 'd1', part: 'body' })
+    dead.layers.set(DEAD_LAYER)
+    expect(castShot(origin.clone().setY(1.0), forward, [dead])).toBeNull()
+  })
+})

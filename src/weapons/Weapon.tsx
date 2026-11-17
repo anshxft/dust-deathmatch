@@ -4,15 +4,13 @@ import * as THREE from 'three'
 import type { PlayerHandle } from '../player/Player'
 import { sfx } from '../audio/sfx'
 import { setHud } from '../ui/hudStore'
-import { damageFor, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
-import { applySpread, castShot } from './hitscan'
+import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
+import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
 import { RIFLE } from './rifle'
 import { damageTarget } from './targets'
 
 type Props = { player: RefObject<PlayerHandle | null> }
 
-const VIEWMODEL_LAYER = 1
-const FX_LAYER = 2
 const DECALS = 64
 const PUFFS = 24
 const MUZZLE_SEC = 0.05
@@ -55,8 +53,7 @@ export function Weapon({ player }: Props) {
   const nextPuff = useRef(0)
 
   useEffect(() => {
-    camera.layers.enable(VIEWMODEL_LAYER)
-    camera.layers.enable(FX_LAYER)
+    RENDER_LAYERS.forEach((l) => camera.layers.enable(l))
     const fx = new THREE.Group()
     decals.forEach((d) => fx.add(d))
     puffs.forEach((p) => fx.add(p.mesh))
@@ -89,7 +86,7 @@ export function Weapon({ player }: Props) {
     const inp = pl.input()
 
     const before = gun.current
-    const { state, shots } = tickGun(before, RIFLE, dt, inp.fire, inp.reload)
+    const { state, shots } = tickGun(before, RIFLE, gunDt(rawDt), inp.fire, inp.reload)
     gun.current = state
     if (state.reloadLeft > 0 && before.reloadLeft === 0) sfx.play('reload')
 

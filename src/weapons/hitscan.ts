@@ -16,6 +16,11 @@ export type Hit = {
 
 /** Layer 0 holds shootable world + hitboxes; viewmodel and effects live on other layers. */
 export const SHOOTABLE_LAYER = 0
+export const VIEWMODEL_LAYER = 1
+export const FX_LAYER = 2
+/** Hitboxes of dead dummies: still rendered, never shot. */
+export const DEAD_LAYER = 3
+export const RENDER_LAYERS = [SHOOTABLE_LAYER, VIEWMODEL_LAYER, FX_LAYER, DEAD_LAYER] as const
 
 const raycaster = new THREE.Raycaster()
 raycaster.layers.set(SHOOTABLE_LAYER)

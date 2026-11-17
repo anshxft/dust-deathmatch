@@ -2,13 +2,12 @@ import { useEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { registerTarget } from '../weapons/targets'
-import { SHOOTABLE_LAYER } from '../weapons/hitscan'
+import { DEAD_LAYER, SHOOTABLE_LAYER } from '../weapons/hitscan'
 
 type Props = { id: string; position: [number, number, number] }
 
 const MAX_HP = 100
 const RESPAWN_SEC = 3
-const HIDDEN_LAYER = 3
 const baseColor = new THREE.Color('#6d7f8f')
 const hitColor = new THREE.Color('#d94a3a')
 
@@ -29,8 +28,8 @@ export function Dummy({ id, position }: Props) {
         flash.current = 0.12
         if (hp.current > 0) return 'hit'
         deadFor.current = 0
-        body.current?.layers.set(HIDDEN_LAYER)
-        head.current?.layers.set(HIDDEN_LAYER)
+        body.current?.layers.set(DEAD_LAYER)
+        head.current?.layers.set(DEAD_LAYER)
         return 'kill'
       }),
     [id],

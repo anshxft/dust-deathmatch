@@ -23,6 +23,13 @@ export type GunState = {
   sinceLastShot: number
 }
 
+/** Longest frame the gun simulates: real time at low FPS, but no burst after a backgrounded tab. */
+export const GUN_MAX_DT = 0.25
+
+export function gunDt(rawDt: number): number {
+  return Math.min(Math.max(rawDt, 0), GUN_MAX_DT)
+}
+
 export function initGun(spec: GunSpec): GunState {
   return { ammo: spec.magSize, reloadLeft: 0, cooldown: 0, shotIndex: 0, sinceLastShot: Infinity }
 }

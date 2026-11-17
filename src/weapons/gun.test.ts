@@ -70,3 +70,11 @@ describe('recoilAt', () => {
     expect(recoilAt(RIFLE, 999)).toEqual(recoilAt(RIFLE, 29))
   })
 })
+
+describe('gunDt', () => {
+  it('passes real frame time through at low FPS and caps long tab-return frames', async () => {
+    const { gunDt } = await import('./gun')
+    expect(gunDt(0.05)).toBe(0.05)
+    expect(gunDt(1)).toBe(0.25)
+  })
+})
