@@ -102,6 +102,32 @@ export function Hud() {
   )
 }
 
+export function FpsMeter() {
+  const [fps, setFps] = useState(0)
+  useEffect(() => {
+    let frames = 0
+    let last = performance.now()
+    let id = 0
+    const loop = (now: number) => {
+      frames += 1
+      if (now - last >= 500) {
+        setFps(Math.round((frames * 1000) / (now - last)))
+        frames = 0
+        last = now
+      }
+      id = requestAnimationFrame(loop)
+    }
+    id = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(id)
+  }, [])
+  const color = fps >= 55 ? '#7CFC8A' : fps >= 35 ? '#FFD34D' : '#FF5A4A'
+  return (
+    <div className="pointer-events-none absolute right-3 top-3 z-50 rounded bg-black/60 px-2 py-1 font-mono text-sm" style={{ color }}>
+      {fps} FPS
+    </div>
+  )
+}
+
 export function ClickToPlay() {
   const [locked, setLocked] = useState(false)
   useEffect(() => {

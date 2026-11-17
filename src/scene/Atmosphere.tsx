@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, Noise, Sepia, Vignette } from '@react-three/postprocessing'
+import { BrightnessContrast, EffectComposer, HueSaturation, Noise, Sepia, Vignette } from '@react-three/postprocessing'
 import { BlendFunction } from 'postprocessing'
 import * as THREE from 'three'
 import { FX_LAYER } from '../weapons/hitscan'
@@ -53,6 +53,19 @@ function SkyDome() {
       <shaderMaterial side={THREE.BackSide} depthWrite={false} fog={false} uniforms={uniforms} vertexShader={skyVertex} fragmentShader={skyFragment} />
     </mesh>
   )
+}
+
+/** The town never moves, so the sun's shadow map is rendered once (plus a few frames while things load). */
+function StaticShadows() {
+  const gl = useThree((s) => s.gl)
+  const frames = useRef(0)
+  useFrame(() => {
+    if (frames.current > 90) return
+    frames.current += 1
+    gl.shadowMap.autoUpdate = false
+    gl.shadowMap.needsUpdate = true
+  })
+  return null
 }
 
 function Lights({ shadowMap }: { shadowMap: number }) {
@@ -160,7 +173,7 @@ function Tumbleweeds({ count }: { count: number }) {
   return (
     <group ref={group} onUpdate={(o) => o.traverse((c) => c.layers.set(FX_LAYER))}>
       {seeds.map((s, i) => (
-        <mesh key={i} scale={s.r} castShadow>
+        <mesh key={i} scale={s.r}>
           <icosahedronGeometry args={[1, 1]} />
           <meshStandardMaterial color="#9b7b4f" wireframe />
         </mesh>
@@ -172,7 +185,6 @@ function Tumbleweeds({ count }: { count: number }) {
 function PostFx() {
   return (
     <EffectComposer multisampling={0}>
-      <Bloom intensity={0.35} luminanceThreshold={0.82} luminanceSmoothing={0.2} mipmapBlur />
       <Sepia intensity={0.28} />
       <HueSaturation saturation={-0.08} hue={0.02} />
       <BrightnessContrast brightness={0.02} contrast={0.08} />
@@ -190,6 +202,7 @@ export function Atmosphere({ quality }: { quality: Quality }) {
       <fogExp2 attach="fog" args={[HAZE, 0.013]} />
       <SkyDome />
       <Lights shadowMap={q.shadowMap} />
+      <StaticShadows />
       <Dust count={q.dust} />
       <Tumbleweeds count={q.tumbleweeds} />
       {q.postFx && <PostFx />}

@@ -56,11 +56,11 @@ export function Dummy({ id, position }: Props) {
 
   return (
     <group ref={group} position={position}>
-      <mesh ref={body} position={[0, 0.95, 0]} userData={{ targetId: id, part: 'body' }} castShadow>
+      <mesh ref={body} position={[0, 0.95, 0]} userData={{ targetId: id, part: 'body' }}>
         <boxGeometry args={[0.55, 1.3, 0.35]} />
         <meshStandardMaterial ref={mat} color={baseColor} />
       </mesh>
-      <mesh ref={head} position={[0, 1.8, 0]} userData={{ targetId: id, part: 'head' }} castShadow>
+      <mesh ref={head} position={[0, 1.8, 0]} userData={{ targetId: id, part: 'head' }}>
         <boxGeometry args={[0.28, 0.3, 0.28]} />
         <meshStandardMaterial color="#c9a27a" />
       </mesh>

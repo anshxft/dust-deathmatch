@@ -1,14 +1,13 @@
 import { Suspense, useRef } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
-import { Perf } from 'r3f-perf'
 import { Player, type PlayerHandle } from './player/Player'
 import { Dummy } from './scene/Dummy'
 import { Atmosphere } from './scene/Atmosphere'
 import { detectQuality, QUALITY } from './scene/atmosphereConfig'
 import { TownMap } from './map/TownMap'
 import { TOWN_SPAWNS } from './map/town'
-import { ClickToPlay, Hud } from './ui/Hud'
+import { ClickToPlay, FpsMeter, Hud } from './ui/Hud'
 import { Weapon } from './weapons/Weapon'
 
 const SPAWN = TOWN_SPAWNS[1].pos
@@ -32,7 +31,6 @@ export default function App() {
     <div className="relative h-full w-full">
     <Canvas shadows dpr={QUALITY[QUALITY_LEVEL].dpr} camera={{ fov: 75, near: 0.05, far: 500 }}>
       <Atmosphere quality={QUALITY_LEVEL} />
-      {SHOW_PERF && <Perf position="top-left" minimal />}
       <Suspense fallback={null}>
         <Physics>
           <TownMap />
@@ -47,6 +45,7 @@ export default function App() {
       </Suspense>
     </Canvas>
     <Hud />
+    {SHOW_PERF && <FpsMeter />}
     <ClickToPlay />
     </div>
   )
