@@ -1,3 +1,5 @@
+import { matchKill } from '../game/matchStore'
+
 export type HitResult = 'hit' | 'kill' | 'ignored'
 type DamageFn = (damage: number, isHead: boolean) => HitResult
 
@@ -10,6 +12,8 @@ export function registerTarget(id: string, onDamage: DamageFn): () => void {
   }
 }
 
-export function damageTarget(id: string, damage: number, isHead: boolean): HitResult {
-  return registry.get(id)?.(damage, isHead) ?? 'ignored'
+export function damageTarget(id: string, damage: number, isHead: boolean, attacker: string): HitResult {
+  const res = registry.get(id)?.(damage, isHead) ?? 'ignored'
+  if (res === 'kill') matchKill(attacker, id, isHead)
+  return res
 }

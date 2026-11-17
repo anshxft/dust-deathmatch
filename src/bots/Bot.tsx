@@ -8,6 +8,7 @@ import { damageFor, initGun, tickGun, type GunState } from '../weapons/gun'
 import { applySpread, castShot, DEAD_LAYER, SHOOTABLE_LAYER } from '../weapons/hitscan'
 import { RIFLE } from '../weapons/rifle'
 import { damageTarget, registerTarget } from '../weapons/targets'
+import { isMatchLive } from '../game/matchStore'
 import { emitShot, farthestSpawn, livingActors, recentShotNear, registerActor, type Actor } from './actors'
 import { aimErrorRad, decide, initialBrain, type BrainState, type Difficulty } from './brain'
 import { findPath, isOpen, randomOpenPoint, type NavGrid, type Point2 } from './navGrid'
@@ -160,7 +161,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const player = livingActors().find((a) => a.kind === 'player')
     const distToPlayer = player ? player.feet().distanceTo(pos.current) : 999
     sfx.play('shot', Math.max(0, 1 - distToPlayer / 90) * 0.8)
-    if (hit?.targetId) damageTarget(hit.targetId, damageFor(RIFLE, hit.distance, hit.isHead), hit.isHead)
+    if (hit?.targetId) damageTarget(hit.targetId, damageFor(RIFLE, hit.distance, hit.isHead), hit.isHead, id)
   }
 
   const turnTowards = (desiredYaw: number, dt: number) => {
@@ -190,7 +191,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
 
   useFrame((state, rawDt) => {
     const g = group.current
-    if (!g) return
+    if (!g || !isMatchLive()) return
     const dt = Math.min(rawDt, 1 / 20)
     const now = state.clock.elapsedTime
     const nowSec = performance.now() / 1000

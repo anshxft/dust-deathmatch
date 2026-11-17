@@ -28,7 +28,7 @@ export function useInput(target: HTMLElement | null) {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (!locked()) return
-      if (e.code === 'Space' || e.code.startsWith('Control')) e.preventDefault()
+      if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Control')) e.preventDefault()
       keys.current.add(e.code)
       sync()
     }

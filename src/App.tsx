@@ -8,12 +8,17 @@ import { Atmosphere } from './scene/Atmosphere'
 import { detectQuality, QUALITY } from './scene/atmosphereConfig'
 import { TownMap } from './map/TownMap'
 import { TOWN_SPAWNS } from './map/town'
-import { ClickToPlay, FpsMeter, Hud } from './ui/Hud'
+import { FpsMeter, Hud } from './ui/Hud'
+import { KillFeed, MatchClock, MatchOver, Scoreboard, StartMenu, TopBar } from './ui/MatchHud'
+import { startMatch } from './game/matchStore'
+import { BOT_NAMES } from './bots/Bots'
 import { Weapon } from './weapons/Weapon'
 
 const PLAYER_SPAWN_INDEX = 1
 const SPAWN = TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
 const QUALITY_LEVEL = detectQuality()
+const BOT_COUNT = 9
+startMatch([{ id: 'player', name: 'You' }, ...Array.from({ length: BOT_COUNT }, (_, i) => ({ id: `bot-${i}`, name: BOT_NAMES[i] }))])
 const SHOW_PERF = new URLSearchParams(window.location.search).has('perf')
 
 export default function App() {
@@ -27,16 +32,21 @@ export default function App() {
           <TownMap />
           <Player ref={player} spawn={SPAWN} spawns={TOWN_SPAWNS} />
           <group name="targets">
-            <Bots count={9} playerSpawn={PLAYER_SPAWN_INDEX} />
+            <Bots count={BOT_COUNT} playerSpawn={PLAYER_SPAWN_INDEX} />
             <PlayerHitbox player={player} />
           </group>
         </Physics>
         <Weapon player={player} />
+        <MatchClock />
       </Suspense>
     </Canvas>
     <Hud />
     {SHOW_PERF && <FpsMeter />}
-    <ClickToPlay />
+    <TopBar />
+    <KillFeed />
+    <Scoreboard />
+    <StartMenu />
+    <MatchOver />
     </div>
   )
 }

@@ -8,6 +8,7 @@ import type { MoveInput } from '../input/input'
 import { MOVE, nextVelocity } from './movement'
 import { getHud, setHud } from '../ui/hudStore'
 import { registerTarget } from '../weapons/targets'
+import { markStarted } from '../game/matchStore'
 import { farthestSpawn, livingActors, registerActor } from '../bots/actors'
 import type { Vec3 } from '../map/building'
 
@@ -85,7 +86,10 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
   useEffect(() => {
     setHud({ hp: MAX_HP, dead: false, respawnIn: 0 })
     const onLock = () => {
-      if (document.pointerLockElement && protectedUntil.current === Infinity) protectedUntil.current = performance.now() + 1500
+      if (document.pointerLockElement && protectedUntil.current === Infinity) {
+        protectedUntil.current = performance.now() + 1500
+        markStarted()
+      }
     }
     document.addEventListener('pointerlockchange', onLock)
     const offTarget = registerTarget('player', (damage) => {
@@ -94,7 +98,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       setHud({ hp: hp.current, hurtAt: performance.now() })
       if (hp.current > 0) return 'hit'
       deadFor.current = 0
-      setHud({ dead: true, respawnIn: RESPAWN_SEC, deaths: getHud().deaths + 1 })
+      setHud({ dead: true, respawnIn: RESPAWN_SEC })
       return 'kill'
     })
     const offActor = registerActor({

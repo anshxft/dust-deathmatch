@@ -115,14 +115,6 @@ function DeathScreen({ respawnIn }: { respawnIn: number }) {
   )
 }
 
-function Score({ kills, deaths }: { kills: number; deaths: number }) {
-  return (
-    <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 select-none rounded bg-black/40 px-3 py-1 font-mono text-sm text-[#f4ead8]">
-      K {kills} · D {deaths}
-    </div>
-  )
-}
-
 export function Hud() {
   const spread = useHud((s) => s.spread)
   const ammo = useHud((s) => s.ammo)
@@ -134,8 +126,6 @@ export function Hud() {
   const dead = useHud((s) => s.dead)
   const respawnIn = useHud((s) => s.respawnIn)
   const hurtAt = useHud((s) => s.hurtAt)
-  const kills = useHud((s) => s.kills)
-  const deaths = useHud((s) => s.deaths)
   const scoped = useHud((s) => s.scoped)
   const gunName = useHud((s) => s.gunName)
   const slot = useHud((s) => s.slot)
@@ -144,7 +134,6 @@ export function Hud() {
       {scoped ? <ScopeOverlay /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
       <WeaponBar active={slot} name={gunName} />
       <HealthBar hp={hp} />
-      <Score kills={kills} deaths={deaths} />
       <HurtFlash at={hurtAt} />
       {dead && <DeathScreen respawnIn={respawnIn} />}
       <HitMarker kind={hit?.kind ?? null} at={hit?.at ?? 0} />
@@ -175,24 +164,6 @@ export function FpsMeter() {
   return (
     <div className="pointer-events-none absolute right-3 top-3 z-50 rounded bg-black/60 px-2 py-1 font-mono text-sm" style={{ color }}>
       {fps} FPS
-    </div>
-  )
-}
-
-export function ClickToPlay() {
-  const [locked, setLocked] = useState(false)
-  useEffect(() => {
-    const onChange = () => setLocked(document.pointerLockElement !== null)
-    document.addEventListener('pointerlockchange', onChange)
-    return () => document.removeEventListener('pointerlockchange', onChange)
-  }, [])
-  if (locked) return null
-  return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
-      <div className="text-center text-[#f4ead8] [text-shadow:0_2px_6px_#000]">
-        <div className="text-4xl font-bold tracking-wide">Click to play</div>
-        <div className="mt-3 text-sm opacity-80">WASD move · Mouse aim · Click shoot · R reload · Space jump · Right-click zoom · 1/2/3 or wheel switch gun · Shift sprint · Ctrl crouch · C walk · Esc pause</div>
-      </div>
     </div>
   )
 }

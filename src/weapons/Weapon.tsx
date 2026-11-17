@@ -3,8 +3,9 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { PlayerHandle } from '../player/Player'
 import { sfx } from '../audio/sfx'
-import { getHud, setHud } from '../ui/hudStore'
+import { setHud } from '../ui/hudStore'
 import { emitShot } from '../bots/actors'
+import { isMatchOver } from '../game/matchStore'
 import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
 import { DRAW_SEC, LOADOUT, nextSlot } from './loadout'
@@ -106,7 +107,7 @@ export function Weapon({ player }: Props) {
     const before = guns.current[slot.current]
     const sprinting = pl.isSprinting()
     const dead = pl.isDead()
-    const canShoot = !sprinting && !dead && drawLeft.current === 0
+    const canShoot = !sprinting && !dead && !isMatchOver() && drawLeft.current === 0
     const { state, shots } = tickGun(before, spec, gunDt(rawDt), inp.fire && canShoot, inp.reload)
     guns.current[slot.current] = state
     if (state.reloadLeft > 0 && before.reloadLeft === 0) sfx.play('reload')
@@ -133,8 +134,7 @@ export function Weapon({ player }: Props) {
       if (!hit) continue
       spawnImpact(hit.point, hit.normal, hit.targetId !== null)
       if (hit.targetId) {
-        const res = damageTarget(hit.targetId, damageFor(spec, hit.distance, hit.isHead), hit.isHead)
-        if (res === 'kill') setHud({ kills: getHud().kills + 1 })
+        const res = damageTarget(hit.targetId, damageFor(spec, hit.distance, hit.isHead), hit.isHead, 'player')
         if (res !== 'ignored') {
           sfx.play(res === 'kill' ? 'kill' : hit.isHead ? 'headshot' : 'hit')
           setHud({ hit: { kind: res === 'kill' ? 'kill' : hit.isHead ? 'head' : 'body', at: performance.now() } })

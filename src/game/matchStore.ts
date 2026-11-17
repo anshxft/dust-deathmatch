@@ -1,0 +1,59 @@
+import { useSyncExternalStore } from 'react'
+import { createMatch, recordKill, tickMatch, type MatchPlayer, type MatchState } from './match'
+
+let state: MatchState = createMatch([])
+let started = false
+const listeners = new Set<() => void>()
+const emit = () => listeners.forEach((l) => l())
+
+export function startMatch(players: MatchPlayer[]): void {
+  state = createMatch(players)
+  started = false
+  emit()
+}
+
+/** The clock only runs once the player has clicked into the game. */
+export function markStarted(): void {
+  started = true
+}
+
+export function matchKill(killer: string, victim: string, headshot: boolean): void {
+  const next = recordKill(state, killer, victim, headshot, performance.now())
+  if (next === state) return
+  state = next
+  emit()
+}
+
+let lastWhole = -1
+export function matchTick(dt: number): void {
+  if (!started || state.over) return
+  state = tickMatch(state, dt)
+  // only notify React when the visible second changes or the match ends
+  const whole = Math.ceil(state.timeLeft)
+  if (whole !== lastWhole || state.over) {
+    lastWhole = whole
+    emit()
+  }
+}
+
+export function isMatchLive(): boolean {
+  return started && !state.over
+}
+
+export function isMatchOver(): boolean {
+  return state.over
+}
+
+export function getMatch(): MatchState {
+  return state
+}
+
+export function useMatch<T>(select: (m: MatchState) => T): T {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => select(state),
+  )
+}

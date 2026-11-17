@@ -4,6 +4,8 @@ import { Bot } from './Bot'
 import { DIFFICULTY, type DifficultyName } from './brain'
 import { buildNavGrid } from './navGrid'
 
+export const BOT_NAMES = ['Jesse', 'Cole', 'Hank', 'Wyatt', 'Doc', 'Billy', 'Clay', 'Ruby', 'Belle', 'Silas', 'Mae', 'Rusty', 'Ike']
+
 const COLORS = ['#7a4b3a', '#4f5d6b', '#6b6b3a', '#5a3f5f', '#3f5f4f', '#7a6a3a', '#4a4a4a', '#6e3f3f', '#3f4f6e']
 
 function difficultyFromUrl(): DifficultyName {
