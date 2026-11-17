@@ -28,5 +28,6 @@ describe('inputFromState', () => {
     expect(inputFromState(k('Digit1'), false).slot).toBe(0)
     expect(inputFromState(k('Digit3'), false).slot).toBe(2)
     expect(inputFromState(k(), false).slot).toBeNull()
+    expect(inputFromState(k('KeyE'), false).interact).toBe(true)
   })
 })

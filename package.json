@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "chain": "npm --prefix contracts run server:sepolia"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

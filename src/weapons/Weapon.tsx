@@ -6,6 +6,7 @@ import { sfx } from '../audio/sfx'
 import { setHud } from '../ui/hudStore'
 import { emitShot } from '../bots/actors'
 import { isMatchOver } from '../game/matchStore'
+import { damageMult, registerRefill } from '../game/effects'
 import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
 import { DRAW_SEC, LOADOUT, nextSlot } from './loadout'
@@ -65,7 +66,11 @@ export function Weapon({ player }: Props) {
     puffs.forEach((p) => fx.add(p.mesh))
     scene.add(fx)
     viewmodel.current?.traverse((o) => o.layers.set(VIEWMODEL_LAYER))
+    const offRefill = registerRefill(() => {
+      guns.current = LOADOUT.map((g) => initGun(g.spec))
+    })
     return () => {
+      offRefill()
       scene.remove(fx)
     }
   }, [camera, scene, decals, puffs])
@@ -134,7 +139,7 @@ export function Weapon({ player }: Props) {
       if (!hit) continue
       spawnImpact(hit.point, hit.normal, hit.targetId !== null)
       if (hit.targetId) {
-        const res = damageTarget(hit.targetId, damageFor(spec, hit.distance, hit.isHead), hit.isHead, 'player')
+        const res = damageTarget(hit.targetId, Math.round(damageFor(spec, hit.distance, hit.isHead) * damageMult()), hit.isHead, 'player')
         if (res !== 'ignored') {
           sfx.play(res === 'kill' ? 'kill' : hit.isHead ? 'headshot' : 'hit')
           setHud({ hit: { kind: res === 'kill' ? 'kill' : hit.isHead ? 'head' : 'body', at: performance.now() } })

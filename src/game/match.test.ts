@@ -43,4 +43,11 @@ describe('match', () => {
     m = recordKill(m, 'bot-1', 'bot-0', false, 3)
     expect(ranking(m).map((r) => r.id)).toEqual(['player', 'bot-0', 'bot-1'])
   })
+  it('keeps a full kill log with match-elapsed seconds', () => {
+    let m = tickMatch(createMatch(players, 600), 30)
+    m = recordKill(m, 'bot-0', 'player', false, 1)
+    for (let i = 0; i < 10; i += 1) m = recordKill(m, 'player', 'bot-1', false, 2 + i)
+    expect(m.log).toHaveLength(11)
+    expect(m.log[0]).toEqual({ killer: 'bot-0', victim: 'player', t: 30 })
+  })
 })

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { matchTick, useMatch } from '../game/matchStore'
 import { ranking, type MatchState } from '../game/match'
+import { ChainResult } from './ChainHud'
 
 const PLAYER_ID = 'player'
 const FEED_SHOW_MS = 6000
@@ -130,6 +131,7 @@ export function MatchOver() {
         <div className="mt-4">
           <Table m={m} />
         </div>
+        <ChainResult />
         <button
           type="button"
           className="mt-5 rounded bg-[#c98a3e] px-5 py-2 font-bold uppercase tracking-wider text-black hover:bg-[#e0a052]"
@@ -183,7 +185,7 @@ export function StartMenu() {
         </div>
         <div className="mt-8 text-3xl font-bold">Click to play</div>
         <div className="mx-auto mt-3 max-w-2xl text-xs opacity-80">
-          WASD move · Mouse aim · Click shoot · Right-click zoom · 1/2/3 or wheel switch gun · R reload · Space jump · Shift sprint · Ctrl crouch · C walk · Tab scores · Esc pause
+          WASD move · Mouse aim · Click shoot · E open crate · Right-click zoom · 1/2/3 or wheel switch gun · R reload · Space jump · Shift sprint · Ctrl crouch · C walk · Tab scores · Esc pause
         </div>
       </div>
     </div>

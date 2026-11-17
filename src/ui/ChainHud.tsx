@@ -1,0 +1,156 @@
+import { useEffect, useState } from 'react'
+import { addressUrl, txUrl } from '../chain/api'
+import { endChainMatch, useChain } from '../chain/chainStore'
+import { BOUNTY_ROUNDS, bountyRound, bountySummary, LOOT } from '../chain/rules'
+import { buffSecondsLeft } from '../game/effects'
+import { useMatch } from '../game/matchStore'
+
+const TOAST_MS = 3500
+const PLAYER_ID = 'player'
+const link = 'underline decoration-dotted underline-offset-2 hover:text-[#ffcf7a]'
+
+export function ChainBadge() {
+  const mode = useChain((s) => s.mode)
+  const matchId = useChain((s) => s.matchId)
+  const label =
+    mode === 'online'
+      ? `Zama FHE · Sepolia${matchId ? ` · match #${matchId}` : ''}`
+      : mode === 'checking'
+        ? 'Connecting to chain…'
+        : 'Offline practice (not verified)'
+  const color = mode === 'online' ? '#7fd17a' : mode === 'checking' ? '#ffd34d' : '#ffb35a'
+  return (
+    <div className="pointer-events-none absolute left-3 top-3 rounded bg-black/45 px-2 py-1 font-mono text-xs" style={{ color }}>
+      ● {label}
+    </div>
+  )
+}
+
+export function Toast() {
+  const t = useChain((s) => s.toast)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (!t) return
+    setVisible(true)
+    const id = setTimeout(() => setVisible(false), TOAST_MS)
+    return () => clearTimeout(id)
+  }, [t])
+  if (!t || !visible) return null
+  return (
+    <div
+      className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 rounded bg-black/60 px-4 py-2 font-mono text-sm font-bold [text-shadow:0_1px_3px_#000]"
+      style={{ color: t.color }}
+    >
+      {t.text}
+    </div>
+  )
+}
+
+export function CratePrompt() {
+  const near = useChain((s) => s.nearCrate)
+  if (near === null) return null
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#f4ead8]">
+      Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">E</span> to open mystery crate
+    </div>
+  )
+}
+
+/** Shows the current bounty round and any active damage buff. */
+export function BountyBanner() {
+  const elapsed = useMatch((m) => Math.floor(m.durationSec - m.timeLeft))
+  const duration = useMatch((m) => m.durationSec)
+  const round = bountyRound(elapsed, duration)
+  const buff = buffSecondsLeft()
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-12 -translate-x-1/2 text-center font-mono text-xs text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
+      <div className="opacity-80">
+        Bounty round {round + 1}/{BOUNTY_ROUNDS} · one of you is marked — nobody knows who
+      </div>
+      {buff > 0 && <div className="mt-1 font-bold text-[#ffc94a]">Damage boost {buff}s</div>}
+    </div>
+  )
+}
+
+function ExtLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a className={link} href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  )
+}
+
+/** End-of-match proof: crates opened, bounty reveal, explorer links. */
+export function ChainResult() {
+  const over = useMatch((m) => m.over)
+  const log = useMatch((m) => m.log)
+  const duration = useMatch((m) => m.durationSec)
+  const scores = useMatch((m) => m.scores)
+  const chain = useChain((s) => s)
+
+  useEffect(() => {
+    if (over) void endChainMatch()
+  }, [over])
+  if (!over) return null
+
+  const ids = Object.keys(scores)
+  const name = (id: string) => scores[id]?.name ?? id
+  const opened = chain.crates.map((c, i) => ({ ...c, i })).filter((c) => c.status === 'open')
+  const rounds = chain.end.players ? bountySummary(log, chain.end.players, ids, duration) : []
+  const myHunts = rounds.reduce((n, r) => n + (r.hunters[PLAYER_ID] ?? 0), 0)
+
+  return (
+    <div className="mt-4 rounded bg-black/40 p-3 text-left text-xs">
+      <div className="mb-1 font-bold uppercase tracking-widest opacity-80">Fairness proof</div>
+      {chain.mode === 'online' && chain.contract ? (
+        <div className="mb-2">
+          Contract <ExtLink href={addressUrl(chain.contract)}>{chain.contract.slice(0, 10)}…</ExtLink>
+          {chain.startTx && (
+            <>
+              {' '}· rolls drawn <ExtLink href={txUrl(chain.startTx)}>tx</ExtLink>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="mb-2 text-[#ffb35a]">Offline practice match — results were not verified on-chain.</div>
+      )}
+
+      <div className="mb-1 opacity-80">Crates opened: {opened.length}</div>
+      {opened.map((c) => (
+        <div key={c.i}>
+          #{c.i + 1}: <span style={{ color: c.tier ? LOOT[c.tier].color : undefined }}>{c.tier ? LOOT[c.tier].label : '?'}</span> (roll {c.roll})
+          {c.revealTx && (
+            <>
+              {' '}· <ExtLink href={txUrl(c.revealTx)}>verified ✓</ExtLink>
+            </>
+          )}
+        </div>
+      ))}
+
+      <div className="mb-1 mt-2 opacity-80">Secret bounties</div>
+      {chain.end.status === 'pending' && <div>Revealing bounties on Zama…</div>}
+      {chain.end.status === 'error' && <div className="text-[#ff7a6a]">Bounty reveal failed: {chain.end.error}</div>}
+      {rounds.map((r) => {
+        const hunters = Object.entries(r.hunters)
+          .map(([id, n]) => `${name(id)} ×${n}`)
+          .join(', ')
+        return (
+          <div key={r.round}>
+            Round {r.round + 1}: <b>{name(r.bountyId)}</b> — {hunters || 'nobody caught them'}
+          </div>
+        )
+      })}
+      {chain.end.status === 'done' && (
+        <div className="mt-1 text-[#ffcf7a]">
+          You hunted the bounty {myHunts} time{myHunts === 1 ? '' : 's'}.
+          {chain.end.revealTx && (
+            <>
+              {' '}
+              <ExtLink href={txUrl(chain.end.revealTx)}>verified ✓</ExtLink>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

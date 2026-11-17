@@ -1,6 +1,8 @@
 export type MatchPlayer = { id: string; name: string }
 export type Score = { name: string; kills: number; deaths: number }
 export type FeedEntry = { killer: string; victim: string; headshot: boolean; at: number }
+/** Every kill, with seconds since the match started (used for bounty rounds). */
+export type KillLog = { killer: string; victim: string; t: number }
 
 export type MatchState = {
   durationSec: number
@@ -8,6 +10,7 @@ export type MatchState = {
   timeLeft: number
   scores: Record<string, Score>
   feed: FeedEntry[]
+  log: KillLog[]
   over: boolean
   winner: string | null
 }
@@ -21,7 +24,7 @@ export function createMatch(players: MatchPlayer[], durationSec = MATCH_SECONDS,
   players.forEach((p) => {
     scores[p.id] = { name: p.name, kills: 0, deaths: 0 }
   })
-  return { durationSec, killLimit, timeLeft: durationSec, scores, feed: [], over: false, winner: null }
+  return { durationSec, killLimit, timeLeft: durationSec, scores, feed: [], log: [], over: false, winner: null }
 }
 
 export function ranking(m: MatchState): Array<Score & { id: string }> {
@@ -36,8 +39,9 @@ export function recordKill(m: MatchState, killer: string, victim: string, headsh
   if (scores[victim]) scores[victim] = { ...scores[victim], deaths: scores[victim].deaths + 1 }
   if (scores[killer] && killer !== victim) scores[killer] = { ...scores[killer], kills: scores[killer].kills + 1 }
   const feed = [{ killer, victim, headshot, at }, ...m.feed].slice(0, FEED_MAX)
+  const log = [...m.log, { killer, victim, t: m.durationSec - m.timeLeft }]
   const reached = !!scores[killer] && scores[killer].kills >= m.killLimit
-  return { ...m, scores, feed, over: reached, winner: reached ? killer : null }
+  return { ...m, scores, feed, log, over: reached, winner: reached ? killer : null }
 }
 
 export function tickMatch(m: MatchState, dt: number): MatchState {

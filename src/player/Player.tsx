@@ -9,6 +9,8 @@ import { MOVE, nextVelocity } from './movement'
 import { getHud, setHud } from '../ui/hudStore'
 import { registerTarget } from '../weapons/targets'
 import { markStarted } from '../game/matchStore'
+import { registerHeal } from '../game/effects'
+import { beginChainMatch } from '../chain/chainStore'
 import { farthestSpawn, livingActors, registerActor } from '../bots/actors'
 import type { Vec3 } from '../map/building'
 
@@ -44,7 +46,7 @@ const BASE_FOV = 75
 const SPRINT_FOV = 83
 const MAX_HP = 100
 const RESPAWN_SEC = 5
-const NEUTRAL: MoveInput = { forward: 0, right: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, slot: null }
+const NEUTRAL: MoveInput = { forward: 0, right: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null }
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 
 export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }: Props) {
@@ -89,6 +91,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       if (document.pointerLockElement && protectedUntil.current === Infinity) {
         protectedUntil.current = performance.now() + 1500
         markStarted()
+        beginChainMatch()
       }
     }
     document.addEventListener('pointerlockchange', onLock)
@@ -108,7 +111,13 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       feet: () => feet.current.clone(),
       eye: () => camera.position.clone(),
     })
+    const offHeal = registerHeal((amount, cap) => {
+      if (deadFor.current >= 0) return
+      hp.current = Math.min(Math.max(cap, hp.current), hp.current + amount)
+      setHud({ hp: hp.current })
+    })
     return () => {
+      offHeal()
       document.removeEventListener('pointerlockchange', onLock)
       offTarget()
       offActor()

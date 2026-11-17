@@ -88,7 +88,7 @@ function HealthBar({ hp }: { hp: number }) {
     <div className="pointer-events-none absolute bottom-24 left-8 w-48 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
       <div className="mb-1 text-3xl font-bold">{hp}</div>
       <div className="h-2 w-full rounded bg-black/50">
-        <div className="h-2 rounded" style={{ width: hp + '%', background: color }} />
+        <div className="h-2 rounded" style={{ width: Math.min(100, hp) + '%', background: hp > 100 ? '#6fb3ff' : color }} />
       </div>
     </div>
   )

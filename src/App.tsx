@@ -12,6 +12,10 @@ import { FpsMeter, Hud } from './ui/Hud'
 import { KillFeed, MatchClock, MatchOver, Scoreboard, StartMenu, TopBar } from './ui/MatchHud'
 import { startMatch } from './game/matchStore'
 import { BOT_NAMES } from './bots/Bots'
+import { Crates } from './game/Crates'
+import { CRATE_SPOTS } from './game/crateSpots'
+import { initChain } from './chain/chainStore'
+import { BountyBanner, ChainBadge, CratePrompt, Toast } from './ui/ChainHud'
 import { Weapon } from './weapons/Weapon'
 
 const PLAYER_SPAWN_INDEX = 1
@@ -19,6 +23,7 @@ const SPAWN = TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
 const QUALITY_LEVEL = detectQuality()
 const BOT_COUNT = 9
 startMatch([{ id: 'player', name: 'You' }, ...Array.from({ length: BOT_COUNT }, (_, i) => ({ id: `bot-${i}`, name: BOT_NAMES[i] }))])
+void initChain(CRATE_SPOTS.length, BOT_COUNT + 1)
 const SHOW_PERF = new URLSearchParams(window.location.search).has('perf')
 
 export default function App() {
@@ -38,11 +43,16 @@ export default function App() {
         </Physics>
         <Weapon player={player} />
         <MatchClock />
+        <Crates player={player} />
       </Suspense>
     </Canvas>
     <Hud />
     {SHOW_PERF && <FpsMeter />}
+    <ChainBadge />
     <TopBar />
+    <BountyBanner />
+    <Toast />
+    <CratePrompt />
     <KillFeed />
     <Scoreboard />
     <StartMenu />

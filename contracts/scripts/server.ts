@@ -1,0 +1,216 @@
+/**
+ * Dust Deathmatch chain server.
+ *
+ * Holds the operator (test wallet) key so it never reaches the browser, and turns game events into
+ * DustLoot transactions on the selected network. Run:
+ *
+ *   npx hardhat run scripts/server.ts --network sepolia
+ *
+ * Endpoints (JSON, CORS for the local game):
+ *   GET  /health                               -> { ok, network, contract, operator }
+ *   POST /match/start {crates,players,rounds}  -> { matchId, tx }
+ *   POST /crate/open  {matchId,index}          -> { status: "pending" }   (work continues in the background)
+ *   GET  /crate/:matchId/:index                -> { status, roll?, tier?, openTx?, revealTx?, error? }
+ *   POST /match/end   {matchId}                -> { status: "pending" }
+ *   GET  /match/:matchId/result                -> { status, players?, endTx?, revealTx?, error? }
+ */
+import http from "node:http";
+import { deployments, ethers, fhevm, network } from "hardhat";
+
+const PORT = Number(process.env.CHAIN_SERVER_PORT ?? 8787);
+const ALLOWED_ORIGINS = new Set(["http://localhost:5173", "http://127.0.0.1:5173"]);
+const DECRYPT_RETRIES = 8;
+const DECRYPT_RETRY_MS = 3000;
+
+type Job = { status: "pending" | "done" | "error"; [k: string]: unknown };
+const crateJobs = new Map<string, Job>();
+const matchJobs = new Map<string, Job>();
+
+// Every transaction goes through one queue so nonces never collide.
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function publicDecryptWithRetry(handles: string[]) {
+  let lastError: unknown;
+  for (let i = 0; i < DECRYPT_RETRIES; i++) {
+    try {
+      return await fhevm.publicDecrypt(handles);
+    } catch (e) {
+      lastError = e;
+      await sleep(DECRYPT_RETRY_MS);
+    }
+  }
+  throw lastError;
+}
+
+const errorText = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 300);
+
+async function readBody(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > 10_000) throw new Error("body too large");
+    chunks.push(c as Buffer);
+  }
+  const text = Buffer.concat(chunks).toString("utf8");
+  return text ? (JSON.parse(text) as Record<string, unknown>) : {};
+}
+
+function intIn(v: unknown, min: number, max: number, name: string): number {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${name} must be an integer in [${min}, ${max}]`);
+  return n;
+}
+
+async function main() {
+  await fhevm.initializeCLIApi();
+  const d = await deployments.get("DustLoot");
+  const loot = await ethers.getContractAt("DustLoot", d.address);
+  const [signer] = await ethers.getSigners();
+
+  const eventArgs = (receipt: Awaited<ReturnType<Awaited<ReturnType<typeof loot.openCrate>>["wait"]>>, name: string) => {
+    for (const log of receipt?.logs ?? []) {
+      const parsed = loot.interface.parseLog(log);
+      if (parsed?.name === name) return parsed.args;
+    }
+    return null;
+  };
+
+  const runCrate = async (matchId: number, index: number, job: Job) => {
+    try {
+      job.openTx = await serial(async () => {
+        const tx = await loot.openCrate(matchId, index);
+        await tx.wait();
+        return tx.hash;
+      });
+      const handle = await loot.getCrateHandle(matchId, index);
+      const dec = await publicDecryptWithRetry([handle]);
+      job.roll = String(dec.clearValues[handle]);
+      // Read the result from the transaction's own event: load-balanced RPC nodes can lag behind a fresh write.
+      const reveal = await serial(async () => {
+        const tx = await loot.revealCrate(matchId, index, dec.abiEncodedClearValues, dec.decryptionProof);
+        return { hash: tx.hash, receipt: await tx.wait() };
+      });
+      job.revealTx = reveal.hash;
+      const ev = eventArgs(reveal.receipt, "CrateRevealed");
+      job.tier = Number(ev?.tier ?? (await loot.tierOf(Number(job.roll))));
+      job.status = "done";
+    } catch (e) {
+      job.status = "error";
+      job.error = errorText(e);
+    }
+  };
+
+  const runEnd = async (matchId: number, job: Job) => {
+    try {
+      job.endTx = await serial(async () => {
+        const tx = await loot.endMatch(matchId);
+        await tx.wait();
+        return tx.hash;
+      });
+      const handles = [...(await loot.getBountyHandles(matchId))];
+      job.players = [];
+      if (handles.length) {
+        const dec = await publicDecryptWithRetry(handles);
+        const reveal = await serial(async () => {
+          const tx = await loot.revealBounties(matchId, dec.abiEncodedClearValues, dec.decryptionProof);
+          return { hash: tx.hash, receipt: await tx.wait() };
+        });
+        job.revealTx = reveal.hash;
+        const ev = eventArgs(reveal.receipt, "BountiesRevealed");
+        job.players = ev ? [...(ev.players as bigint[])].map(Number) : (await loot.getBountyPlayers(matchId)).map(Number);
+      }
+      job.status = "done";
+    } catch (e) {
+      job.status = "error";
+      job.error = errorText(e);
+    }
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const origin = req.headers.origin ?? "";
+    if (ALLOWED_ORIGINS.has(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Headers", "content-type");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+    const send = (code: number, body: unknown) => {
+      res.writeHead(code, { "content-type": "application/json" });
+      res.end(JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
+    };
+    if (req.method === "OPTIONS") return send(204, {});
+
+    try {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      const parts = url.pathname.split("/").filter(Boolean);
+
+      if (req.method === "GET" && url.pathname === "/health") {
+        return send(200, { ok: true, network: network.name, contract: d.address, operator: signer.address });
+      }
+
+      if (req.method === "POST" && url.pathname === "/match/start") {
+        const b = await readBody(req);
+        const crates = intIn(b.crates, 1, 32, "crates");
+        const players = intIn(b.players, 2, 16, "players");
+        const rounds = intIn(b.rounds, 0, 10, "rounds");
+        const out = await serial(async () => {
+          const tx = await loot.startMatch(crates, players, rounds);
+          await tx.wait();
+          return { matchId: (await loot.matchCount()).toString(), tx: tx.hash };
+        });
+        return send(200, out);
+      }
+
+      if (req.method === "POST" && url.pathname === "/crate/open") {
+        const b = await readBody(req);
+        const matchId = intIn(b.matchId, 1, 1e9, "matchId");
+        const index = intIn(b.index, 0, 31, "index");
+        const key = `${matchId}/${index}`;
+        const existing = crateJobs.get(key);
+        if (existing) return send(200, existing);
+        const job: Job = { status: "pending" };
+        crateJobs.set(key, job);
+        void runCrate(matchId, index, job);
+        return send(200, job);
+      }
+
+      if (req.method === "GET" && parts[0] === "crate" && parts.length === 3) {
+        return send(200, crateJobs.get(`${parts[1]}/${parts[2]}`) ?? { status: "unknown" });
+      }
+
+      if (req.method === "POST" && url.pathname === "/match/end") {
+        const b = await readBody(req);
+        const matchId = intIn(b.matchId, 1, 1e9, "matchId");
+        const existing = matchJobs.get(String(matchId));
+        if (existing) return send(200, existing);
+        const job: Job = { status: "pending" };
+        matchJobs.set(String(matchId), job);
+        void runEnd(matchId, job);
+        return send(200, job);
+      }
+
+      if (req.method === "GET" && parts[0] === "match" && parts[2] === "result") {
+        return send(200, matchJobs.get(parts[1]) ?? { status: "unknown" });
+      }
+
+      return send(404, { error: "not found" });
+    } catch (e) {
+      return send(400, { error: errorText(e) });
+    }
+  });
+
+  server.listen(PORT, "127.0.0.1", () => {
+    console.log(`DustLoot chain server on http://127.0.0.1:${PORT} (${network.name}, contract ${d.address})`);
+  });
+  await new Promise(() => undefined); // keep `hardhat run` alive
+}
+
+main().catch((e) => {
+  console.error(errorText(e));
+  process.exit(1);
+});
