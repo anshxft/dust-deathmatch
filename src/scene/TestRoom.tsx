@@ -2,16 +2,18 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 
 type Box = { pos: [number, number, number]; size: [number, number, number]; color: string; rot?: [number, number, number] }
 
-const SIZE = 40
+const W = 40
+const D = 130
+const CZ = -45 // room spans z from +20 to -110
 const WALL_H = 6
 const wall = '#b9a07c'
 const crate = '#8a6a44'
 
 const boxes: Box[] = [
-  { pos: [0, WALL_H / 2, -SIZE / 2], size: [SIZE, WALL_H, 0.5], color: wall },
-  { pos: [0, WALL_H / 2, SIZE / 2], size: [SIZE, WALL_H, 0.5], color: wall },
-  { pos: [-SIZE / 2, WALL_H / 2, 0], size: [0.5, WALL_H, SIZE], color: wall },
-  { pos: [SIZE / 2, WALL_H / 2, 0], size: [0.5, WALL_H, SIZE], color: wall },
+  { pos: [0, WALL_H / 2, CZ - D / 2], size: [W, WALL_H, 0.5], color: wall },
+  { pos: [0, WALL_H / 2, CZ + D / 2], size: [W, WALL_H, 0.5], color: wall },
+  { pos: [-W / 2, WALL_H / 2, CZ], size: [0.5, WALL_H, D], color: wall },
+  { pos: [W / 2, WALL_H / 2, CZ], size: [0.5, WALL_H, D], color: wall },
   // crates of several heights
   { pos: [-6, 0.5, 2], size: [1, 1, 1], color: crate },
   { pos: [-4, 0.75, 2], size: [1.5, 1.5, 1.5], color: crate },
@@ -31,10 +33,10 @@ export function TestRoom() {
   return (
     <group name="world">
       <RigidBody type="fixed" colliders={false}>
-        <CuboidCollider args={[SIZE / 2, 0.5, SIZE / 2]} position={[0, -0.5, 0]} />
+        <CuboidCollider args={[W / 2, 0.5, D / 2]} position={[0, -0.5, CZ]} />
       </RigidBody>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow name="floor">
-        <planeGeometry args={[SIZE, SIZE]} />
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0, CZ]} receiveShadow name="floor">
+        <planeGeometry args={[W, D]} />
         <meshStandardMaterial color="#cdb48e" />
       </mesh>
       {boxes.map((b, i) => (

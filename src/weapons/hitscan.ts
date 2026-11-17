@@ -1,0 +1,49 @@
+import * as THREE from 'three'
+import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh'
+
+// Enable BVH-accelerated raycasts for every mesh.
+THREE.Mesh.prototype.raycast = acceleratedRaycast
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree
+THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree
+
+export type Hit = {
+  point: THREE.Vector3
+  normal: THREE.Vector3 | null
+  distance: number
+  targetId: string | null
+  isHead: boolean
+}
+
+/** Layer 0 holds shootable world + hitboxes; viewmodel and effects live on other layers. */
+export const SHOOTABLE_LAYER = 0
+
+const raycaster = new THREE.Raycaster()
+raycaster.layers.set(SHOOTABLE_LAYER)
+
+export function castShot(origin: THREE.Vector3, dir: THREE.Vector3, world: THREE.Object3D[], maxDist = 300): Hit | null {
+  raycaster.set(origin, dir.clone().normalize())
+  raycaster.far = maxDist
+  const first = raycaster.intersectObjects(world, true).find((h) => (h.object as THREE.Mesh).isMesh)
+  if (!first) return null
+  const data = first.object.userData as { targetId?: string; part?: string }
+  return {
+    point: first.point.clone(),
+    normal: first.face ? first.face.normal.clone().transformDirection(first.object.matrixWorld) : null,
+    distance: first.distance,
+    targetId: data.targetId ?? null,
+    isHead: data.part === 'head',
+  }
+}
+
+/** Random direction inside a cone of half-angle `spread` (radians) around `dir`. */
+export function applySpread(dir: THREE.Vector3, spread: number, rand: () => number): THREE.Vector3 {
+  const d = dir.clone().normalize()
+  if (spread <= 0) return d
+  const angle = spread * Math.sqrt(rand())
+  const around = rand() * Math.PI * 2
+  const helper = Math.abs(d.y) < 0.99 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0)
+  const u = new THREE.Vector3().crossVectors(d, helper).normalize()
+  const v = new THREE.Vector3().crossVectors(d, u)
+  const offset = u.multiplyScalar(Math.cos(around)).add(v.multiplyScalar(Math.sin(around))).multiplyScalar(Math.tan(angle))
+  return d.add(offset).normalize()
+}

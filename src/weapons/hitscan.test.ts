@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest'
+import * as THREE from 'three'
+import { applySpread, castShot } from './hitscan'
+
+function box(pos: [number, number, number], size: [number, number, number], userData: Record<string, unknown> = {}) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshBasicMaterial())
+  m.position.set(...pos)
+  m.userData = userData
+  m.updateMatrixWorld()
+  return m
+}
+
+const origin = new THREE.Vector3(0, 1.5, 0)
+const forward = new THREE.Vector3(0, 0, -1)
+
+function targetAt(z: number) {
+  return [
+    box([0, 1.0, z], [0.6, 1.2, 0.4], { targetId: 'd1', part: 'body' }),
+    box([0, 1.85, z], [0.3, 0.3, 0.3], { targetId: 'd1', part: 'head' }),
+  ]
+}
+
+describe('castShot', () => {
+  it('hits the body hitbox', () => {
+    const hit = castShot(origin.clone().setY(1.0), forward, targetAt(-10))
+    expect(hit?.targetId).toBe('d1')
+    expect(hit?.isHead).toBe(false)
+    expect(hit?.distance).toBeCloseTo(9.8, 1)
+  })
+  it('detects headshots', () => {
+    const hit = castShot(origin.clone().setY(1.85), forward, targetAt(-10))
+    expect(hit?.isHead).toBe(true)
+  })
+  it('walls block shots', () => {
+    const wall = box([0, 1, -5], [4, 4, 0.3])
+    const hit = castShot(origin.clone().setY(1.0), forward, [wall, ...targetAt(-10)])
+    expect(hit?.targetId).toBeNull()
+  })
+  it('returns null when nothing is hit', () => {
+    expect(castShot(origin, new THREE.Vector3(0, 1, 0), targetAt(-10))).toBeNull()
+  })
+})
+
+describe('applySpread', () => {
+  it('returns the same direction when spread is 0', () => {
+    const d = applySpread(forward, 0, Math.random)
+    expect(d.distanceTo(forward)).toBeLessThan(1e-9)
+  })
+  it('stays within the spread cone', () => {
+    for (let i = 0; i < 50; i += 1) {
+      const d = applySpread(forward, 0.05, Math.random)
+      expect(d.angleTo(forward)).toBeLessThanOrEqual(0.05 + 1e-9)
+      expect(d.length()).toBeCloseTo(1, 6)
+    }
+  })
+})

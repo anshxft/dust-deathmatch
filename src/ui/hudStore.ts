@@ -1,0 +1,33 @@
+import { useSyncExternalStore } from 'react'
+
+export type HitKind = 'body' | 'head' | 'kill'
+
+export type HudState = {
+  ammo: number
+  mag: number
+  reloading: boolean
+  spread: number
+  speed: number
+  hit: { kind: HitKind; at: number } | null
+}
+
+let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, hit: null }
+const listeners = new Set<() => void>()
+
+export function setHud(patch: Partial<HudState>): void {
+  const next = { ...state, ...patch }
+  const changed = (Object.keys(patch) as Array<keyof HudState>).some((k) => next[k] !== state[k])
+  if (!changed) return
+  state = next
+  listeners.forEach((l) => l())
+}
+
+export function useHud<T>(select: (s: HudState) => T): T {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => select(state),
+  )
+}
