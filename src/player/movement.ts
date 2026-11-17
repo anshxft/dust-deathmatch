@@ -1,0 +1,40 @@
+export const MOVE = {
+  runSpeed: 6.0,
+  walkSpeed: 3.2,
+  crouchSpeed: 2.4,
+  accel: 40,
+  airAccel: 6,
+  friction: 60,
+  jumpSpeed: 6.2,
+  gravity: 20,
+  eyeStand: 1.65,
+  eyeCrouch: 1.1,
+}
+
+/** Horizontal velocity step. `wish` is a world-space direction with length 0..1. */
+export function nextVelocity(
+  vel: [number, number],
+  wish: [number, number],
+  onGround: boolean,
+  maxSpeed: number,
+  dt: number,
+): [number, number] {
+  const wishLen = Math.hypot(wish[0], wish[1])
+  if (!onGround && wishLen < 1e-6) return [vel[0], vel[1]]
+
+  const scale = wishLen > 1e-6 ? (maxSpeed * Math.min(wishLen, 1)) / wishLen : 0
+  const target: [number, number] = [wish[0] * scale, wish[1] * scale]
+
+  const rate = onGround ? (wishLen > 1e-6 ? MOVE.accel : MOVE.friction) : MOVE.airAccel
+  const dx = target[0] - vel[0]
+  const dz = target[1] - vel[1]
+  const dist = Math.hypot(dx, dz)
+  if (dist < 1e-9) return [vel[0], vel[1]]
+
+  const step = Math.min(rate * dt, dist)
+  const next: [number, number] = [vel[0] + (dx / dist) * step, vel[1] + (dz / dist) * step]
+
+  const s = Math.hypot(next[0], next[1])
+  const cap = onGround ? maxSpeed : Math.max(maxSpeed, Math.hypot(vel[0], vel[1]))
+  return s > cap ? [(next[0] / s) * cap, (next[1] / s) * cap] : next
+}
