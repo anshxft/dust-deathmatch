@@ -17,6 +17,8 @@ export type GunSpec = {
   auto: boolean
   aimSpreadMult: number
   aimFov: number
+  /** bullets per shot (shotgun); 1 when absent */
+  pellets?: number
 }
 
 export type GunState = {

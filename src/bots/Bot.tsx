@@ -84,6 +84,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       alive: () => deadFor.current < 0,
       feet: () => pos.current.clone(),
       eye: () => pos.current.clone().setY(pos.current.y + EYE_H),
+      facing: () => [-Math.sin(yaw.current), -Math.cos(yaw.current)],
     })
     return () => {
       offTarget()

@@ -1,7 +1,7 @@
 import type { GunSpec } from './gun'
 import { RIFLE } from './rifle'
 
-export type GunId = 'rifle' | 'pistol' | 'sniper'
+export type GunId = 'rifle' | 'pistol' | 'sniper' | 'smg' | 'shotgun' | 'heavy'
 export type LoadoutEntry = { id: GunId; name: string; spec: GunSpec }
 
 export const PISTOL: GunSpec = {
@@ -44,11 +44,106 @@ export const SNIPER: GunSpec = {
   aimFov: 18,
 }
 
-export const LOADOUT: ReadonlyArray<LoadoutEntry> = [
-  { id: 'rifle', name: 'Rifle', spec: RIFLE },
-  { id: 'pistol', name: 'Pistol', spec: PISTOL },
-  { id: 'sniper', name: 'Sniper', spec: SNIPER },
-]
+export const SMG: GunSpec = {
+  rpm: 900,
+  magSize: 30,
+  reloadSec: 2.1,
+  baseDamage: 22,
+  headMult: 3.5,
+  falloffStartM: 12,
+  falloffPerM: 0.6,
+  minDamage: 11,
+  spreadStand: 0.012,
+  spreadMove: 0.03,
+  spreadAir: 0.1,
+  spreadCrouchMult: 0.8,
+  recoil: Array.from({ length: 30 }, (_, i): [number, number] => [Math.sin(i * 0.9) * 0.003, i < 8 ? 0.008 : 0.003]),
+  recoilResetSec: 0.3,
+  auto: true,
+  aimSpreadMult: 0.6,
+  aimFov: 62,
+}
+
+export const SHOTGUN: GunSpec = {
+  rpm: 70,
+  magSize: 6,
+  reloadSec: 2.8,
+  baseDamage: 16,
+  headMult: 2,
+  falloffStartM: 6,
+  falloffPerM: 1.2,
+  minDamage: 3,
+  spreadStand: 0.07,
+  spreadMove: 0.03,
+  spreadAir: 0.1,
+  spreadCrouchMult: 0.9,
+  recoil: [[0, 0.07]],
+  recoilResetSec: 0.8,
+  auto: false,
+  aimSpreadMult: 0.8,
+  aimFov: 65,
+  pellets: 9,
+}
+
+export const HEAVY_PISTOL: GunSpec = {
+  rpm: 160,
+  magSize: 7,
+  reloadSec: 2.2,
+  baseDamage: 55,
+  headMult: 3,
+  falloffStartM: 20,
+  falloffPerM: 0.8,
+  minDamage: 30,
+  spreadStand: 0.008,
+  spreadMove: 0.06,
+  spreadAir: 0.15,
+  spreadCrouchMult: 0.7,
+  recoil: [[0, 0.045]],
+  recoilResetSec: 0.5,
+  auto: false,
+  aimSpreadMult: 0.4,
+  aimFov: 58,
+}
+
+export const GUNS: Record<GunId, LoadoutEntry> = {
+  rifle: { id: 'rifle', name: 'Rifle', spec: RIFLE },
+  pistol: { id: 'pistol', name: 'Pistol', spec: PISTOL },
+  sniper: { id: 'sniper', name: 'Sniper', spec: SNIPER },
+  smg: { id: 'smg', name: 'SMG', spec: SMG },
+  shotgun: { id: 'shotgun', name: 'Shotgun', spec: SHOTGUN },
+  heavy: { id: 'heavy', name: 'Heavy Pistol', spec: HEAVY_PISTOL },
+}
+
+/** Which gun slot (0 primary, 1 sidearm, 2 sniper) each gun lives in. */
+export const GUN_SLOT: Record<GunId, number> = { rifle: 0, smg: 0, shotgun: 0, pistol: 1, heavy: 1, sniper: 2 }
+export const DEFAULT_GUNS: readonly GunId[] = ['rifle', 'pistol', 'sniper']
+export const LOADOUT: ReadonlyArray<LoadoutEntry> = DEFAULT_GUNS.map((id) => GUNS[id])
+
+export const GRENADE_SLOT = 3
+export const KNIFE_SLOT = 4
+export const SLOT_COUNT = 5
+export const GRENADE_KINDS = ['smoke', 'flash', 'he', 'molotov'] as const
+export type GrenadeKind = (typeof GRENADE_KINDS)[number]
+
+/** A new gun replaces whatever was in its slot. */
+export function grantGun(slots: readonly GunId[], id: GunId): GunId[] {
+  return slots.map((g, i) => (i === GUN_SLOT[id] ? id : g))
+}
+
+export type Selection = { slot: number; nade: number }
+
+/** Mouse wheel walks every slot, stepping through each grenade type while on the grenade slot. */
+export function wheelStep(sel: Selection, dir: number): Selection {
+  if (dir === 0) return sel
+  const step = Math.sign(dir)
+  if (sel.slot === GRENADE_SLOT) {
+    const nade = sel.nade + step
+    if (nade >= 0 && nade < GRENADE_KINDS.length) return { slot: GRENADE_SLOT, nade }
+  }
+  const slot = nextSlot(sel.slot, SLOT_COUNT, step)
+  if (slot === GRENADE_SLOT) return { slot, nade: step > 0 ? 0 : GRENADE_KINDS.length - 1 }
+  return { slot, nade: sel.nade }
+}
 
 /** Seconds to raise a gun after switching; it cannot fire until then. */
 export const DRAW_SEC = 0.45

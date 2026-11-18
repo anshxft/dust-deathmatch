@@ -49,7 +49,7 @@ const SPRINT_FOV = 83
 const MAX_HP = 100
 const RESPAWN_SEC = 5
 const SPAWN_PROTECT_MS = 4000
-const NEUTRAL: MoveInput = { forward: 0, right: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null }
+const NEUTRAL: MoveInput = { forward: 0, right: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null, cycleNade: false }
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 
 export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }: Props) {

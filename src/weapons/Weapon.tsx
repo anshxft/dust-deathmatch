@@ -5,12 +5,14 @@ import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
 import { sfx } from '../audio/sfx'
 import { setHud } from '../ui/hudStore'
-import { emitShot } from '../bots/actors'
+import { emitShot, livingActors } from '../bots/actors'
 import { isMatchOver } from '../game/matchStore'
-import { damageMult, registerRefill } from '../game/effects'
+import { damageMult, registerGrant, registerRefill } from '../game/effects'
 import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
-import { DRAW_SEC, LOADOUT, nextSlot } from './loadout'
+import { DEFAULT_GUNS, DRAW_SEC, grantGun, GRENADE_KINDS, GRENADE_SLOT, GUNS, KNIFE_SLOT, wheelStep, type GunId } from './loadout'
+import { isBackstab, KNIFE, KNIFE_RANGE_M, knifeDamage, type KnifeAttack } from './knife'
+import { arsenal, NADE_NAMES, refillGrenades } from './arsenal'
 import { damageTarget } from './targets'
 import { MAX_PIERCES, WALLBANG_MULT } from './wallbang'
 
@@ -24,11 +26,18 @@ const TRACER_SEC = 0.06
 const SPARKS = 48
 const SPARK_SEC = 0.28
 /** Viewmodel gun lengths (m) and where each muzzle sits, in viewmodel space. */
-const GUN_MODELS = [
-  { url: '/models/rifle.glb', len: 0.62, muzzleZ: -0.36 },
-  { url: '/models/revolver.glb', len: 0.26, muzzleZ: -0.05 },
-  { url: '/models/sniper.glb', len: 0.9, muzzleZ: -0.5 },
-] as const
+const GUN_MODELS: Record<GunId | 'knife', { url: string; len: number; muzzleZ: number }> = {
+  rifle: { url: '/models/rifle.glb', len: 0.62, muzzleZ: -0.36 },
+  pistol: { url: '/models/revolver.glb', len: 0.26, muzzleZ: -0.05 },
+  sniper: { url: '/models/sniper.glb', len: 0.9, muzzleZ: -0.5 },
+  smg: { url: '/models/smg.glb', len: 0.48, muzzleZ: -0.24 },
+  shotgun: { url: '/models/shotgun.glb', len: 0.78, muzzleZ: -0.42 },
+  heavy: { url: '/models/heavypistol.glb', len: 0.25, muzzleZ: -0.06 },
+  knife: { url: '/models/knife.glb', len: 0.3, muzzleZ: 0 },
+}
+type ModelKey = keyof typeof GUN_MODELS
+const MODEL_KEYS = Object.keys(GUN_MODELS) as ModelKey[]
+const allGuns = () => Object.fromEntries(Object.values(GUNS).map((g) => [g.id, initGun(g.spec)])) as Record<GunId, GunState>
 
 /** Gun-pack model scaled to `len`, centred, barrel along -Z. Cosmetic only. */
 function GunModel({ url, len }: { url: string; len: number }) {
@@ -80,10 +89,15 @@ type Puff = { mesh: THREE.Mesh; life: number }
 
 export function Weapon({ player }: Props) {
   const { camera, scene } = useThree()
-  const guns = useRef<GunState[]>(LOADOUT.map((g) => initGun(g.spec)))
+  const guns = useRef(allGuns())
+  const slotGuns = useRef<GunId[]>([...DEFAULT_GUNS])
+  const knifeCd = useRef(0)
+  const prevCycle = useRef(false)
+  const prevKnife = useRef({ fire: false, aim: false })
+  const wasDead = useRef(false)
   const slot = useRef(0)
   const drawLeft = useRef(0)
-  const models = useRef<Array<THREE.Group | null>>([])
+  const models = useRef<Partial<Record<ModelKey, THREE.Group | null>>>({})
   const kick = useRef(0)
   const aimBlend = useRef(0)
   const muzzle = useRef(0)
@@ -153,10 +167,16 @@ export function Weapon({ player }: Props) {
     scene.add(fx)
     viewmodel.current?.traverse((o) => o.layers.set(VIEWMODEL_LAYER))
     const offRefill = registerRefill(() => {
-      guns.current = LOADOUT.map((g) => initGun(g.spec))
+      guns.current = allGuns()
+      refillGrenades()
+    })
+    const offGrant = registerGrant((id) => {
+      slotGuns.current = grantGun(slotGuns.current, id)
+      guns.current = { ...guns.current, [id]: initGun(GUNS[id].spec) }
     })
     return () => {
       offRefill()
+      offGrant()
       scene.remove(fx)
     }
   }, [camera, scene, decals, puffs, sparks, tracers])
@@ -204,71 +224,101 @@ export function Weapon({ player }: Props) {
     const dt = Math.min(rawDt, 1 / 30)
     const inp = pl.input()
 
-    // weapon switching: number keys or mouse wheel
-    const wanted = inp.slot ?? nextSlot(slot.current, LOADOUT.length, pl.takeWheel())
-    if (wanted !== slot.current) {
-      const prev = guns.current[slot.current]
-      guns.current[slot.current] = { ...prev, reloadLeft: 0, triggerHeld: true } // switching cancels reload
-      slot.current = wanted
+    const dead = pl.isDead()
+    if (wasDead.current && !dead) refillGrenades()
+    wasDead.current = dead
+
+    // switching: number keys, mouse wheel (steps through grenade types), G cycles grenades
+    let sel = { slot: slot.current, nade: arsenal.nade }
+    if (inp.slot !== null) sel = { slot: inp.slot, nade: sel.nade }
+    sel = wheelStep(sel, pl.takeWheel())
+    if (inp.cycleNade && !prevCycle.current) sel = { slot: GRENADE_SLOT, nade: sel.slot === GRENADE_SLOT ? (sel.nade + 1) % GRENADE_KINDS.length : sel.nade }
+    prevCycle.current = inp.cycleNade
+    if (sel.slot !== slot.current) {
+      const oldGun = slot.current < GRENADE_SLOT ? slotGuns.current[slot.current] : null
+      if (oldGun) guns.current[oldGun] = { ...guns.current[oldGun], reloadLeft: 0, triggerHeld: true } // switching cancels reload
+      slot.current = sel.slot
       drawLeft.current = DRAW_SEC
       sfx.play('switch')
-    }
+    } else if (sel.nade !== arsenal.nade) sfx.play('switch')
+    arsenal.slot = sel.slot
+    arsenal.nade = sel.nade
     drawLeft.current = Math.max(0, drawLeft.current - dt)
-    const entry = LOADOUT[slot.current]
-    const spec = entry.spec
 
-    const before = guns.current[slot.current]
     const sprinting = pl.isSprinting()
-    const dead = pl.isDead()
-    const canShoot = !sprinting && !dead && !isMatchOver() && drawLeft.current === 0
-    const { state, shots } = tickGun(before, spec, gunDt(rawDt), inp.fire && canShoot, inp.reload)
-    guns.current[slot.current] = state
-    if (state.reloadLeft > 0 && before.reloadLeft === 0) sfx.play('reload')
-
-    const speed = pl.getSpeed()
+    const ready = !dead && !isMatchOver() && drawLeft.current === 0
     const aiming = pl.isAiming()
-    aimBlend.current += ((aiming ? 1 : 0) - aimBlend.current) * Math.min(1, dt * 14)
-    const spread = spreadFor(spec, speed, pl.isOnGround(), pl.isCrouching(), pl.isWalking()) * (aiming ? spec.aimSpreadMult : 1)
-    const scoped = entry.id === 'sniper' && aimBlend.current > 0.7
+    const gunId = slot.current < GRENADE_SLOT ? slotGuns.current[slot.current] : null
+    const modelKey: ModelKey | null = gunId ?? (slot.current === KNIFE_SLOT ? 'knife' : null)
+    const slotNames = [...slotGuns.current.map((g) => GUNS[g].name), NADE_NAMES[arsenal.nade], 'Knife']
+    const shootables = () => [scene.getObjectByName('world'), scene.getObjectByName('targets')].filter((o): o is THREE.Object3D => !!o)
+    const report = (res: ReturnType<typeof damageTarget>, head: boolean) => {
+      if (res === 'ignored') return
+      sfx.play(res === 'kill' ? 'kill' : head ? 'headshot' : 'hit')
+      setHud({ hit: { kind: res === 'kill' ? 'kill' : head ? 'head' : 'body', at: performance.now() } })
+    }
+    let scoped = false
+    let spread = 0
+    let reloading = false
 
-    for (let s = 0; s < shots; s += 1) {
-      const [ky, kp] = recoilAt(spec, before.shotIndex + s)
-      pl.addLookKick(ky, kp)
-      const eye = pl.getEye()
-      const dir = applySpread(eye.direction, spread, Math.random)
-      const world = [scene.getObjectByName('world'), scene.getObjectByName('targets')].filter(
-        (o): o is THREE.Object3D => !!o,
-      )
-      const hit = castShot(eye.position, dir, world, 300, 'player', MAX_PIERCES)
-      emitShot(eye.position.toArray() as [number, number, number], 'player', performance.now() / 1000)
-      kick.current = 1
-      sfx.play('shot')
-      muzzle.current = MUZZLE_SEC
-      // tracer starts a little below-right of the eye, roughly at the muzzle
-      const muzzleWorld = eye.position.clone().add(new THREE.Vector3(0.12, -0.1, -0.5).applyQuaternion(camera.quaternion))
-      spawnTracer(muzzleWorld, hit ? hit.point : eye.position.clone().addScaledVector(dir, 120))
-      if (!hit) continue
-      spawnImpact(hit.point, hit.normal, hit.targetId !== null)
-      if (hit.targetId) {
-        const res = damageTarget(hit.targetId, Math.round(damageFor(spec, hit.distance, hit.isHead) * damageMult() * WALLBANG_MULT ** hit.wallbangs), hit.isHead, 'player')
-        if (res !== 'ignored') {
-          sfx.play(res === 'kill' ? 'kill' : hit.isHead ? 'headshot' : 'hit')
-          setHud({ hit: { kind: res === 'kill' ? 'kill' : hit.isHead ? 'head' : 'body', at: performance.now() } })
+    if (gunId) {
+      const spec = GUNS[gunId].spec
+      const before = guns.current[gunId]
+      const { state, shots } = tickGun(before, spec, gunDt(rawDt), inp.fire && ready && !sprinting, inp.reload)
+      guns.current[gunId] = state
+      reloading = state.reloadLeft > 0
+      if (reloading && before.reloadLeft === 0) sfx.play('reload')
+      spread = spreadFor(spec, pl.getSpeed(), pl.isOnGround(), pl.isCrouching(), pl.isWalking()) * (aiming ? spec.aimSpreadMult : 1)
+      scoped = gunId === 'sniper' && aimBlend.current > 0.7
+      for (let s = 0; s < shots; s += 1) {
+        const [ky, kp] = recoilAt(spec, before.shotIndex + s)
+        pl.addLookKick(ky, kp)
+        const eye = pl.getEye()
+        emitShot(eye.position.toArray() as [number, number, number], 'player', performance.now() / 1000)
+        kick.current = 1
+        sfx.play('shot')
+        muzzle.current = MUZZLE_SEC
+        // tracer starts a little below-right of the eye, roughly at the muzzle
+        const muzzleWorld = eye.position.clone().add(new THREE.Vector3(0.12, -0.1, -0.5).applyQuaternion(camera.quaternion))
+        const world = shootables()
+        for (let p = 0; p < (spec.pellets ?? 1); p += 1) {
+          const dir = applySpread(eye.direction, spread, Math.random)
+          const hit = castShot(eye.position, dir, world, 300, 'player', MAX_PIERCES)
+          if (p < 3) spawnTracer(muzzleWorld, hit ? hit.point : eye.position.clone().addScaledVector(dir, 120))
+          if (!hit) continue
+          spawnImpact(hit.point, hit.normal, hit.targetId !== null)
+          if (!hit.targetId) continue
+          const dmg = Math.round(damageFor(spec, hit.distance, hit.isHead) * damageMult() * WALLBANG_MULT ** hit.wallbangs)
+          report(damageTarget(hit.targetId, dmg, hit.isHead, 'player'), hit.isHead)
         }
       }
+      setHud({ ammo: state.ammo, mag: spec.magSize, aimFov: spec.aimFov, gunName: GUNS[gunId].name })
+    } else if (slot.current === KNIFE_SLOT) {
+      knifeCd.current = Math.max(0, knifeCd.current - dt)
+      const pressed: KnifeAttack | null = inp.fire && !prevKnife.current.fire ? 'slash' : inp.aim && !prevKnife.current.aim ? 'stab' : null
+      prevKnife.current = { fire: inp.fire, aim: inp.aim }
+      if (pressed && ready && knifeCd.current === 0) {
+        knifeCd.current = KNIFE[pressed].interval
+        kick.current = 1
+        sfx.play('switch')
+        const eye = pl.getEye()
+        const hit = castShot(eye.position, eye.direction, shootables(), KNIFE_RANGE_M, 'player')
+        if (hit) spawnImpact(hit.point, hit.normal, hit.targetId !== null)
+        if (hit?.targetId) {
+          const victim = livingActors().find((a) => a.id === hit.targetId)
+          const face = victim?.facing?.()
+          const vf = victim?.feet()
+          const me = pl.getFeet()
+          const back = !!(face && vf && isBackstab(face, [vf.x, vf.z], [me.x, me.z]))
+          report(damageTarget(hit.targetId, Math.round(knifeDamage(pressed, back) * damageMult()), false, 'player'), back)
+        }
+      }
+      setHud({ ammo: 0, mag: 0, aimFov: 75, gunName: 'Knife' })
+    } else {
+      setHud({ ammo: arsenal.counts[arsenal.nade], mag: 1, aimFov: 75, gunName: NADE_NAMES[arsenal.nade] })
     }
-
-    setHud({
-      ammo: state.ammo,
-      mag: spec.magSize,
-      reloading: state.reloadLeft > 0,
-      spread: Math.round(spread * 200) / 200,
-      aiming,
-      scoped,
-      aimFov: spec.aimFov,
-      gunName: entry.name,
-      slot: slot.current,
-    })
+    aimBlend.current += ((aiming && gunId ? 1 : 0) - aimBlend.current) * Math.min(1, dt * 14)
+    setHud({ reloading, spread: Math.round(spread * 200) / 200, aiming: aiming && !!gunId, scoped, slot: slot.current, slotNames })
 
     // effects
     for (const p of puffs) {
@@ -294,23 +344,24 @@ export function Weapon({ player }: Props) {
     if (flash.current) {
       const f = flash.current
       f.visible = muzzle.current > 0 && !scoped
-      f.position.z = GUN_MODELS[slot.current].muzzleZ
+      f.position.z = modelKey ? GUN_MODELS[modelKey].muzzleZ : 0
       if (f.visible) {
         f.material.rotation = Math.random() * Math.PI
         f.scale.setScalar(0.12 + Math.random() * 0.06)
       }
     }
-    reloadT.current = state.reloadLeft > 0 ? Math.min(1, reloadT.current + dt * 6) : Math.max(0, reloadT.current - dt * 6)
+    reloadT.current = reloading ? Math.min(1, reloadT.current + dt * 6) : Math.max(0, reloadT.current - dt * 6)
     kick.current = Math.max(0, kick.current - dt * 14)
 
     const vm = viewmodel.current
     if (vm) {
       vm.position.copy(camera.position)
       vm.quaternion.copy(camera.quaternion)
-      const reloadDip = reloadT.current * 0.1 + (sprinting ? 0.08 : drawLeft.current * 0.5)
-      models.current.forEach((m, i) => {
-        if (m) m.visible = i === slot.current && !scoped && !dead
-      })
+      const reloadDip = (modelKey ? 0 : 0.5) + reloadT.current * 0.1 + (sprinting ? 0.08 : drawLeft.current * 0.5)
+      for (const k of MODEL_KEYS) {
+        const m = models.current[k]
+        if (m) m.visible = k === modelKey && !scoped && !dead
+      }
       const a = aimBlend.current
       vm.translateX(0.22 * (1 - a))
       vm.translateY(THREE.MathUtils.lerp(-0.2, -0.105, a) - reloadDip)
@@ -323,16 +374,16 @@ export function Weapon({ player }: Props) {
 
   return (
     <group ref={viewmodel}>
-      {GUN_MODELS.map((g, i) => (
-        <group key={g.url} ref={(o) => { models.current[i] = o }} visible={i === 0}>
-          <GunModel url={g.url} len={g.len} />
+      {MODEL_KEYS.map((k) => (
+        <group key={k} ref={(o) => { models.current[k] = o }} visible={k === 'rifle'}>
+          <GunModel url={GUN_MODELS[k].url} len={GUN_MODELS[k].len} />
         </group>
       ))}
-      <sprite ref={flash} position={[0, 0.02, GUN_MODELS[0].muzzleZ]} visible={false}>
+      <sprite ref={flash} position={[0, 0.02, GUN_MODELS.rifle.muzzleZ]} visible={false}>
         <spriteMaterial map={flashMap} blending={THREE.AdditiveBlending} depthWrite={false} transparent />
       </sprite>
     </group>
   )
 }
 
-GUN_MODELS.forEach((g) => useGLTF.preload(g.url))
+MODEL_KEYS.forEach((k) => useGLTF.preload(GUN_MODELS[k].url))

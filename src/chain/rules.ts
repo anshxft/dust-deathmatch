@@ -1,4 +1,5 @@
 import type { KillLog } from '../game/match'
+import type { GunId } from '../weapons/loadout'
 
 export type Tier = 1 | 2 | 3 | 4
 
@@ -21,12 +22,14 @@ export type LootEffect = {
   damageMult: number
   buffSec: number
   refill: boolean
+  /** gun handed over from the crate, if any */
+  gun?: GunId
 }
 
 export const LOOT: Record<Tier, LootEffect> = {
-  1: { label: 'Common', detail: 'Ammo refilled', color: '#e8e2d4', heal: 0, hpCap: 100, damageMult: 1, buffSec: 0, refill: true },
-  2: { label: 'Armor', detail: '+50 armor HP', color: '#6fb3ff', heal: 50, hpCap: 150, damageMult: 1, buffSec: 0, refill: true },
-  3: { label: 'Rare', detail: '1.3x damage for 60 s', color: '#c07bff', heal: 0, hpCap: 100, damageMult: 1.3, buffSec: 60, refill: true },
+  1: { label: 'Common', detail: 'SMG + ammo refilled', color: '#e8e2d4', heal: 0, hpCap: 100, damageMult: 1, buffSec: 0, refill: true, gun: 'smg' },
+  2: { label: 'Armor', detail: '+50 armor HP + shotgun', color: '#6fb3ff', heal: 50, hpCap: 150, damageMult: 1, buffSec: 0, refill: true, gun: 'shotgun' },
+  3: { label: 'Rare', detail: '1.3x damage for 60 s + heavy pistol', color: '#c07bff', heal: 0, hpCap: 100, damageMult: 1.3, buffSec: 60, refill: true, gun: 'heavy' },
   4: { label: 'Legendary', detail: '1.6x damage for 45 s + full armor', color: '#ffc94a', heal: 150, hpCap: 150, damageMult: 1.6, buffSec: 45, refill: true },
 }
 

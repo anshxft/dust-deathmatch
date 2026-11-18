@@ -36,15 +36,13 @@ export function ScopeOverlay() {
   )
 }
 
-const SLOTS = ['Rifle', 'Pistol', 'Sniper']
-
-export function WeaponBar({ active, name }: { active: number; name: string }) {
+export function WeaponBar({ active, name, slots }: { active: number; name: string; slots: string[] }) {
   return (
     <div className="pointer-events-none absolute bottom-6 left-8 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
       <div className="mb-1 text-2xl font-bold uppercase tracking-wider">{name}</div>
       <div className="flex gap-2 text-xs">
-        {SLOTS.map((label, i) => (
-          <span key={label} className={i === active ? 'rounded bg-[#c98a3e]/80 px-2 py-0.5 text-black' : 'rounded px-2 py-0.5 opacity-60'}>
+        {slots.map((label, i) => (
+          <span key={i} className={i === active ? 'rounded bg-[#c98a3e]/80 px-2 py-0.5 text-black' : 'rounded px-2 py-0.5 opacity-60'}>
             {i + 1} {label}
           </span>
         ))}
@@ -194,17 +192,18 @@ export function Hud() {
   const scoped = useHud((s) => s.scoped)
   const gunName = useHud((s) => s.gunName)
   const slot = useHud((s) => s.slot)
+  const slotNames = useHud((s) => s.slotNames)
   return (
     <>
       {scoped ? <ScopeOverlay /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
-      <WeaponBar active={slot} name={gunName} />
+      <WeaponBar active={slot} name={gunName} slots={slotNames} />
       <HealthBar hp={hp} />
       <HurtFlash at={hurtAt} />
       <DamageArrow at={hurtAt} dir={hurtDir} />
       <ProtectionBadge until={protectedUntil} />
       {dead && <DeathScreen respawnIn={respawnIn} killer={killerText} killcam={killcam} />}
       <HitMarker kind={hit?.kind ?? null} at={hit?.at ?? 0} />
-      <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />
+      {mag > 0 && <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />}
     </>
   )
 }

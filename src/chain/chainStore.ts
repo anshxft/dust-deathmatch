@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { heal, refillAmmo, setDamageBuff } from '../game/effects'
+import { grantGunToPlayer, heal, refillAmmo, setDamageBuff } from '../game/effects'
 import { api } from './api'
 import { BOUNTY_ROUNDS, LOOT, ROLL_RANGE, tierOf, type Tier } from './rules'
 
@@ -122,6 +122,7 @@ async function openOffline(): Promise<CrateState> {
 function applyLoot(tier: Tier): void {
   const l = LOOT[tier]
   if (l.heal > 0) heal(l.heal, l.hpCap)
+  if (l.gun) grantGunToPlayer(l.gun)
   if (l.refill) refillAmmo()
   if (l.buffSec > 0) setDamageBuff(l.damageMult, l.buffSec)
 }
