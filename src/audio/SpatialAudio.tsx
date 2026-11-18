@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { livingActors, shotsSince } from '../bots/actors'
 import { sfx } from './sfx'
-import { trackStep, type StepTracker } from './spatial'
+import { listenerPose, trackStep, type StepTracker } from './spatial'
 
 const fwd = new THREE.Vector3()
 
@@ -13,6 +13,8 @@ export function SpatialAudio() {
   const steps = useRef<StepTracker>(new Map())
   useFrame(({ camera }) => {
     camera.getWorldDirection(fwd)
+    const flat = Math.hypot(fwd.x, fwd.z) || 1
+    Object.assign(listenerPose, { x: camera.position.x, y: camera.position.y, z: camera.position.z, fx: fwd.x / flat, fz: fwd.z / flat })
     sfx.setListener(camera.position.toArray() as [number, number, number], fwd.toArray() as [number, number, number])
     for (const s of shotsSince(lastShot.current)) {
       lastShot.current = s.at

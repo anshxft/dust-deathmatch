@@ -18,3 +18,6 @@ export function trackStep(t: StepTracker, id: string, x: number, z: number): boo
   t.set(id, { x, z, acc: due ? 0 : acc })
   return due
 }
+
+/** Latest camera pose (x, z and flat look direction), written each frame by SpatialAudio; read by the radar. */
+export const listenerPose = { x: 0, y: 0, z: 0, fx: 0, fz: -1 }

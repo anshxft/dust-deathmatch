@@ -18,6 +18,7 @@ import { initChain } from './chain/chainStore'
 import { BountyBanner, ChainBadge, CratePrompt, Toast } from './ui/ChainHud'
 import { getSettings } from './ui/settings'
 import { SpatialAudio } from './audio/SpatialAudio'
+import { Radar } from './ui/Radar'
 import { Weapon } from './weapons/Weapon'
 
 const PLAYER_SPAWN_INDEX = 1
@@ -53,6 +54,7 @@ export default function App() {
     <Hud />
     {SHOW_PERF && <FpsMeter />}
     <ChainBadge />
+    <Radar />
     <TopBar />
     <BountyBanner />
     <Toast />
