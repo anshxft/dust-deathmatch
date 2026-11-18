@@ -1,0 +1,15 @@
+# Asset credits (all CC0 1.0, public domain)
+
+| File | Source | Processing |
+|---|---|---|
+| textures/weathered_brown_planks_{diff,nor}.jpg | Poly Haven — Weathered Brown Planks (polyhaven.com) | 1k → 512 jpg |
+| textures/plastered_wall_{diff,nor}.jpg | Poly Haven — Plastered Wall | 1k → 512 jpg |
+| textures/sand_01_{diff,nor}.jpg | Poly Haven — Sand 01 | 1k → 512 jpg |
+| textures/gravelly_sand_{diff,nor}.jpg | Poly Haven — Gravelly Sand | 1k → 512 jpg |
+| textures/red_laterite_soil_stones_{diff,nor}.jpg | Poly Haven — Red Laterite Soil Stones | 1k → 512 jpg |
+| textures/corrugated_iron_{diff,nor}.jpg | Poly Haven — Corrugated Iron | 1k → 512 jpg |
+| textures/wood_floor_{diff,nor}.jpg | Poly Haven — Wood Floor | 1k → 512 jpg |
+| models/cowboy.glb | Quaternius — Universal Base Characters (Superhero_Male) + Universal Animation Library (UAL1_Standard: Pistol_Idle_Loop, Walk_Loop, Jog_Fwd_Loop, Pistol_Shoot, Death01) | merged in Blender, textures removed, flat western colours |
+| models/revolver.glb | Quaternius — Ultimate Gun Pack (Revolver_1) | FBX → GLB |
+| models/rifle.glb | Quaternius — Ultimate Gun Pack (AssaultRifle_1) | FBX → GLB |
+| models/sniper.glb | Quaternius — Ultimate Gun Pack (SniperRifle_1) | FBX → GLB |
