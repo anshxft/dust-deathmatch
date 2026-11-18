@@ -3,12 +3,16 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import type { Solid } from './building'
 import { TOWN_BOUNDS, TOWN_SOLIDS } from './town'
+import { surfaceFor, useSurfaceMaterial } from './materials'
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1)
 
 /** All solids of one colour drawn as a single instanced mesh (one draw call per colour). */
 function ColorBatch({ color, solids }: { color: string; solids: Solid[] }) {
   const mesh = useRef<THREE.InstancedMesh>(null)
+  // lighten the grey-box colour so it tints the texture instead of darkening it
+  const tint = useMemo(() => '#' + new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.55).getHexString(), [color])
+  const material = useSurfaceMaterial(surfaceFor(color), tint)
   useLayoutEffect(() => {
     const m = mesh.current
     if (!m) return
@@ -22,13 +26,13 @@ function ColorBatch({ color, solids }: { color: string; solids: Solid[] }) {
     m.computeBoundingSphere()
   }, [solids])
   return (
-    <instancedMesh ref={mesh} args={[unitBox, undefined, solids.length]} castShadow receiveShadow>
-      <meshStandardMaterial color={color} roughness={0.9} />
-    </instancedMesh>
+    <instancedMesh ref={mesh} args={[unitBox, material, solids.length]} castShadow receiveShadow />
   )
 }
 
 export function TownMap() {
+  const sand = useSurfaceMaterial('sand', '#e8d2b0', 1)
+  const gravel = useSurfaceMaterial('gravel', '#d8c2a0', 1)
   const batches = useMemo(() => {
     const byColor = new Map<string, Solid[]>()
     TOWN_SOLIDS.forEach((s) => byColor.set(s.color, [...(byColor.get(s.color) ?? []), s]))
@@ -47,12 +51,12 @@ export function TownMap() {
       </RigidBody>
       <mesh rotation-x={-Math.PI / 2} receiveShadow name="ground">
         <planeGeometry args={[spanX, spanZ]} />
-        <meshStandardMaterial color="#cdb48e" roughness={1} />
+        <primitive object={sand} attach="material" />
       </mesh>
       {/* street strip, slightly darker */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.01, 0]} receiveShadow>
         <planeGeometry args={[14, TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ]} />
-        <meshStandardMaterial color="#b89a72" roughness={1} />
+        <primitive object={gravel} attach="material" />
       </mesh>
       {batches.map(([color, solids]) => (
         <ColorBatch key={color} color={color} solids={solids} />

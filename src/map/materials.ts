@@ -1,0 +1,83 @@
+import { useMemo } from 'react'
+import { useTexture } from '@react-three/drei'
+import * as THREE from 'three'
+import { detectQuality } from '../scene/atmosphereConfig'
+
+export type Surface = 'planks' | 'plaster' | 'sand' | 'gravel' | 'rock' | 'iron' | 'floor'
+
+const FILES: Record<Surface, string> = {
+  planks: 'weathered_brown_planks',
+  plaster: 'plastered_wall',
+  sand: 'sand_01',
+  gravel: 'gravelly_sand',
+  rock: 'red_laterite_soil_stones',
+  iron: 'corrugated_iron',
+  floor: 'wood_floor',
+}
+
+/** World metres covered by one texture tile. */
+const TILE_M: Record<Surface, number> = { planks: 2.5, plaster: 3, sand: 4, gravel: 3, rock: 4, iron: 2, floor: 2 }
+export const LOW_QUALITY = detectQuality() === 'low'
+
+/**
+ * Box-projected world UVs: each face samples the texture by its world position along the two axes
+ * it spans, so stretched instanced boxes keep a constant texel density. Normal maps work because
+ * three builds the tangent frame from screen-space derivatives of these UVs.
+ */
+function applyBoxUv(mat: THREE.MeshStandardMaterial, tile: number) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTile = { value: 1 / tile }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTile;')
+      .replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+        mat4 boxM = modelMatrix;
+        #ifdef USE_INSTANCING
+          boxM = modelMatrix * instanceMatrix;
+        #endif
+        vec3 boxP = (boxM * vec4(position, 1.0)).xyz;
+        vec3 boxN = abs(normalize(mat3(boxM) * normal));
+        vec2 boxUv = boxN.x > boxN.y && boxN.x > boxN.z ? boxP.zy : (boxN.y > boxN.z ? boxP.xz : boxP.xy);
+        boxUv *= uTile;
+        #ifdef USE_MAP
+          vMapUv = boxUv;
+        #endif
+        #ifdef USE_NORMALMAP
+          vNormalMapUv = boxUv;
+        #endif`,
+      )
+  }
+  mat.customProgramCacheKey = () => `boxuv-${tile}`
+}
+
+export function useSurfaceMaterial(surface: Surface, tint = '#ffffff', roughness = 0.95): THREE.MeshStandardMaterial {
+  const base = `/textures/${FILES[surface]}`
+  const [diff, nor] = useTexture([`${base}_diff.jpg`, `${base}_nor.jpg`])
+  return useMemo(() => {
+    for (const t of [diff, nor]) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.anisotropy = LOW_QUALITY ? 1 : 4
+    }
+    diff.colorSpace = THREE.SRGBColorSpace
+    const mat = new THREE.MeshStandardMaterial({
+      map: diff,
+      normalMap: LOW_QUALITY ? null : nor,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      color: tint,
+      roughness,
+    })
+    applyBoxUv(mat, TILE_M[surface])
+    return mat
+  }, [diff, nor, surface, tint, roughness])
+}
+
+/** Which texture a grey-box colour gets. Unknown colours fall back to planks. */
+export function surfaceFor(color: string): Surface {
+  const c = color.toLowerCase()
+  if (c === '#c4a27a') return 'plaster'
+  if (c === '#8e7a64') return 'rock'
+  if (c === '#9a8670' || c === '#7d6a52' || c === '#8c7a62') return 'floor'
+  if (c === '#4a4038') return 'iron'
+  return 'planks'
+}
