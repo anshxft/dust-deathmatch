@@ -15,7 +15,7 @@ import { BOT_NAMES } from './bots/Bots'
 import { Crates } from './game/Crates'
 import { CRATE_SPOTS } from './game/crateSpots'
 import { initChain } from './chain/chainStore'
-import { BountyBanner, ChainBadge, CratePrompt, Toast } from './ui/ChainHud'
+import { BountyBanner, ChainBadge, CratePrompt, CrateReveal, Toast } from './ui/ChainHud'
 import { getSettings } from './ui/settings'
 import { SpatialAudio } from './audio/SpatialAudio'
 import { Radar } from './ui/Radar'
@@ -59,6 +59,7 @@ export default function App() {
     <BountyBanner />
     <Toast />
     <CratePrompt />
+    <CrateReveal />
     <KillFeed />
     <Scoreboard />
     <StartMenu />

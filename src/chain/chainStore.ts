@@ -10,6 +10,8 @@ export type CrateState = {
   openTx?: string
   revealTx?: string
   verified: boolean
+  /** performance.now() when each reveal step began: 0 sealed, 1 opening on-chain, 2 decrypting, 3 verified/done */
+  stepAt?: number[]
 }
 
 export type EndState = {
@@ -86,19 +88,29 @@ export function beginChainMatch(): void {
     })
 }
 
+/** Records when reveal step `n` started (first time only). */
+const markStep = (i: number, n: number, patch: Partial<CrateState> = {}) => {
+  const at = [...(state.crates[i]?.stepAt ?? [])]
+  if (at[n] === undefined) at[n] = performance.now()
+  setCrate(i, { ...patch, stepAt: at })
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 async function openOnChain(index: number): Promise<CrateState | null> {
   const matchId = await matchIdPromise
   if (!matchId) return null
+  markStep(index, 1)
   let job = await api.openCrate(matchId, index)
   const deadline = Date.now() + POLL_MAX_MS
   while (job.status === 'pending' && Date.now() < deadline) {
+    if (job.openTx) markStep(index, 2, { openTx: job.openTx })
     await sleep(POLL_MS)
     job = await api.crate(matchId, index)
   }
+  if (job.openTx) markStep(index, 2, { openTx: job.openTx })
   if (job.status !== 'done' || !job.tier) return null
-  return { status: 'open', tier: job.tier as Tier, roll: Number(job.roll), openTx: job.openTx, revealTx: job.revealTx, verified: true }
+  return { status: 'open', tier: job.tier as Tier, roll: Number(job.roll), openTx: job.openTx, revealTx: job.revealTx, verified: true, stepAt: state.crates[index]?.stepAt }
 }
 
 async function openOffline(): Promise<CrateState> {
@@ -118,7 +130,7 @@ function applyLoot(tier: Tier): void {
 export async function openCrate(index: number): Promise<void> {
   const c = state.crates[index]
   if (!c || c.status !== 'closed') return
-  setCrate(index, { status: 'opening' })
+  setCrate(index, { status: 'opening', stepAt: [performance.now()] })
   toast(state.mode === 'online' ? 'Opening crate — sealed by Zama FHE…' : 'Opening crate…')
   let result: CrateState | null = null
   if (state.mode === 'online') {
@@ -129,8 +141,9 @@ export async function openCrate(index: number): Promise<void> {
     }
     if (!result) toast('Chain slow — opened offline (not verified)', '#ffb35a')
   }
-  const final = result ?? (await openOffline())
+  const final = result ?? { ...(await openOffline()), stepAt: state.crates[index]?.stepAt }
   setCrate(index, final)
+  markStep(index, 3)
   if (final.tier) {
     const l = LOOT[final.tier]
     toast(`${l.label.toUpperCase()}! ${l.detail}${final.verified ? ' — verified on-chain ✓' : ''}`, l.color)
