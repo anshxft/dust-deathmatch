@@ -1,9 +1,12 @@
+import { getSettings } from '../ui/settings'
+
 /** Procedural placeholder sounds (WebAudio). Self-made, no asset files. Replace with recorded CC0 sounds in polish. */
 export type SfxName = 'shot' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
 let vol = 1
+const outVol = (v: number) => { const s = getSettings(); return v * s.master * s.sfx }
 
 function audio(): AudioContext | null {
   if (typeof window === 'undefined') return null
@@ -47,10 +50,10 @@ function tone(a: AudioContext, at: number, dur: number, from: number, to: number
 
 export const sfx = {
   play(name: SfxName, volume = 1): void {
-    if (volume <= 0.01) return
+    if (outVol(volume) <= 0.01) return
     const a = audio()
     if (!a) return
-    vol = volume
+    vol = outVol(volume)
     const t = a.currentTime
     switch (name) {
       case 'shot':

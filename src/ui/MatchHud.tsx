@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { matchTick, useMatch } from '../game/matchStore'
 import { ranking, type MatchState } from '../game/match'
+import { SettingsMenu } from './SettingsMenu'
 import { ChainResult } from './ChainHud'
 
 const PLAYER_ID = 'player'
@@ -149,6 +150,7 @@ const LEVELS = ['easy', 'normal', 'pro'] as const
 /** Title screen; clicking anywhere except the difficulty buttons starts or resumes play. */
 export function StartMenu() {
   const [isLocked, setIsLocked] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
   const over = useMatch((m) => m.over)
   const current = new URLSearchParams(window.location.search).get('bots') ?? 'normal'
   useEffect(() => {
@@ -166,6 +168,12 @@ export function StartMenu() {
     params.set('bots', level)
     window.location.search = params.toString()
   }
+  if (showSettings)
+    return (
+      <div className="absolute inset-0 flex items-center justify-center bg-black/55">
+        <SettingsMenu onClose={() => setShowSettings(false)} />
+      </div>
+    )
   return (
     <div className="absolute inset-0 flex cursor-pointer items-center justify-center bg-black/45" onClick={play}>
       <div className="text-center text-[#f4ead8] [text-shadow:0_2px_8px_#000]">
@@ -182,6 +190,9 @@ export function StartMenu() {
               {l}
             </button>
           ))}
+          <button type="button" onClick={() => setShowSettings(true)} className="rounded bg-black/50 px-4 py-1.5 font-mono text-sm uppercase tracking-wider hover:bg-black/70">
+            ⚙ settings
+          </button>
         </div>
         <div className="mt-8 text-3xl font-bold">Click to play</div>
         <div className="mx-auto mt-3 max-w-2xl text-xs opacity-80">

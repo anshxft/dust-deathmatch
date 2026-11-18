@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'react'
 import { useHud, type HitKind } from './hudStore'
+import { useSettings } from './settings'
 import { useMatch } from '../game/matchStore'
 
 const HIT_MARKER_MS = 150
 
 export function Crosshair({ spread }: { spread: number }) {
+  const color = useSettings((s) => s.crosshairColor)
+  const len = useSettings((s) => s.crosshairSize)
   const gap = 4 + Math.min(spread * 500, 40)
-  const arm = 'absolute bg-[#f4ead8] shadow-[0_0_2px_#000]'
+  const arm = 'absolute shadow-[0_0_2px_#000]'
+  const h = { background: color, width: len, height: 2 }
+  const v = { background: color, width: 2, height: len }
   return (
     <div className="pointer-events-none absolute left-1/2 top-1/2 h-0 w-0">
-      <div className={`${arm} h-[2px] w-[8px]`} style={{ left: gap, top: -1 }} />
-      <div className={`${arm} h-[2px] w-[8px]`} style={{ left: -gap - 8, top: -1 }} />
-      <div className={`${arm} h-[8px] w-[2px]`} style={{ top: gap, left: -1 }} />
-      <div className={`${arm} h-[8px] w-[2px]`} style={{ top: -gap - 8, left: -1 }} />
+      <div className={arm} style={{ ...h, left: gap, top: -1 }} />
+      <div className={arm} style={{ ...h, left: -gap - len, top: -1 }} />
+      <div className={arm} style={{ ...v, top: gap, left: -1 }} />
+      <div className={arm} style={{ ...v, top: -gap - len, left: -1 }} />
     </div>
   )
 }

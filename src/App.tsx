@@ -16,11 +16,13 @@ import { Crates } from './game/Crates'
 import { CRATE_SPOTS } from './game/crateSpots'
 import { initChain } from './chain/chainStore'
 import { BountyBanner, ChainBadge, CratePrompt, Toast } from './ui/ChainHud'
+import { getSettings } from './ui/settings'
 import { Weapon } from './weapons/Weapon'
 
 const PLAYER_SPAWN_INDEX = 1
 const SPAWN = TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
-const QUALITY_LEVEL = detectQuality()
+const SAVED_QUALITY = getSettings().quality
+const QUALITY_LEVEL = SAVED_QUALITY === 'auto' ? detectQuality() : SAVED_QUALITY
 const BOT_COUNT = 9
 startMatch([{ id: 'player', name: 'You' }, ...Array.from({ length: BOT_COUNT }, (_, i) => ({ id: `bot-${i}`, name: BOT_NAMES[i] }))])
 void initChain(CRATE_SPOTS.length, BOT_COUNT + 1)
