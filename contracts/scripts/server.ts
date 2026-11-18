@@ -4,7 +4,12 @@
  * Holds the operator (test wallet) key so it never reaches the browser, and turns game events into
  * DustLoot transactions on the selected network. Run:
  *
- *   npx hardhat run scripts/server.ts --network sepolia
+ *   npx hardhat run scripts/server.ts --network sepolia     (or: npm run server:sepolia)
+ *
+ * Env: PRIVATE_KEY (operator, secret), SEPOLIA_RPC_URL, PORT (default 8787), HOST (default 127.0.0.1,
+ * use 0.0.0.0 on a host), ALLOWED_ORIGINS (comma-separated, default the local Vite ports),
+ * DUSTLOOT_ADDRESS (when there is no local hardhat-deploy record), MAX_MATCHES_PER_HOUR (default 20),
+ * MAX_CRATES_PER_MATCH (default 16), RATE_LIMIT_PER_MIN (POSTs per IP per minute, default 30).
  *
  * Endpoints (JSON, CORS for the local game):
  *   GET  /health                               -> { ok, network, contract, operator }
@@ -17,14 +22,47 @@
 import http from "node:http";
 import { deployments, ethers, fhevm, network } from "hardhat";
 
-const PORT = Number(process.env.CHAIN_SERVER_PORT ?? 8787);
-const ALLOWED_ORIGINS = new Set(["http://localhost:5173", "http://127.0.0.1:5173"]);
+const env = process.env;
+const PORT = Number(env.PORT ?? env.CHAIN_SERVER_PORT ?? 8787);
+const HOST = env.HOST ?? "127.0.0.1";
+const ALLOWED_ORIGINS = new Set(
+  (env.ALLOWED_ORIGINS ?? "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5177,http://127.0.0.1:5177")
+    .split(",")
+    .map((o) => o.trim().replace(/\/$/, ""))
+    .filter(Boolean),
+);
+// Spend caps so a public URL can't drain the test wallet.
+const MAX_MATCHES_PER_HOUR = Number(env.MAX_MATCHES_PER_HOUR ?? 20);
+const MAX_CRATES_PER_MATCH = Number(env.MAX_CRATES_PER_MATCH ?? 16);
+const RATE_LIMIT_PER_MIN = Number(env.RATE_LIMIT_PER_MIN ?? 30);
 const DECRYPT_RETRIES = 8;
 const DECRYPT_RETRY_MS = 3000;
 
 type Job = { status: "pending" | "done" | "error"; [k: string]: unknown };
 const crateJobs = new Map<string, Job>();
 const matchJobs = new Map<string, Job>();
+/** Matches this server started -> crate count. Only these can have crates opened or be ended. */
+const ownMatches = new Map<number, number>();
+let matchStarts: number[] = [];
+const hits = new Map<string, number[]>();
+
+/** Sliding-window limit on POSTs per IP. ponytail: in-memory, resets on restart; fine for one instance. */
+function rateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000);
+  recent.push(now);
+  hits.set(ip, recent);
+  if (hits.size > 10_000) hits.clear();
+  return recent.length > RATE_LIMIT_PER_MIN;
+}
+
+function takeMatchSlot(): boolean {
+  const now = Date.now();
+  matchStarts = matchStarts.filter((t) => now - t < 3_600_000);
+  if (matchStarts.length >= MAX_MATCHES_PER_HOUR) return false;
+  matchStarts.push(now);
+  return true;
+}
 
 // Every transaction goes through one queue so nonces never collide.
 let queue: Promise<unknown> = Promise.resolve();
@@ -71,8 +109,9 @@ function intIn(v: unknown, min: number, max: number, name: string): number {
 
 async function main() {
   await fhevm.initializeCLIApi();
-  const d = await deployments.get("DustLoot");
-  const loot = await ethers.getContractAt("DustLoot", d.address);
+  const address = env.DUSTLOOT_ADDRESS?.trim() || (await deployments.get("DustLoot")).address;
+  const d = { address };
+  const loot = await ethers.getContractAt("DustLoot", address);
   const [signer] = await ethers.getSigners();
 
   const eventArgs = (receipt: Awaited<ReturnType<Awaited<ReturnType<typeof loot.openCrate>>["wait"]>>, name: string) => {
@@ -144,6 +183,10 @@ async function main() {
       res.end(JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
     };
     if (req.method === "OPTIONS") return send(204, {});
+    if (req.method === "POST") {
+      const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
+      if (rateLimited(ip)) return send(429, { error: "too many requests, slow down" });
+    }
 
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -155,21 +198,25 @@ async function main() {
 
       if (req.method === "POST" && url.pathname === "/match/start") {
         const b = await readBody(req);
-        const crates = intIn(b.crates, 1, 32, "crates");
+        const crates = intIn(b.crates, 1, MAX_CRATES_PER_MATCH, "crates");
         const players = intIn(b.players, 2, 16, "players");
         const rounds = intIn(b.rounds, 0, 10, "rounds");
+        if (!takeMatchSlot()) return send(429, { error: "match limit reached for this hour, try later" });
         const out = await serial(async () => {
           const tx = await loot.startMatch(crates, players, rounds);
           await tx.wait();
           return { matchId: (await loot.matchCount()).toString(), tx: tx.hash };
         });
+        ownMatches.set(Number(out.matchId), crates);
         return send(200, out);
       }
 
       if (req.method === "POST" && url.pathname === "/crate/open") {
         const b = await readBody(req);
         const matchId = intIn(b.matchId, 1, 1e9, "matchId");
-        const index = intIn(b.index, 0, 31, "index");
+        const crateCount = ownMatches.get(matchId);
+        if (crateCount === undefined) return send(404, { error: "unknown match" });
+        const index = intIn(b.index, 0, crateCount - 1, "index");
         const key = `${matchId}/${index}`;
         const existing = crateJobs.get(key);
         if (existing) return send(200, existing);
@@ -186,6 +233,7 @@ async function main() {
       if (req.method === "POST" && url.pathname === "/match/end") {
         const b = await readBody(req);
         const matchId = intIn(b.matchId, 1, 1e9, "matchId");
+        if (!ownMatches.has(matchId)) return send(404, { error: "unknown match" });
         const existing = matchJobs.get(String(matchId));
         if (existing) return send(200, existing);
         const job: Job = { status: "pending" };
@@ -204,8 +252,8 @@ async function main() {
     }
   });
 
-  server.listen(PORT, "127.0.0.1", () => {
-    console.log(`DustLoot chain server on http://127.0.0.1:${PORT} (${network.name}, contract ${d.address})`);
+  server.listen(PORT, HOST, () => {
+    console.log(`DustLoot chain server on http://${HOST}:${PORT} (${network.name}, contract ${d.address})`);
   });
   await new Promise(() => undefined); // keep `hardhat run` alive
 }

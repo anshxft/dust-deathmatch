@@ -1,6 +1,6 @@
 /** Thin client for contracts/scripts/server.ts (the operator key never reaches the browser). */
 
-export const CHAIN_API: string = (import.meta.env.VITE_CHAIN_API as string | undefined) ?? 'http://127.0.0.1:8787'
+export const CHAIN_API: string = ((import.meta.env.VITE_CHAIN_API as string | undefined) ?? 'http://127.0.0.1:8787').replace(/\/$/, '')
 export const EXPLORER = 'https://sepolia.etherscan.io'
 
 export type Health = { ok: boolean; network: string; contract: string; operator: string }

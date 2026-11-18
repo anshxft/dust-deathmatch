@@ -1,110 +1,52 @@
-# FHEVM Hardhat Template
+# DustLoot contract
 
-A Hardhat-based template for developing Fully Homomorphic Encryption (FHE) enabled Solidity smart contracts using the
-FHEVM protocol by Zama.
+`contracts/DustLoot.sol` — confidential loot for Dust Deathmatch, built on Zama FHEVM (`@fhevm/solidity`).
+Sepolia address: see [DEPLOYMENTS.md](DEPLOYMENTS.md).
 
-## Quick Start
+## API
 
-For detailed instructions see:
-[FHEVM Hardhat Quick Start Tutorial](https://docs.zama.ai/protocol/solidity-guides/getting-started/quick-start-tutorial)
+| Function | Who | What |
+|---|---|---|
+| `startMatch(crateCount, playerCount, bountyRounds)` | operator | Draws every crate roll (`FHE.randEuint8(128)`) and bounty roll (`FHE.randEuint8()`) for a new match. All stay encrypted. Returns `matchId`. Limits: 1–32 crates, 2–16 players, 0–10 rounds. |
+| `openCrate(matchId, crateIndex)` | operator | Marks one crate opened and makes its roll publicly decryptable. |
+| `revealCrate(matchId, crateIndex, abiEncodedClearRoll, decryptionProof)` | anyone | Submits the decrypted roll plus the KMS proof. Contract checks it with `FHE.checkSignatures`, then stores `crateTier`. |
+| `endMatch(matchId)` | operator | Makes all bounty rolls publicly decryptable. |
+| `revealBounties(matchId, abiEncodedClearRolls, decryptionProof)` | anyone | Same as above for the bounty rolls; stores `roll % playerCount` per round. |
+| `tierOf(roll)` | view | Published odds table. |
+| `getCrateHandle`, `getBountyHandles`, `getBountyPlayers`, `matches`, `crateOpened`, `crateTier` | view | Read state. |
 
-### Prerequisites
+Odds (roll r in [0,128)): r<64 Common 50%, r<96 Armor 25%, r<120 Rare 18.75%, else Legendary 6.25%.
 
-- **Node.js**: Version 20 or higher
-- **npm or yarn/pnpm**: Package manager
+## Events
 
-### Installation
+- `MatchStarted(matchId, crateCount, playerCount, bountyRounds)`
+- `CrateOpened(matchId, crateIndex, roll /* encrypted handle */)`
+- `CrateRevealed(matchId, crateIndex, roll, tier)`
+- `MatchEnded(matchId, bountyRolls /* handles */)`
+- `BountiesRevealed(matchId, players)`
 
-1. **Install dependencies**
+## Reveal flow
 
-   ```bash
-   npm install
-   ```
+1. `startMatch` → rolls exist only as ciphertext handles. Nobody, the operator included, can read them.
+2. Player opens crate in-game → server calls `openCrate` → `FHE.makePubliclyDecryptable(roll)`.
+3. Anyone asks the Zama relayer/KMS for a public decryption of that handle and gets `(clearValue, proof)`.
+4. Anyone calls `revealCrate` with those; the contract verifies the KMS signatures against the stored handle, so a fake value reverts.
+5. Same for bounties after `endMatch`.
 
-2. **Set up environment variables**
+## Security notes
 
-   ```bash
-   npx hardhat vars set MNEMONIC
+- **Operator chooses when, never what.** All rolls are fixed by on-chain FHE randomness at `startMatch`, before play. The operator can only decide which crate to open and when to end the match.
+- **No trust in the revealer.** `checkSignatures` binds the clear value to the exact ciphertext handle; a wrong roll or proof reverts (`BadClearValues` / signature error).
+- **Each crate/bounty set reveals once** (`AlreadyOpened`, `AlreadyRevealed`, `AlreadyEnded`).
+- Known limit: the operator could decline to open a crate it dislikes. It still cannot see the roll before opening, so it has no information to act on.
+- The operator key stays on the chain server (`scripts/server.ts`), never in the browser.
 
-   # Set your Infura API key for network access
-   npx hardhat vars set INFURA_API_KEY
+## Commands
 
-   # Optional: Set Etherscan API key for contract verification
-   npx hardhat vars set ETHERSCAN_API_KEY
-   ```
-
-3. **Compile and test**
-
-   ```bash
-   npm run compile
-   npm run test
-   ```
-
-4. **Deploy to local network**
-
-   ```bash
-   # Start a local FHEVM-ready node
-   npx hardhat node
-   # Deploy to local network
-   npx hardhat deploy --network localhost
-   ```
-
-5. **Deploy to Sepolia Testnet**
-
-   ```bash
-   # Deploy to Sepolia
-   npx hardhat deploy --network sepolia
-   # Verify contract on Etherscan
-   npx hardhat verify --network sepolia <CONTRACT_ADDRESS>
-   ```
-
-6. **Test on Sepolia Testnet**
-
-   ```bash
-   # Once deployed, you can run a simple test on Sepolia.
-   npx hardhat test --network sepolia
-   ```
-
-## 📁 Project Structure
-
+```bash
+npm install
+npx hardhat test                       # local FHEVM mock
+npm run deploy:sepolia                 # needs PRIVATE_KEY in ../.env
+npm run smoke:sepolia                  # one match end-to-end on Sepolia
+npm run server:sepolia                 # chain server for the game
 ```
-fhevm-hardhat-template/
-├── contracts/           # Smart contract source files
-│   └── FHECounter.sol   # Example FHE counter contract
-├── deploy/              # Deployment scripts
-├── tasks/               # Hardhat custom tasks
-├── test/                # Test files
-├── hardhat.config.ts    # Hardhat configuration
-└── package.json         # Dependencies and scripts
-```
-
-## 📜 Available Scripts
-
-| Script             | Description              |
-| ------------------ | ------------------------ |
-| `npm run compile`  | Compile all contracts    |
-| `npm run test`     | Run all tests            |
-| `npm run coverage` | Generate coverage report |
-| `npm run lint`     | Run linting checks       |
-| `npm run clean`    | Clean build artifacts    |
-
-## 📚 Documentation
-
-- [FHEVM Documentation](https://docs.zama.ai/fhevm)
-- [FHEVM Hardhat Setup Guide](https://docs.zama.ai/protocol/solidity-guides/getting-started/setup)
-- [FHEVM Testing Guide](https://docs.zama.ai/protocol/solidity-guides/development-guide/hardhat/write_test)
-- [FHEVM Hardhat Plugin](https://docs.zama.ai/protocol/solidity-guides/development-guide/hardhat)
-
-## 📄 License
-
-This project is licensed under the BSD-3-Clause-Clear License. See the [LICENSE](LICENSE) file for details.
-
-## 🆘 Support
-
-- **GitHub Issues**: [Report bugs or request features](https://github.com/zama-ai/fhevm/issues)
-- **Documentation**: [FHEVM Docs](https://docs.zama.ai)
-- **Community**: [Zama Discord](https://discord.gg/zama)
-
----
-
-**Built with ❤️ by the Zama team**
