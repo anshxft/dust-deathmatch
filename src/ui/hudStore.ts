@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { Killcam } from './killcam'
 
 export type HitKind = 'body' | 'head' | 'kill'
 
@@ -22,9 +23,10 @@ export type HudState = {
   protectedUntil: number
   killedBy: { id: string; headshot: boolean } | null
   hit: { kind: HitKind; at: number } | null
+  killcam: Killcam | null
 }
 
-let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, aiming: false, scoped: false, aimFov: 50, gunName: 'Rifle', slot: 0, hp: 100, dead: false, respawnIn: 0, hurtAt: 0, hurtDir: null, protectedUntil: 0, killedBy: null, hit: null }
+let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, aiming: false, scoped: false, aimFov: 50, gunName: 'Rifle', slot: 0, hp: 100, dead: false, respawnIn: 0, hurtAt: 0, hurtDir: null, protectedUntil: 0, killedBy: null, hit: null, killcam: null }
 const listeners = new Set<() => void>()
 
 export function setHud(patch: Partial<HudState>): void {

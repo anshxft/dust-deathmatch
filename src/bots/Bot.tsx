@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
-import { sfx } from '../audio/sfx'
 import type { Vec3 } from '../map/building'
 import { damageFor, initGun, tickGun, type GunState } from '../weapons/gun'
 import { applySpread, castShot, DEAD_LAYER, SHOOTABLE_LAYER } from '../weapons/hitscan'
@@ -170,9 +169,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const hit = targets ? castShot(eye, dir, [targets], wall, id) : null
     muzzle.current = 0.05
     emitShot(eye.toArray() as [number, number, number], id, performance.now() / 1000)
-    const player = livingActors().find((a) => a.kind === 'player')
-    const distToPlayer = player ? player.feet().distanceTo(pos.current) : 999
-    sfx.play('shot', Math.max(0, 1 - distToPlayer / 90) * 0.8)
+    // gunshot sound is played positionally by audio/SpatialAudio from the shot log
     if (!hit?.targetId) return
     // confirm against wall meshes before any damage lands
     if (!meshClear(eye, eye.clone().addScaledVector(dir, hit.distance))) return

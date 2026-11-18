@@ -1,3 +1,4 @@
+import { getSettings } from '../ui/settings'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
@@ -184,7 +185,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     const inp = dead ? NEUTRAL : input.current
 
     const fovScale = camera instanceof THREE.PerspectiveCamera ? camera.fov / BASE_FOV : 1
-    const sens = sensitivity * fovScale
+    const sens = sensitivity * getSettings().sensitivity * fovScale
     yaw.current -= look.current.dx * sens
     pitch.current = THREE.MathUtils.clamp(pitch.current - look.current.dy * sens, -PITCH_LIMIT, PITCH_LIMIT)
     look.current = { dx: 0, dy: 0 }

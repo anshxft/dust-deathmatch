@@ -1,9 +1,12 @@
+import { getSettings } from '../ui/settings'
+
 /** Procedural placeholder sounds (WebAudio). Self-made, no asset files. Replace with recorded CC0 sounds in polish. */
 export type SfxName = 'shot' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
 let vol = 1
+const outVol = (v: number) => { const s = getSettings(); return v * s.master * s.sfx }
 
 function audio(): AudioContext | null {
   if (typeof window === 'undefined') return null
@@ -17,7 +20,7 @@ function audio(): AudioContext | null {
   return ctx
 }
 
-function burst(a: AudioContext, at: number, dur: number, freq: number, gain: number, type: BiquadFilterType = 'lowpass') {
+function burst(a: AudioContext, out: AudioNode, at: number, dur: number, freq: number, gain: number, type: BiquadFilterType = 'lowpass') {
   if (!noise) return
   const src = a.createBufferSource()
   src.buffer = noise
@@ -27,12 +30,12 @@ function burst(a: AudioContext, at: number, dur: number, freq: number, gain: num
   const g = a.createGain()
   g.gain.setValueAtTime(Math.max(0.0011, gain * vol), at)
   g.gain.exponentialRampToValueAtTime(0.001, at + dur)
-  src.connect(filter).connect(g).connect(a.destination)
+  src.connect(filter).connect(g).connect(out)
   src.start(at)
   src.stop(at + dur)
 }
 
-function tone(a: AudioContext, at: number, dur: number, from: number, to: number, gain: number, type: OscillatorType = 'sine') {
+function tone(a: AudioContext, out: AudioNode, at: number, dur: number, from: number, to: number, gain: number, type: OscillatorType = 'sine') {
   const o = a.createOscillator()
   o.type = type
   o.frequency.setValueAtTime(from, at)
@@ -40,45 +43,92 @@ function tone(a: AudioContext, at: number, dur: number, from: number, to: number
   const g = a.createGain()
   g.gain.setValueAtTime(Math.max(0.0011, gain * vol), at)
   g.gain.exponentialRampToValueAtTime(0.001, at + dur)
-  o.connect(g).connect(a.destination)
+  o.connect(g).connect(out)
   o.start(at)
   o.stop(at + dur)
 }
 
-export const sfx = {
-  play(name: SfxName, volume = 1): void {
-    if (volume <= 0.01) return
-    const a = audio()
-    if (!a) return
-    vol = volume
+function render(a: AudioContext, out: AudioNode, name: SfxName): void {
     const t = a.currentTime
     switch (name) {
       case 'shot':
-        burst(a, t, 0.12, 3500, 0.5)
-        tone(a, t, 0.09, 140, 50, 0.6, 'triangle')
+        burst(a, out, t, 0.12, 3500, 0.5)
+        tone(a, out, t, 0.09, 140, 50, 0.6, 'triangle')
         break
       case 'hit':
-        tone(a, t, 0.05, 900, 600, 0.15, 'square')
+        tone(a, out, t, 0.05, 900, 600, 0.15, 'square')
         break
       case 'headshot':
-        tone(a, t, 0.18, 1900, 1700, 0.25)
+        tone(a, out, t, 0.18, 1900, 1700, 0.25)
         break
       case 'kill':
-        tone(a, t, 0.1, 700, 700, 0.2)
-        tone(a, t + 0.09, 0.15, 1050, 1050, 0.2)
+        tone(a, out, t, 0.1, 700, 700, 0.2)
+        tone(a, out, t + 0.09, 0.15, 1050, 1050, 0.2)
         break
       case 'reload':
-        burst(a, t, 0.04, 2500, 0.3, 'highpass')
-        burst(a, t + 0.6, 0.05, 2000, 0.3, 'highpass')
-        burst(a, t + 1.9, 0.06, 2200, 0.35, 'highpass')
+        burst(a, out, t, 0.04, 2500, 0.3, 'highpass')
+        burst(a, out, t + 0.6, 0.05, 2000, 0.3, 'highpass')
+        burst(a, out, t + 1.9, 0.06, 2200, 0.35, 'highpass')
         break
       case 'switch':
-        burst(a, t, 0.03, 3000, 0.25, 'highpass')
-        burst(a, t + 0.12, 0.04, 1800, 0.25, 'highpass')
+        burst(a, out, t, 0.03, 3000, 0.25, 'highpass')
+        burst(a, out, t + 0.12, 0.04, 1800, 0.25, 'highpass')
         break
       case 'step':
-        burst(a, t, 0.07, 400, 0.25)
+        burst(a, out, t, 0.07, 400, 0.25)
         break
+    }
+}
+
+/** Spatial falloff: full volume within REF_DIST, inverse beyond, silent past MAX_DIST. */
+const REF_DIST = 4
+const MAX_DIST = 90
+
+export const sfx = {
+  play(name: SfxName, volume = 1): void {
+    if (outVol(volume) <= 0.01) return
+    const a = audio()
+    if (!a) return
+    vol = outVol(volume)
+    render(a, a.destination, name)
+  },
+  /** Plays a sound from a world position (panned + distance-attenuated relative to the listener). */
+  playAt(name: SfxName, pos: [number, number, number], volume = 1): void {
+    if (outVol(volume) <= 0.01) return
+    const a = audio()
+    if (!a) return
+    vol = outVol(volume)
+    const p = a.createPanner()
+    p.panningModel = 'HRTF'
+    p.distanceModel = 'inverse'
+    p.refDistance = REF_DIST
+    p.maxDistance = MAX_DIST
+    p.rolloffFactor = 1.2
+    p.positionX.value = pos[0]
+    p.positionY.value = pos[1]
+    p.positionZ.value = pos[2]
+    p.connect(a.destination)
+    render(a, p, name)
+    setTimeout(() => p.disconnect(), 3000)
+  },
+  /** Moves the WebAudio listener to the camera. `fwd` is the unit look direction. */
+  setListener(pos: [number, number, number], fwd: [number, number, number]): void {
+    if (!ctx) return
+    const l = ctx.listener
+    if (l.positionX) {
+      l.positionX.value = pos[0]
+      l.positionY.value = pos[1]
+      l.positionZ.value = pos[2]
+      l.forwardX.value = fwd[0]
+      l.forwardY.value = fwd[1]
+      l.forwardZ.value = fwd[2]
+      l.upX.value = 0
+      l.upY.value = 1
+      l.upZ.value = 0
+    } else {
+      // Firefox < 133 fallback
+      l.setPosition(...pos)
+      l.setOrientation(...fwd, 0, 1, 0)
     }
   },
 }

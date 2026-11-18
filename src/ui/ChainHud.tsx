@@ -4,8 +4,10 @@ import { endChainMatch, useChain } from '../chain/chainStore'
 import { BOUNTY_ROUNDS, bountyRound, bountySummary, LOOT } from '../chain/rules'
 import { buffSecondsLeft } from '../game/effects'
 import { useMatch } from '../game/matchStore'
+import { revealRows } from './crateReveal'
 
 const TOAST_MS = 3500
+const REVEAL_HOLD_MS = 6000
 const PLAYER_ID = 'player'
 const link = 'underline decoration-dotted underline-offset-2 hover:text-[#ffcf7a]'
 
@@ -151,6 +153,38 @@ export function ChainResult() {
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+const icon = { done: '✓', active: '…', todo: '·', skipped: '–' } as const
+const tone = { done: '#7fd17a', active: '#ffd34d', todo: '#8a7f70', skipped: '#8a7f70' } as const
+
+/** Step-by-step crate reveal: sealed → opening on-chain → relayer decrypt → verified, with timings and tx links. */
+export function CrateReveal() {
+  const crates = useChain((s) => s.crates)
+  const [now, setNow] = useState(() => performance.now())
+  const idx = crates.reduce((best, c, i) => ((c.stepAt?.[0] ?? -1) > (crates[best]?.stepAt?.[0] ?? -1) ? i : best), -1)
+  const c = idx >= 0 ? crates[idx] : undefined
+  const last = c?.stepAt ? Math.max(...c.stepAt.filter((t) => t !== undefined)) : 0
+  const visible = !!c?.stepAt && (c.status === 'opening' || now - last < REVEAL_HOLD_MS)
+  useEffect(() => {
+    if (!c?.stepAt) return
+    const id = setInterval(() => setNow(performance.now()), 100)
+    return () => clearInterval(id)
+  }, [c?.stepAt])
+  if (!c || !visible) return null
+  return (
+    <div className="pointer-events-auto absolute right-3 top-1/3 w-64 rounded bg-black/60 p-2 font-mono text-xs text-[#f4ead8] [text-shadow:0_1px_2px_#000]">
+      <div className="mb-1 font-bold uppercase tracking-widest opacity-80">Crate #{idx + 1} reveal</div>
+      {revealRows(c, now).map((r) => (
+        <div key={r.label} className="flex items-center gap-2 py-0.5" style={{ color: tone[r.state] }}>
+          <span className="w-3 text-center">{icon[r.state]}</span>
+          <span className="flex-1">{r.label}</span>
+          {r.ms !== undefined && <span className="tabular-nums opacity-80">{(r.ms / 1000).toFixed(1)}s</span>}
+          {r.tx && <ExtLink href={txUrl(r.tx)}>tx</ExtLink>}
+        </div>
+      ))}
     </div>
   )
 }

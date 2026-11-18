@@ -1,18 +1,24 @@
 import { useEffect, useState } from 'react'
 import { useHud, type HitKind } from './hudStore'
+import { useSettings } from './settings'
+import type { Killcam } from './killcam'
 import { useMatch } from '../game/matchStore'
 
 const HIT_MARKER_MS = 150
 
 export function Crosshair({ spread }: { spread: number }) {
+  const color = useSettings((s) => s.crosshairColor)
+  const len = useSettings((s) => s.crosshairSize)
   const gap = 4 + Math.min(spread * 500, 40)
-  const arm = 'absolute bg-[#f4ead8] shadow-[0_0_2px_#000]'
+  const arm = 'absolute shadow-[0_0_2px_#000]'
+  const h = { background: color, width: len, height: 2 }
+  const v = { background: color, width: 2, height: len }
   return (
     <div className="pointer-events-none absolute left-1/2 top-1/2 h-0 w-0">
-      <div className={`${arm} h-[2px] w-[8px]`} style={{ left: gap, top: -1 }} />
-      <div className={`${arm} h-[2px] w-[8px]`} style={{ left: -gap - 8, top: -1 }} />
-      <div className={`${arm} h-[8px] w-[2px]`} style={{ top: gap, left: -1 }} />
-      <div className={`${arm} h-[8px] w-[2px]`} style={{ top: -gap - 8, left: -1 }} />
+      <div className={arm} style={{ ...h, left: gap, top: -1 }} />
+      <div className={arm} style={{ ...h, left: -gap - len, top: -1 }} />
+      <div className={arm} style={{ ...v, top: gap, left: -1 }} />
+      <div className={arm} style={{ ...v, top: -gap - len, left: -1 }} />
     </div>
   )
 }
@@ -142,11 +148,27 @@ function HurtFlash({ at }: { at: number }) {
   return <div className="pointer-events-none absolute inset-0" style={{ boxShadow: 'inset 0 0 160px 40px rgba(200,20,10,0.55)' }} />
 }
 
-function DeathScreen({ respawnIn, killer }: { respawnIn: number; killer: string | null }) {
+function KillcamCard({ k }: { k: Killcam }) {
+  return (
+    <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-0.5 rounded bg-black/50 px-4 py-2 font-mono text-sm">
+      <span className="opacity-70">Weapon</span>
+      <span className="text-right">{k.weapon}</span>
+      <span className="opacity-70">Distance</span>
+      <span className="text-right">{k.distance === null ? '?' : `${Math.round(k.distance)} m`}</span>
+      <span className="opacity-70">Damage dealt</span>
+      <span className="text-right text-[#7fd17a]">{k.dealt}</span>
+      <span className="opacity-70">Damage taken</span>
+      <span className="text-right text-[#ff7a6a]">{k.taken}</span>
+    </div>
+  )
+}
+
+function DeathScreen({ respawnIn, killer, killcam }: { respawnIn: number; killer: string | null; killcam: Killcam | null }) {
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#3a0a05]/45 text-[#f4ead8] [text-shadow:0_2px_6px_#000]">
       <div className="text-5xl font-bold uppercase tracking-widest">You died</div>
       {killer && <div className="mt-2 text-xl">{killer}</div>}
+      {killcam && <KillcamCard k={killcam} />}
       <div className="mt-3 font-mono text-lg">Respawn in {respawnIn}</div>
     </div>
   )
@@ -168,6 +190,7 @@ export function Hud() {
   const killedBy = useHud((s) => s.killedBy)
   const killerName = useMatch((m) => (killedBy ? (m.scores[killedBy.id]?.name ?? killedBy.id) : null))
   const killerText = killerName ? `Killed by ${killerName}${killedBy?.headshot ? ' (headshot)' : ''}` : null
+  const killcam = useHud((s) => s.killcam)
   const scoped = useHud((s) => s.scoped)
   const gunName = useHud((s) => s.gunName)
   const slot = useHud((s) => s.slot)
@@ -179,7 +202,7 @@ export function Hud() {
       <HurtFlash at={hurtAt} />
       <DamageArrow at={hurtAt} dir={hurtDir} />
       <ProtectionBadge until={protectedUntil} />
-      {dead && <DeathScreen respawnIn={respawnIn} killer={killerText} />}
+      {dead && <DeathScreen respawnIn={respawnIn} killer={killerText} killcam={killcam} />}
       <HitMarker kind={hit?.kind ?? null} at={hit?.at ?? 0} />
       <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />
     </>
