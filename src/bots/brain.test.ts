@@ -37,3 +37,16 @@ describe('aimErrorRad', () => {
     expect(aimErrorRad(0.3, DIFFICULTY.pro)).toBeLessThan(aimErrorRad(0.3, DIFFICULTY.easy))
   })
 })
+
+describe('distance', () => {
+  it('aims worse the farther the target is', () => {
+    expect(aimErrorRad(1, normal, 40)).toBeGreaterThan(aimErrorRad(1, normal, 10) * 1.5)
+  })
+  it('never engages beyond its range, even with clear sight', () => {
+    const b = decide(initialBrain(), see({ targetDist: normal.range + 1 }), normal, 2)
+    expect(b.wantsFire).toBe(false)
+  })
+  it('normal bots only fight at mid range', () => {
+    expect(DIFFICULTY.normal.range).toBeLessThanOrEqual(40)
+  })
+})

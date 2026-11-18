@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useHud, type HitKind } from './hudStore'
+import { useMatch } from '../game/matchStore'
 
 const HIT_MARKER_MS = 150
 
@@ -94,6 +95,41 @@ function HealthBar({ hp }: { hp: number }) {
   )
 }
 
+function DamageArrow({ at, dir }: { at: number; dir: number | null }) {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    if (!at || dir === null) return
+    setOn(true)
+    const id = setTimeout(() => setOn(false), 1200)
+    return () => clearTimeout(id)
+  }, [at, dir])
+  if (!on || dir === null) return null
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-1/2 h-0 w-0" style={{ transform: `rotate(${dir}rad)` }}>
+      <div
+        className="absolute -left-4 -top-36 h-0 w-0"
+        style={{ borderLeft: '16px solid transparent', borderRight: '16px solid transparent', borderBottom: '26px solid rgba(230,40,25,0.85)' }}
+      />
+    </div>
+  )
+}
+
+function ProtectionBadge({ until }: { until: number }) {
+  const [now, setNow] = useState(() => performance.now())
+  useEffect(() => {
+    if (until <= performance.now()) return
+    const id = setInterval(() => setNow(performance.now()), 200)
+    return () => clearInterval(id)
+  }, [until])
+  const left = Math.ceil((until - now) / 1000)
+  if (left <= 0) return null
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-[62%] -translate-x-1/2 rounded bg-[#2b6fb3]/70 px-3 py-1 font-mono text-sm font-bold text-white">
+      Spawn protection {left}s
+    </div>
+  )
+}
+
 function HurtFlash({ at }: { at: number }) {
   const [on, setOn] = useState(false)
   useEffect(() => {
@@ -106,10 +142,11 @@ function HurtFlash({ at }: { at: number }) {
   return <div className="pointer-events-none absolute inset-0" style={{ boxShadow: 'inset 0 0 160px 40px rgba(200,20,10,0.55)' }} />
 }
 
-function DeathScreen({ respawnIn }: { respawnIn: number }) {
+function DeathScreen({ respawnIn, killer }: { respawnIn: number; killer: string | null }) {
   return (
     <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#3a0a05]/45 text-[#f4ead8] [text-shadow:0_2px_6px_#000]">
       <div className="text-5xl font-bold uppercase tracking-widest">You died</div>
+      {killer && <div className="mt-2 text-xl">{killer}</div>}
       <div className="mt-3 font-mono text-lg">Respawn in {respawnIn}</div>
     </div>
   )
@@ -126,6 +163,11 @@ export function Hud() {
   const dead = useHud((s) => s.dead)
   const respawnIn = useHud((s) => s.respawnIn)
   const hurtAt = useHud((s) => s.hurtAt)
+  const hurtDir = useHud((s) => s.hurtDir)
+  const protectedUntil = useHud((s) => s.protectedUntil)
+  const killedBy = useHud((s) => s.killedBy)
+  const killerName = useMatch((m) => (killedBy ? (m.scores[killedBy.id]?.name ?? killedBy.id) : null))
+  const killerText = killerName ? `Killed by ${killerName}${killedBy?.headshot ? ' (headshot)' : ''}` : null
   const scoped = useHud((s) => s.scoped)
   const gunName = useHud((s) => s.gunName)
   const slot = useHud((s) => s.slot)
@@ -135,7 +177,9 @@ export function Hud() {
       <WeaponBar active={slot} name={gunName} />
       <HealthBar hp={hp} />
       <HurtFlash at={hurtAt} />
-      {dead && <DeathScreen respawnIn={respawnIn} />}
+      <DamageArrow at={hurtAt} dir={hurtDir} />
+      <ProtectionBadge until={protectedUntil} />
+      {dead && <DeathScreen respawnIn={respawnIn} killer={killerText} />}
       <HitMarker kind={hit?.kind ?? null} at={hit?.at ?? 0} />
       <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />
     </>

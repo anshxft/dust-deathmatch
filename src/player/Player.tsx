@@ -46,6 +46,7 @@ const BASE_FOV = 75
 const SPRINT_FOV = 83
 const MAX_HP = 100
 const RESPAWN_SEC = 5
+const SPAWN_PROTECT_MS = 4000
 const NEUTRAL: MoveInput = { forward: 0, right: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null }
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 
@@ -89,19 +90,27 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     setHud({ hp: MAX_HP, dead: false, respawnIn: 0 })
     const onLock = () => {
       if (document.pointerLockElement && protectedUntil.current === Infinity) {
-        protectedUntil.current = performance.now() + 1500
+        protectedUntil.current = performance.now() + SPAWN_PROTECT_MS
+        setHud({ protectedUntil: protectedUntil.current })
         markStarted()
         beginChainMatch()
       }
     }
     document.addEventListener('pointerlockchange', onLock)
-    const offTarget = registerTarget('player', (damage) => {
+    const offTarget = registerTarget('player', (damage, isHead, attacker) => {
       if (deadFor.current >= 0 || performance.now() < protectedUntil.current) return 'ignored'
       hp.current = Math.max(0, hp.current - damage)
-      setHud({ hp: hp.current, hurtAt: performance.now() })
+      const from = livingActors().find((a) => a.id === attacker)?.feet()
+      let hurtDir: number | null = null
+      if (from) {
+        const worldAngle = Math.atan2(from.x - feet.current.x, from.z - feet.current.z)
+        const facing = Math.atan2(-Math.sin(yaw.current), -Math.cos(yaw.current))
+        hurtDir = Math.atan2(Math.sin(facing - worldAngle), Math.cos(facing - worldAngle))
+      }
+      setHud({ hp: hp.current, hurtAt: performance.now(), hurtDir })
       if (hp.current > 0) return 'hit'
       deadFor.current = 0
-      setHud({ dead: true, respawnIn: RESPAWN_SEC })
+      setHud({ dead: true, respawnIn: RESPAWN_SEC, killedBy: { id: attacker, headshot: isHead } })
       return 'kill'
     })
     const offActor = registerActor({
@@ -168,8 +177,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
         hp.current = MAX_HP
         velH.current = [0, 0]
         velY.current = 0
-        protectedUntil.current = performance.now() + 2000
-        setHud({ hp: MAX_HP, dead: false, respawnIn: 0 })
+        protectedUntil.current = performance.now() + SPAWN_PROTECT_MS
+        setHud({ hp: MAX_HP, dead: false, respawnIn: 0, protectedUntil: protectedUntil.current, killedBy: null })
       }
     }
     const inp = dead ? NEUTRAL : input.current

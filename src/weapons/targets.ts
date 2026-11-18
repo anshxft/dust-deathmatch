@@ -1,7 +1,7 @@
 import { matchKill } from '../game/matchStore'
 
 export type HitResult = 'hit' | 'kill' | 'ignored'
-type DamageFn = (damage: number, isHead: boolean) => HitResult
+type DamageFn = (damage: number, isHead: boolean, attacker: string) => HitResult
 
 const registry = new Map<string, DamageFn>()
 
@@ -13,7 +13,7 @@ export function registerTarget(id: string, onDamage: DamageFn): () => void {
 }
 
 export function damageTarget(id: string, damage: number, isHead: boolean, attacker: string): HitResult {
-  const res = registry.get(id)?.(damage, isHead) ?? 'ignored'
+  const res = registry.get(id)?.(damage, isHead, attacker) ?? 'ignored'
   if (res === 'kill') matchKill(attacker, id, isHead)
   return res
 }

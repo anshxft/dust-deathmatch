@@ -109,6 +109,16 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     return block === null || block >= dist - 0.25
   }
 
+  /** Second opinion against the rendered wall meshes, so nothing is ever seen or shot through a wall. */
+  const meshClear = (from: THREE.Vector3, to: THREE.Vector3) => {
+    const worldGroup = scene.getObjectByName('world')
+    if (!worldGroup) return true
+    const dir = to.clone().sub(from)
+    const dist = dir.length()
+    const hit = castShot(from, dir, [worldGroup], dist)
+    return !hit || hit.distance >= dist - 0.25
+  }
+
   const sense = (eye: THREE.Vector3) => {
     let best: Target | null = null
     const facing = new THREE.Vector3(-Math.sin(yaw.current), 0, -Math.cos(yaw.current))
@@ -124,6 +134,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       if (!canSee(eye, tEye)) continue
       if (!best || dist < best.dist) best = { actor: a, dist }
     }
+    if (best && !meshClear(eye, best.actor.eye())) best = null
     target.current = best
     if (best) lastSeen.current = best.actor.feet()
   }
@@ -150,7 +161,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const aimHead = Math.random() < difficulty.headChance
     const aimPoint = t.actor.feet().setY(t.actor.feet().y + (aimHead ? 1.72 : 1.1))
     const base = aimPoint.sub(eye).normalize()
-    const err = aimErrorRad(brain.current.seenFor, difficulty) + (t.dist > 30 ? 0.01 : 0)
+    const err = aimErrorRad(brain.current.seenFor, difficulty, t.dist)
     const dir = applySpread(base, err, Math.random)
     // world blocks the bullet at `wall`; only hitboxes closer than that can be hit
     const wall = rayWorld(eye, dir, 300) ?? 300
@@ -161,7 +172,10 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const player = livingActors().find((a) => a.kind === 'player')
     const distToPlayer = player ? player.feet().distanceTo(pos.current) : 999
     sfx.play('shot', Math.max(0, 1 - distToPlayer / 90) * 0.8)
-    if (hit?.targetId) damageTarget(hit.targetId, damageFor(RIFLE, hit.distance, hit.isHead), hit.isHead, id)
+    if (!hit?.targetId) return
+    // confirm against wall meshes before any damage lands
+    if (!meshClear(eye, eye.clone().addScaledVector(dir, hit.distance))) return
+    damageTarget(hit.targetId, damageFor(RIFLE, hit.distance, hit.isHead), hit.isHead, id)
   }
 
   const turnTowards = (desiredYaw: number, dt: number) => {

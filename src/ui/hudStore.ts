@@ -17,10 +17,14 @@ export type HudState = {
   dead: boolean
   respawnIn: number
   hurtAt: number
+  /** direction the last hit came from, radians relative to where the player looks (0 = ahead, +right) */
+  hurtDir: number | null
+  protectedUntil: number
+  killedBy: { id: string; headshot: boolean } | null
   hit: { kind: HitKind; at: number } | null
 }
 
-let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, aiming: false, scoped: false, aimFov: 50, gunName: 'Rifle', slot: 0, hp: 100, dead: false, respawnIn: 0, hurtAt: 0, hit: null }
+let state: HudState = { ammo: 30, mag: 30, reloading: false, spread: 0, speed: 0, aiming: false, scoped: false, aimFov: 50, gunName: 'Rifle', slot: 0, hp: 100, dead: false, respawnIn: 0, hurtAt: 0, hurtDir: null, protectedUntil: 0, killedBy: null, hit: null }
 const listeners = new Set<() => void>()
 
 export function setHud(patch: Partial<HudState>): void {

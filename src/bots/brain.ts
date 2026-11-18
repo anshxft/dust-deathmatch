@@ -14,9 +14,9 @@ export type Difficulty = {
 export type DifficultyName = 'easy' | 'normal' | 'pro'
 
 export const DIFFICULTY: Record<DifficultyName, Difficulty> = {
-  easy: { reaction: 0.45, aimSettle: 1.0, baseError: 0.09, headChance: 0.1, range: 45 },
-  normal: { reaction: 0.32, aimSettle: 0.7, baseError: 0.06, headChance: 0.25, range: 60 },
-  pro: { reaction: 0.22, aimSettle: 0.5, baseError: 0.04, headChance: 0.4, range: 75 },
+  easy: { reaction: 0.5, aimSettle: 1.1, baseError: 0.1, headChance: 0.08, range: 28 },
+  normal: { reaction: 0.38, aimSettle: 0.8, baseError: 0.07, headChance: 0.18, range: 38 },
+  pro: { reaction: 0.26, aimSettle: 0.6, baseError: 0.05, headChance: 0.3, range: 50 },
 }
 
 export type BotMode = 'roam' | 'investigate' | 'engage' | 'cover' | 'flee'
@@ -54,8 +54,14 @@ export function decide(prev: BrainState, p: Perception, d: Difficulty, dt: numbe
   return { mode: prev.mode === 'investigate' ? 'investigate' : 'roam', seenFor, wantsFire: false }
 }
 
-/** Aim error starts at baseError and settles to 15 % of it over aimSettle seconds of tracking. */
-export function aimErrorRad(seenFor: number, d: Difficulty): number {
+/** Error per metre of distance: far shots spread like a real rifle in a hurry. */
+const ERROR_PER_M = 0.0016
+
+/**
+ * Aim error starts at baseError and settles to 15 % of it over aimSettle seconds of tracking,
+ * plus a distance term so long-range kills are rare.
+ */
+export function aimErrorRad(seenFor: number, d: Difficulty, distanceM = 0): number {
   const t = Math.min(1, seenFor / d.aimSettle)
-  return d.baseError * (1 - 0.85 * t)
+  return d.baseError * (1 - 0.85 * t) + distanceM * ERROR_PER_M
 }
