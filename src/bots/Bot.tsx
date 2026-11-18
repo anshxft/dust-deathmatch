@@ -11,6 +11,7 @@ import { damageTarget, registerTarget } from '../weapons/targets'
 import { isMatchLive } from '../game/matchStore'
 import { emitShot, farthestSpawn, livingActors, recentShotNear, registerActor, type Actor } from './actors'
 import { aimErrorRad, decide, initialBrain, type BrainState, type Difficulty } from './brain'
+import { BotModel, type BotLook } from './BotModel'
 import { findPath, isOpen, randomOpenPoint, type NavGrid, type Point2 } from './navGrid'
 
 type Props = {
@@ -41,8 +42,8 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const group = useRef<THREE.Group>(null)
   const body = useRef<THREE.Mesh>(null)
   const head = useRef<THREE.Mesh>(null)
-  const flash = useRef<THREE.Mesh>(null)
-  const mat = useRef<THREE.MeshStandardMaterial>(null)
+  const look = useRef<BotLook>({ anim: 'idle', flash: 0 })
+  const lastPos = useRef(new THREE.Vector3(start[0], 0, start[2]))
 
   const pos = useRef(new THREE.Vector3(start[0], 0, start[2]))
   const yaw = useRef(Math.random() * Math.PI * 2)
@@ -211,13 +212,12 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const nowSec = performance.now() / 1000
 
     hitFlash.current = Math.max(0, hitFlash.current - dt)
-    if (mat.current) mat.current.emissive.setRGB(hitFlash.current > 0 ? 0.8 : 0, 0, 0)
+    look.current.flash = hitFlash.current
     muzzle.current = Math.max(0, muzzle.current - dt)
-    if (flash.current) flash.current.visible = muzzle.current > 0
 
     if (deadFor.current >= 0) {
       deadFor.current += dt
-      g.rotation.x = Math.max(-Math.PI / 2, g.rotation.x - dt * 5)
+      look.current.anim = 'death'
       if (deadFor.current >= RESPAWN_SEC) respawn()
       g.position.copy(pos.current)
       return
@@ -304,33 +304,25 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     gun.current = gs
     if (t) for (let i = 0; i < shots; i += 1) fire(eye, t)
 
+    const moved = pos.current.distanceTo(lastPos.current) / Math.max(dt, 1e-3)
+    lastPos.current.copy(pos.current)
+    look.current.anim = mode === 'engage' && t ? 'shoot' : moved > 3.5 ? 'run' : moved > 0.5 ? 'walk' : 'idle'
     g.position.copy(pos.current)
     g.rotation.set(0, yaw.current, 0)
   })
 
   return (
     <group ref={group} position={start}>
+      {/* hitboxes: invisible but raycastable (colorWrite off keeps them out of the image) */}
       <mesh ref={body} position={[0, 0.95, 0]} userData={{ targetId: id, part: 'body' }}>
         <boxGeometry args={[0.55, 1.3, 0.35]} />
-        <meshStandardMaterial ref={mat} color={color} roughness={0.8} />
+        <meshBasicMaterial colorWrite={false} depthWrite={false} />
       </mesh>
       <mesh ref={head} position={[0, 1.75, 0]} userData={{ targetId: id, part: 'head' }}>
         <boxGeometry args={[0.28, 0.3, 0.28]} />
-        <meshStandardMaterial color="#c9a27a" />
+        <meshBasicMaterial colorWrite={false} depthWrite={false} />
       </mesh>
-      {/* hat brim + gun, cosmetic only (no userData, so shots pass to hitboxes behind) */}
-      <mesh position={[0, 1.93, 0]} raycast={() => null}>
-        <cylinderGeometry args={[0.3, 0.3, 0.04, 12]} />
-        <meshStandardMaterial color="#3a2a1c" />
-      </mesh>
-      <mesh position={[0.22, 1.25, -0.35]} raycast={() => null}>
-        <boxGeometry args={[0.06, 0.08, 0.6]} />
-        <meshStandardMaterial color="#2d2f33" />
-      </mesh>
-      <mesh ref={flash} position={[0.22, 1.27, -0.7]} visible={false} raycast={() => null}>
-        <sphereGeometry args={[0.08, 8, 6]} />
-        <meshBasicMaterial color="#ffd27a" />
-      </mesh>
+      <BotModel look={look} color={color} />
     </group>
   )
 }
