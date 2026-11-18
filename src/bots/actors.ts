@@ -40,7 +40,7 @@ export function farthestSpawn<T extends { pos: Vec3 }>(spawns: T[], enemies: Arr
   return best
 }
 
-type Shot = { pos: [number, number, number]; shooter: string; at: number }
+export type Shot = { pos: [number, number, number]; shooter: string; at: number }
 const shots: Shot[] = []
 const SHOT_MEMORY_SEC = 2
 
@@ -49,6 +49,11 @@ export function emitShot(pos: [number, number, number], shooter: string, at: num
   shots.push({ pos, shooter, at })
   while (shots.length && at - shots[0].at > SHOT_MEMORY_SEC) shots.shift()
   if (shots.length > 64) shots.shift()
+}
+
+/** Shots recorded after `at` seconds (oldest first), for sound and radar. */
+export function shotsSince(at: number): readonly Shot[] {
+  return shots.filter((s) => s.at > at)
 }
 
 /** Most recent shot by someone else within `range` metres in the last 2 s, as an [x, z] point. */

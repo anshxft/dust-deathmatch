@@ -17,6 +17,7 @@ import { CRATE_SPOTS } from './game/crateSpots'
 import { initChain } from './chain/chainStore'
 import { BountyBanner, ChainBadge, CratePrompt, Toast } from './ui/ChainHud'
 import { getSettings } from './ui/settings'
+import { SpatialAudio } from './audio/SpatialAudio'
 import { Weapon } from './weapons/Weapon'
 
 const PLAYER_SPAWN_INDEX = 1
@@ -45,6 +46,7 @@ export default function App() {
         </Physics>
         <Weapon player={player} />
         <MatchClock />
+        <SpatialAudio />
         <Crates player={player} />
       </Suspense>
     </Canvas>
