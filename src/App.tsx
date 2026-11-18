@@ -20,6 +20,7 @@ import { getSettings } from './ui/settings'
 import { SpatialAudio } from './audio/SpatialAudio'
 import { Radar } from './ui/Radar'
 import { Weapon } from './weapons/Weapon'
+import { Loader } from './ui/Loader'
 
 const PLAYER_SPAWN_INDEX = 1
 const SPAWN = TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
@@ -64,6 +65,7 @@ export default function App() {
     <Scoreboard />
     <StartMenu />
     <MatchOver />
+    <Loader />
     </div>
   )
 }
