@@ -134,6 +134,25 @@ function ProtectionBadge({ until }: { until: number }) {
   )
 }
 
+/** Flashbang white-out: full white, then fades over the last part of the blind time. */
+function FlashOverlay({ until, ms }: { until: number; ms: number }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (until <= performance.now()) return
+    let id = 0
+    const loop = () => {
+      tick((n) => n + 1)
+      if (performance.now() < until) id = requestAnimationFrame(loop)
+    }
+    id = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(id)
+  }, [until])
+  const left = until - performance.now()
+  if (left <= 0) return null
+  const opacity = Math.min(1, (left / Math.max(ms, 1)) * 1.6)
+  return <div className="pointer-events-none absolute inset-0 bg-white" style={{ opacity }} />
+}
+
 function HurtFlash({ at }: { at: number }) {
   const [on, setOn] = useState(false)
   useEffect(() => {
@@ -193,12 +212,15 @@ export function Hud() {
   const gunName = useHud((s) => s.gunName)
   const slot = useHud((s) => s.slot)
   const slotNames = useHud((s) => s.slotNames)
+  const flashUntil = useHud((s) => s.flashUntil)
+  const flashMs = useHud((s) => s.flashMs)
   return (
     <>
       {scoped ? <ScopeOverlay /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
       <WeaponBar active={slot} name={gunName} slots={slotNames} />
       <HealthBar hp={hp} />
       <HurtFlash at={hurtAt} />
+      <FlashOverlay until={flashUntil} ms={flashMs} />
       <DamageArrow at={hurtAt} dir={hurtDir} />
       <ProtectionBadge until={protectedUntil} />
       {dead && <DeathScreen respawnIn={respawnIn} killer={killerText} killcam={killcam} />}
