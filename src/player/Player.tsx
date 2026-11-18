@@ -9,6 +9,7 @@ import type { MoveInput } from '../input/input'
 import { MOVE, nextVelocity } from './movement'
 import { getHud, setHud } from '../ui/hudStore'
 import { registerTarget } from '../weapons/targets'
+import { TAG_SEC, tagSpeedMult } from '../weapons/wallbang'
 import { markStarted } from '../game/matchStore'
 import { registerHeal } from '../game/effects'
 import { beginChainMatch } from '../chain/chainStore'
@@ -72,6 +73,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
   const feet = useRef(new THREE.Vector3(...spawn))
   const pendingTeleport = useRef<THREE.Vector3 | null>(null)
   const protectedUntil = useRef(Infinity)
+  const taggedUntil = useRef(0)
 
   const controllerRef = useRef<ReturnType<typeof world.createCharacterController> | null>(null)
   useEffect(() => {
@@ -101,6 +103,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     const offTarget = registerTarget('player', (damage, isHead, attacker) => {
       if (deadFor.current >= 0 || performance.now() < protectedUntil.current) return 'ignored'
       hp.current = Math.max(0, hp.current - damage)
+      taggedUntil.current = performance.now() / 1000 + TAG_SEC
       const from = livingActors().find((a) => a.id === attacker)?.feet()
       let hurtDir: number | null = null
       if (from) {
@@ -211,7 +214,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
         : sprinting.current
           ? MOVE.sprintSpeed
           : MOVE.runSpeed
-    velH.current = nextVelocity(velH.current, wish, grounded.current, maxSpeed, dt)
+    const slowed = maxSpeed * tagSpeedMult(performance.now() / 1000, taggedUntil.current)
+    velH.current = nextVelocity(velH.current, wish, grounded.current, slowed, dt)
 
     if (grounded.current && inp.jump && !jumpHeld.current) velY.current = MOVE.jumpSpeed
     jumpHeld.current = inp.jump

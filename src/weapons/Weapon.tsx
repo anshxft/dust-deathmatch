@@ -12,6 +12,7 @@ import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState 
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
 import { DRAW_SEC, LOADOUT, nextSlot } from './loadout'
 import { damageTarget } from './targets'
+import { MAX_PIERCES, WALLBANG_MULT } from './wallbang'
 
 type Props = { player: RefObject<PlayerHandle | null> }
 
@@ -238,7 +239,7 @@ export function Weapon({ player }: Props) {
       const world = [scene.getObjectByName('world'), scene.getObjectByName('targets')].filter(
         (o): o is THREE.Object3D => !!o,
       )
-      const hit = castShot(eye.position, dir, world, 300, 'player')
+      const hit = castShot(eye.position, dir, world, 300, 'player', MAX_PIERCES)
       emitShot(eye.position.toArray() as [number, number, number], 'player', performance.now() / 1000)
       kick.current = 1
       sfx.play('shot')
@@ -249,7 +250,7 @@ export function Weapon({ player }: Props) {
       if (!hit) continue
       spawnImpact(hit.point, hit.normal, hit.targetId !== null)
       if (hit.targetId) {
-        const res = damageTarget(hit.targetId, Math.round(damageFor(spec, hit.distance, hit.isHead) * damageMult()), hit.isHead, 'player')
+        const res = damageTarget(hit.targetId, Math.round(damageFor(spec, hit.distance, hit.isHead) * damageMult() * WALLBANG_MULT ** hit.wallbangs), hit.isHead, 'player')
         if (res !== 'ignored') {
           sfx.play(res === 'kill' ? 'kill' : hit.isHead ? 'headshot' : 'hit')
           setHud({ hit: { kind: res === 'kill' ? 'kill' : hit.isHead ? 'head' : 'body', at: performance.now() } })

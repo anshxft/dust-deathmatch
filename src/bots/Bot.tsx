@@ -7,6 +7,7 @@ import { damageFor, initGun, tickGun, type GunState } from '../weapons/gun'
 import { applySpread, castShot, DEAD_LAYER, SHOOTABLE_LAYER } from '../weapons/hitscan'
 import { RIFLE } from '../weapons/rifle'
 import { damageTarget, registerTarget } from '../weapons/targets'
+import { TAG_SEC, tagSpeedMult } from '../weapons/wallbang'
 import { isMatchLive } from '../game/matchStore'
 import { emitShot, farthestSpawn, livingActors, recentShotNear, registerActor, type Actor } from './actors'
 import { aimErrorRad, decide, initialBrain, type BrainState, type Difficulty } from './brain'
@@ -57,6 +58,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const lastSeen = useRef<THREE.Vector3 | null>(null)
   const underFireUntil = useRef(0)
   const hitFlash = useRef(0)
+  const taggedUntil = useRef(0)
   const muzzle = useRef(0)
   const strafe = useRef({ dir: 1, until: 0 })
   const stuck = useRef({ since: 0, from: new THREE.Vector3() })
@@ -67,6 +69,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       if (deadFor.current >= 0) return 'ignored'
       hp.current -= damage
       hitFlash.current = 0.12
+      taggedUntil.current = performance.now() / 1000 + TAG_SEC
       underFireUntil.current = performance.now() / 1000 + 1.5
       if (hp.current > 0) return 'hit'
       deadFor.current = 0
@@ -242,13 +245,14 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       dt,
     )
     const mode = brain.current.mode
+    const slow = tagSpeedMult(nowSec, taggedUntil.current)
 
     // movement
     if (mode === 'engage' && t) {
       const tf = t.actor.feet()
       turnTowards(Math.atan2(-(tf.x - pos.current.x), -(tf.z - pos.current.z)), dt)
       if (now > strafe.current.until) strafe.current = { dir: Math.random() < 0.5 ? -1 : 1, until: now + 0.6 + Math.random() * 0.9 }
-      const side = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(strafe.current.dir * ENGAGE_SPEED * dt)
+      const side = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(strafe.current.dir * ENGAGE_SPEED * slow * dt)
       const nx = pos.current.x + side.x
       const nz = pos.current.z + side.z
       if (isOpen(grid, nx, nz)) pos.current.set(nx, 0, nz)
@@ -271,7 +275,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
           }
         }
       }
-      walk(RUN_SPEED, dt)
+      walk(RUN_SPEED * slow, dt)
     } else {
       if (mode === 'investigate' && heard && (!investigated.current || Math.hypot(heard[0] - investigated.current[0], heard[1] - investigated.current[1]) > 5)) {
         investigated.current = heard
@@ -280,7 +284,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
         goTo([lastSeen.current.x, lastSeen.current.z])
         lastSeen.current = null
       }
-      if (!walk(RUN_SPEED, dt)) {
+      if (!walk(RUN_SPEED * slow, dt)) {
         investigated.current = null
         if (brain.current.mode === 'investigate') brain.current = { ...brain.current, mode: 'roam' }
         goTo(randomOpenPoint(grid, Math.random))

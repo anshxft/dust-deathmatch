@@ -72,3 +72,27 @@ describe('castShot ignore', () => {
     expect(hit?.targetId).toBe('d1')
   })
 })
+
+describe('castShot wallbang', () => {
+  function wall(z: number, thin: boolean) {
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 1)
+    m.setMatrixAt(0, new THREE.Matrix4().compose(new THREE.Vector3(0, 1, z), new THREE.Quaternion(), new THREE.Vector3(4, 3, 0.3)))
+    m.userData.penetrable = [thin]
+    m.computeBoundingSphere()
+    m.updateMatrixWorld()
+    return m
+  }
+  const from = origin.clone().setY(1.0)
+  it('passes through one thin wood wall and counts it', () => {
+    const hit = castShot(from, forward, [wall(-5, true), ...targetAt(-10)], 300, undefined, 1)
+    expect(hit?.targetId).toBe('d1')
+    expect(hit?.wallbangs).toBe(1)
+  })
+  it('stops at adobe/rock, and without pierce enabled', () => {
+    expect(castShot(from, forward, [wall(-5, false), ...targetAt(-10)], 300, undefined, 1)?.targetId).toBeNull()
+    expect(castShot(from, forward, [wall(-5, true), ...targetAt(-10)])?.targetId).toBeNull()
+  })
+  it('never pierces two walls', () => {
+    expect(castShot(from, forward, [wall(-4, true), wall(-6, true), ...targetAt(-10)], 300, undefined, 1)?.targetId).toBeNull()
+  })
+})

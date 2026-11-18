@@ -12,6 +12,8 @@ export type Hit = {
   distance: number
   targetId: string | null
   isHead: boolean
+  /** thin wooden solids the bullet passed through */
+  wallbangs: number
 }
 
 /** Layer 0 holds shootable world + hitboxes; viewmodel and effects live on other layers. */
@@ -31,12 +33,26 @@ export function castShot(
   world: THREE.Object3D[],
   maxDist = 300,
   ignoreTargetId?: string,
+  maxPierces = 0,
 ): Hit | null {
   raycaster.set(origin, dir.clone().normalize())
   raycaster.far = maxDist
-  const first = raycaster
-    .intersectObjects(world, true)
-    .find((h) => (h.object as THREE.Mesh).isMesh && (!ignoreTargetId || h.object.userData.targetId !== ignoreTargetId))
+  let wallbangs = 0
+  const pierced = new Set<string>()
+  const first = raycaster.intersectObjects(world, true).find((h) => {
+    if (!(h.object as THREE.Mesh).isMesh) return false
+    if (ignoreTargetId && h.object.userData.targetId === ignoreTargetId) return false
+    // instanced world batches mark which instances are thin wood (see map/TownMap)
+    const key = `${h.object.id}:${h.instanceId}`
+    if (pierced.has(key)) return false
+    const thin = (h.object.userData.penetrable as boolean[] | undefined)?.[h.instanceId ?? -1]
+    if (thin && wallbangs < maxPierces) {
+      wallbangs += 1
+      pierced.add(key)
+      return false
+    }
+    return true
+  })
   if (!first) return null
   const data = first.object.userData as { targetId?: string; part?: string }
   return {
@@ -45,6 +61,7 @@ export function castShot(
     distance: first.distance,
     targetId: data.targetId ?? null,
     isHead: data.part === 'head',
+    wallbangs,
   }
 }
 
