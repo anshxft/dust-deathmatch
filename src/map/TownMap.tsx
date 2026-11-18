@@ -3,12 +3,13 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import type { Solid } from './building'
 import { TOWN_BOUNDS, TOWN_SOLIDS } from './town'
+import { TownDetail, BARREL } from './TownDetail'
 import { surfaceFor, useSurfaceMaterial } from './materials'
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1)
 
 /** All solids of one colour drawn as a single instanced mesh (one draw call per colour). */
-function ColorBatch({ color, solids }: { color: string; solids: Solid[] }) {
+export function ColorBatch({ color, solids, decor = false }: { color: string; solids: Solid[]; decor?: boolean }) {
   const mesh = useRef<THREE.InstancedMesh>(null)
   // lighten the grey-box colour so it tints the texture instead of darkening it
   const tint = useMemo(() => '#' + new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.55).getHexString(), [color])
@@ -24,7 +25,9 @@ function ColorBatch({ color, solids }: { color: string; solids: Solid[] }) {
     m.instanceMatrix.needsUpdate = true
     m.computeBoundingBox()
     m.computeBoundingSphere()
-  }, [solids])
+    // decorations have no colliders, so they must not stop bullets or bot sight either
+    if (decor) m.raycast = () => {}
+  }, [solids, decor])
   return (
     <instancedMesh ref={mesh} args={[unitBox, material, solids.length]} castShadow receiveShadow />
   )
@@ -35,7 +38,8 @@ export function TownMap() {
   const gravel = useSurfaceMaterial('gravel', '#d8c2a0', 1)
   const batches = useMemo(() => {
     const byColor = new Map<string, Solid[]>()
-    TOWN_SOLIDS.forEach((s) => byColor.set(s.color, [...(byColor.get(s.color) ?? []), s]))
+    // barrels render as cylinders in TownDetail; their box colliders stay
+    TOWN_SOLIDS.filter((s) => s.color !== BARREL).forEach((s) => byColor.set(s.color, [...(byColor.get(s.color) ?? []), s]))
     return [...byColor.entries()]
   }, [])
   const spanX = TOWN_BOUNDS.maxX - TOWN_BOUNDS.minX + 10
@@ -61,6 +65,7 @@ export function TownMap() {
       {batches.map(([color, solids]) => (
         <ColorBatch key={color} color={color} solids={solids} />
       ))}
+      <TownDetail />
     </group>
   )
 }

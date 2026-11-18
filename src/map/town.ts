@@ -90,6 +90,12 @@ function boundary(): Solid[] {
   ]
 }
 
+/** Street-facing buildings with their sign names (west row then east row). */
+export const TOWN_BUILDINGS: Array<{ def: BuildingDef; name: string; front: 'e' | 'w' }> = [
+  ...['SALOON', 'GENERAL STORE', 'BANK', 'STABLE'].map((name, i) => ({ def: westRow[i], name, front: 'e' as const })),
+  ...['SHERIFF', 'HOTEL', 'BARBER', 'TELEGRAPH'].map((name, i) => ({ def: eastRow[i], name, front: 'w' as const })),
+]
+
 export const TOWN_SOLIDS: Solid[] = [
   ...westRow.flatMap(buildBuilding),
   ...eastRow.flatMap(buildBuilding),

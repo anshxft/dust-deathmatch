@@ -17,11 +17,11 @@ export type BuildingDef = {
 
 export const FLOOR_H = 3.2
 export const WALL_T = 0.3
-const DOOR_W = 1.4
+export const DOOR_W = 1.4
 const DOOR_H = 2.3
-const WIN_W = 1.2
-const WIN_SILL = 1.0
-const WIN_TOP = 2.0
+export const WIN_W = 1.2
+export const WIN_SILL = 1.0
+export const WIN_TOP = 2.0
 const STEP_RISE = 0.2
 const STEP_RUN = 0.3
 const STAIR_W = 1.2
