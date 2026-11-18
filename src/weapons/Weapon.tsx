@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
 import { sfx } from '../audio/sfx'
 import { setHud } from '../ui/hudStore'
@@ -17,6 +18,62 @@ type Props = { player: RefObject<PlayerHandle | null> }
 const DECALS = 64
 const PUFFS = 24
 const MUZZLE_SEC = 0.05
+const TRACERS = 12
+const TRACER_SEC = 0.06
+const SPARKS = 48
+const SPARK_SEC = 0.28
+/** Viewmodel gun lengths (m) and where each muzzle sits, in viewmodel space. */
+const GUN_MODELS = [
+  { url: '/models/rifle.glb', len: 0.62, muzzleZ: -0.36 },
+  { url: '/models/revolver.glb', len: 0.26, muzzleZ: -0.05 },
+  { url: '/models/sniper.glb', len: 0.9, muzzleZ: -0.5 },
+] as const
+
+/** Gun-pack model scaled to `len`, centred, barrel along -Z. Cosmetic only. */
+function GunModel({ url, len }: { url: string; len: number }) {
+  const { scene } = useGLTF(url)
+  const obj = useMemo(() => {
+    const g = scene.clone()
+    g.rotation.y = Math.PI / 2 // pack models point along +X
+    const holder = new THREE.Group()
+    holder.add(g)
+    const box = new THREE.Box3().setFromObject(holder)
+    const size = box.getSize(new THREE.Vector3())
+    g.position.sub(box.getCenter(new THREE.Vector3()))
+    holder.scale.setScalar(len / Math.max(size.x, size.y, size.z))
+    holder.traverse((o) => {
+      o.layers.set(VIEWMODEL_LAYER)
+      ;(o as THREE.Mesh).raycast = () => {}
+    })
+    return holder
+  }, [scene, len])
+  return <primitive object={obj} />
+}
+
+function flashTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const ctx = c.getContext('2d')
+  if (ctx) {
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+    g.addColorStop(0, 'rgba(255,250,220,1)')
+    g.addColorStop(0.3, 'rgba(255,190,90,0.9)')
+    g.addColorStop(1, 'rgba(255,120,30,0)')
+    ctx.fillStyle = g
+    // four-point star so the flash reads as a burst, not a ball
+    ctx.beginPath()
+    for (let i = 0; i < 8; i += 1) {
+      const r = i % 2 ? 9 : 32
+      const a = (i / 8) * Math.PI * 2
+      ctx.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r)
+    }
+    ctx.fill()
+  }
+  return new THREE.CanvasTexture(c)
+}
+
+type Spark = { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
+type Tracer = { line: THREE.Line; life: number }
 
 type Puff = { mesh: THREE.Mesh; life: number }
 
@@ -30,7 +87,9 @@ export function Weapon({ player }: Props) {
   const aimBlend = useRef(0)
   const muzzle = useRef(0)
   const viewmodel = useRef<THREE.Group>(null)
-  const flash = useRef<THREE.Mesh>(null)
+  const flash = useRef<THREE.Sprite>(null)
+  const flashMap = useMemo(flashTexture, [])
+  const reloadT = useRef(0)
   const nextDecal = useRef(0)
 
   const decalGeo = useMemo(() => new THREE.PlaneGeometry(0.08, 0.08), [])
@@ -58,12 +117,38 @@ export function Weapon({ player }: Props) {
     [],
   )
   const nextPuff = useRef(0)
+  const sparks = useMemo<Spark[]>(() => {
+    const geo = new THREE.BoxGeometry(0.02, 0.02, 0.08)
+    const mat = new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+    return Array.from({ length: SPARKS }, () => {
+      const m = new THREE.Mesh(geo, mat)
+      m.visible = false
+      m.layers.set(FX_LAYER)
+      return { mesh: m, vel: new THREE.Vector3(), life: 0 }
+    })
+  }, [])
+  const nextSpark = useRef(0)
+  const tracers = useMemo<Tracer[]>(
+    () =>
+      Array.from({ length: TRACERS }, () => {
+        const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()])
+        const mat = new THREE.LineBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })
+        const line = new THREE.Line(geo, mat)
+        line.frustumCulled = false
+        line.layers.set(FX_LAYER)
+        return { line, life: 0 }
+      }),
+    [],
+  )
+  const nextTracer = useRef(0)
 
   useEffect(() => {
     RENDER_LAYERS.forEach((l) => camera.layers.enable(l))
     const fx = new THREE.Group()
     decals.forEach((d) => fx.add(d))
     puffs.forEach((p) => fx.add(p.mesh))
+    sparks.forEach((p) => fx.add(p.mesh))
+    tracers.forEach((t) => fx.add(t.line))
     scene.add(fx)
     viewmodel.current?.traverse((o) => o.layers.set(VIEWMODEL_LAYER))
     const offRefill = registerRefill(() => {
@@ -73,7 +158,7 @@ export function Weapon({ player }: Props) {
       offRefill()
       scene.remove(fx)
     }
-  }, [camera, scene, decals, puffs])
+  }, [camera, scene, decals, puffs, sparks, tracers])
 
   const spawnImpact = (point: THREE.Vector3, normal: THREE.Vector3 | null, onTarget: boolean) => {
     if (!onTarget && normal) {
@@ -88,6 +173,28 @@ export function Weapon({ player }: Props) {
     p.mesh.position.copy(point)
     p.mesh.scale.setScalar(0.4)
     p.life = 0.45
+    // hard surfaces throw sparks; flesh hits only get the puff
+    if (onTarget) return
+    const n = normal ?? new THREE.Vector3(0, 1, 0)
+    for (let i = 0; i < 4; i += 1) {
+      const sp = sparks[nextSpark.current]
+      nextSpark.current = (nextSpark.current + 1) % SPARKS
+      sp.mesh.position.copy(point)
+      const jitter = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).multiplyScalar(4)
+      sp.vel.copy(n).multiplyScalar(2 + Math.random() * 2).add(jitter)
+      sp.life = SPARK_SEC
+      sp.mesh.visible = true
+    }
+  }
+
+  const spawnTracer = (from: THREE.Vector3, to: THREE.Vector3) => {
+    const t = tracers[nextTracer.current]
+    nextTracer.current = (nextTracer.current + 1) % TRACERS
+    const pos = t.line.geometry.attributes.position as THREE.BufferAttribute
+    pos.setXYZ(0, from.x, from.y, from.z)
+    pos.setXYZ(1, to.x, to.y, to.z)
+    pos.needsUpdate = true
+    t.life = TRACER_SEC
   }
 
   useFrame((_, rawDt) => {
@@ -136,6 +243,9 @@ export function Weapon({ player }: Props) {
       kick.current = 1
       sfx.play('shot')
       muzzle.current = MUZZLE_SEC
+      // tracer starts a little below-right of the eye, roughly at the muzzle
+      const muzzleWorld = eye.position.clone().add(new THREE.Vector3(0.12, -0.1, -0.5).applyQuaternion(camera.quaternion))
+      spawnTracer(muzzleWorld, hit ? hit.point : eye.position.clone().addScaledVector(dir, 120))
       if (!hit) continue
       spawnImpact(hit.point, hit.normal, hit.targetId !== null)
       if (hit.targetId) {
@@ -166,15 +276,37 @@ export function Weapon({ player }: Props) {
       p.mesh.scale.multiplyScalar(1 + dt * 4)
       ;(p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, p.life / 0.45) * 0.7
     }
+    for (const sp of sparks) {
+      if (sp.life <= 0) continue
+      sp.life -= dt
+      sp.vel.y -= 9.8 * dt
+      sp.mesh.position.addScaledVector(sp.vel, dt)
+      sp.mesh.lookAt(sp.mesh.position.clone().add(sp.vel))
+      if (sp.life <= 0) sp.mesh.visible = false
+    }
+    for (const t of tracers) {
+      if (t.life <= 0) continue
+      t.life -= dt
+      ;(t.line.material as THREE.LineBasicMaterial).opacity = Math.max(0, t.life / TRACER_SEC) * 0.8
+    }
     muzzle.current = Math.max(0, muzzle.current - dt)
-    if (flash.current) flash.current.visible = muzzle.current > 0
+    if (flash.current) {
+      const f = flash.current
+      f.visible = muzzle.current > 0 && !scoped
+      f.position.z = GUN_MODELS[slot.current].muzzleZ
+      if (f.visible) {
+        f.material.rotation = Math.random() * Math.PI
+        f.scale.setScalar(0.12 + Math.random() * 0.06)
+      }
+    }
+    reloadT.current = state.reloadLeft > 0 ? Math.min(1, reloadT.current + dt * 6) : Math.max(0, reloadT.current - dt * 6)
     kick.current = Math.max(0, kick.current - dt * 14)
 
     const vm = viewmodel.current
     if (vm) {
       vm.position.copy(camera.position)
       vm.quaternion.copy(camera.quaternion)
-      const reloadDip = state.reloadLeft > 0 ? 0.12 : sprinting ? 0.08 : drawLeft.current * 0.5
+      const reloadDip = reloadT.current * 0.1 + (sprinting ? 0.08 : drawLeft.current * 0.5)
       models.current.forEach((m, i) => {
         if (m) m.visible = i === slot.current && !scoped && !dead
       })
@@ -182,52 +314,24 @@ export function Weapon({ player }: Props) {
       vm.translateX(0.22 * (1 - a))
       vm.translateY(THREE.MathUtils.lerp(-0.2, -0.105, a) - reloadDip)
       vm.translateZ(-0.45 + kick.current * 0.04)
+      // recoil tips the muzzle up; reloading rolls the gun over to show its side
+      vm.rotateX(kick.current * 0.12 + reloadT.current * 0.35)
+      vm.rotateZ(reloadT.current * 0.6)
     }
   })
 
   return (
     <group ref={viewmodel}>
-      {/* rifle */}
-      <group ref={(g) => { models.current[0] = g }}>
-        <mesh>
-          <boxGeometry args={[0.07, 0.09, 0.6]} />
-          <meshStandardMaterial color="#2d2f33" metalness={0.6} roughness={0.4} />
-        </mesh>
-        <mesh position={[0, -0.09, 0.08]}>
-          <boxGeometry args={[0.05, 0.14, 0.06]} />
-          <meshStandardMaterial color="#3a2a1c" />
-        </mesh>
-      </group>
-      {/* pistol */}
-      <group ref={(g) => { models.current[1] = g }} visible={false} position={[0, 0.02, 0.12]}>
-        <mesh>
-          <boxGeometry args={[0.05, 0.07, 0.22]} />
-          <meshStandardMaterial color="#3b3d42" metalness={0.5} roughness={0.45} />
-        </mesh>
-        <mesh position={[0, -0.08, 0.06]} rotation-x={0.25}>
-          <boxGeometry args={[0.045, 0.12, 0.05]} />
-          <meshStandardMaterial color="#4a3020" />
-        </mesh>
-      </group>
-      {/* sniper */}
-      <group ref={(g) => { models.current[2] = g }} visible={false}>
-        <mesh>
-          <boxGeometry args={[0.06, 0.08, 0.85]} />
-          <meshStandardMaterial color="#3d4a33" metalness={0.3} roughness={0.6} />
-        </mesh>
-        <mesh position={[0, 0.075, 0.02]} rotation-x={Math.PI / 2}>
-          <cylinderGeometry args={[0.025, 0.025, 0.3, 12]} />
-          <meshStandardMaterial color="#1c1c1e" metalness={0.7} roughness={0.3} />
-        </mesh>
-        <mesh position={[0, -0.08, 0.18]}>
-          <boxGeometry args={[0.05, 0.12, 0.2]} />
-          <meshStandardMaterial color="#5a3d26" />
-        </mesh>
-      </group>
-      <mesh ref={flash} position={[0, 0.01, -0.34]} visible={false}>
-        <sphereGeometry args={[0.05, 8, 6]} />
-        <meshBasicMaterial color="#ffd27a" />
-      </mesh>
+      {GUN_MODELS.map((g, i) => (
+        <group key={g.url} ref={(o) => { models.current[i] = o }} visible={i === 0}>
+          <GunModel url={g.url} len={g.len} />
+        </group>
+      ))}
+      <sprite ref={flash} position={[0, 0.02, GUN_MODELS[0].muzzleZ]} visible={false}>
+        <spriteMaterial map={flashMap} blending={THREE.AdditiveBlending} depthWrite={false} transparent />
+      </sprite>
     </group>
   )
 }
+
+GUN_MODELS.forEach((g) => useGLTF.preload(g.url))
