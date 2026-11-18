@@ -21,5 +21,6 @@ describe('revealRows', () => {
     const rows = revealRows({ status: 'open', verified: false, stepAt: [0, undefined as unknown as number, undefined as unknown as number, 1200] }, 2000)
     expect(rows.map((r) => r.state)).toEqual(['done', 'skipped', 'skipped', 'done'])
     expect(rows[3].label).toMatch(/not verified/)
+    expect(rows[0].ms).toBe(1200)
   })
 })

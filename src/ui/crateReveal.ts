@@ -14,7 +14,7 @@ export function revealRows(c: CrateState, now: number): RevealRow[] {
     if (offline && n > 0) return { label: n === 3 ? 'Opened offline (not verified)' : label, state: n === 3 ? 'done' : 'skipped' }
     const start = at[n]
     if (start === undefined) return { label, state: 'todo' }
-    const end = at[n + 1]
+    const end = at[n + 1] ?? (finished ? at[3] : undefined)
     if (n === 3) return { label, state: 'done', tx: txs[n] }
     if (end !== undefined || finished) return { label, state: 'done', ms: Math.round((end ?? start) - start), tx: txs[n] }
     return { label, state: 'active', ms: Math.round(now - start), tx: txs[n] }
