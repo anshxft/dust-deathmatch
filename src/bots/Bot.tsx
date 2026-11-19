@@ -31,6 +31,7 @@ const RESPAWN_SEC = 5
 const EYE_H = 1.6
 const RUN_SPEED = 4.6
 const ENGAGE_SPEED = 2.2
+const REPATH_SEC = 0.5
 /** share of side-step speed kept while a burst is being fired */
 const FIRING_MOVE = 0.6
 /** beyond this many metres an engaged bot walks toward its target between bursts */
@@ -63,6 +64,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const hp = useRef(MAX_HP)
   const deadFor = useRef(-1)
   const speedEma = useRef(0)
+  const nextPathAt = useRef(0)
   const brain = useRef<BrainState>(initialBrain())
   const gun = useRef<GunState>(initGun(RIFLE))
   const path = useRef<Point2[]>([])
@@ -113,6 +115,10 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   }, [id])
 
   const goTo = (goal: Point2) => {
+    // A* on the 200 m grid is the costliest thing a bot does: never more than twice a second per bot
+    const nowSec = performance.now() / 1000
+    if (nowSec < nextPathAt.current) return
+    nextPathAt.current = nowSec + REPATH_SEC
     const p = findPath(grid, [pos.current.x, pos.current.z], goal)
     path.current = p ? smoothPath(grid, p) : []
     pathIdx.current = 0
@@ -246,11 +252,16 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
         continue
       }
       const step = Math.min(d, budget)
-      const nx = pos.current.x + (dx / d) * step
-      const nz = pos.current.z + (dz / d) * step
+      let nx = pos.current.x + (dx / d) * step
+      let nz = pos.current.z + (dz / d) * step
       if (!isOpen(grid, nx, nz)) {
-        path.current = []
-        break
+        // slide along the wall on one axis before giving up on the path
+        if (isOpen(grid, nx, pos.current.z)) nz = pos.current.z
+        else if (isOpen(grid, pos.current.x, nz)) nx = pos.current.x
+        else {
+          path.current = []
+          break
+        }
       }
       pos.current.set(nx, 0, nz)
       dir = [dx, dz]

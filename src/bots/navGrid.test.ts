@@ -55,4 +55,10 @@ describe('findPath', () => {
     const q = findPath(wall, [-5, 0], [5, 0])
     expect(q && smoothPath(wall, q).length).toBeGreaterThan(2)
   })
+
+  it('gives up on a goal it cannot reach within the expansion budget', () => {
+    const g = buildNavGrid([], { minX: -10, maxX: 10, minZ: -10, maxZ: 10 })
+    expect(findPath(g, [-9, -9], [9, 9], 10)).toBeNull()
+    expect(findPath(g, [-9, -9], [9, 9])).not.toBeNull()
+  })
 })

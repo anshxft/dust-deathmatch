@@ -114,7 +114,10 @@ const scratch = new WeakMap<NavGrid, { gScore: Float32Array; came: Int32Array; c
 const H_WEIGHT = 1.2
 
 /** 8-direction A*; diagonals only when both orthogonal neighbours are open (no corner cutting). */
-export function findPath(g: NavGrid, from: Point2, to: Point2): Point2[] | null {
+/** Give up after this many expanded cells: an unreachable goal would otherwise flood the whole 160k-cell grid. */
+export const MAX_EXPAND = 20000
+
+export function findPath(g: NavGrid, from: Point2, to: Point2, maxExpand = MAX_EXPAND): Point2[] | null {
   const [sc, sr] = toCell(g, from[0], from[1])
   const [tc, tr] = toCell(g, to[0], to[1])
   if (!openCell(g, tc, tr) || sc < 0 || sr < 0 || sc >= g.cols || sr >= g.rows) return null
@@ -148,6 +151,7 @@ export function findPath(g: NavGrid, from: Point2, to: Point2): Point2[] | null 
     }
     if (closed[cur]) continue
     closed[cur] = 1
+    if (--maxExpand < 0) return null
     const cc = cur % g.cols
     const cr = Math.floor(cur / g.cols)
     for (const [dc, dr, cost] of DIRS) {
@@ -168,12 +172,18 @@ export function findPath(g: NavGrid, from: Point2, to: Point2): Point2[] | null 
 }
 
 /** True when every grid cell sampled along the straight line a→b (with the agent's width) is open. */
-export function clearLine(g: NavGrid, a: Point2, b: Point2): boolean {
+export function clearLine(g: NavGrid, a: Point2, b: Point2, halfWidth = g.cell * 0.6): boolean {
   const d = Math.hypot(b[0] - a[0], b[1] - a[1])
+  if (d < 1e-6) return true
+  // sample the centre line and both edges of a corridor as wide as the agent may stray from a cell centre
+  const px = (-(b[1] - a[1]) / d) * halfWidth
+  const pz = ((b[0] - a[0]) / d) * halfWidth
   const steps = Math.ceil(d / (g.cell * 0.5))
   for (let i = 1; i <= steps; i += 1) {
     const t = i / steps
-    if (!isOpen(g, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) return false
+    const x = a[0] + (b[0] - a[0]) * t
+    const z = a[1] + (b[1] - a[1]) * t
+    if (!isOpen(g, x, z) || !isOpen(g, x + px, z + pz) || !isOpen(g, x - px, z - pz)) return false
   }
   return true
 }
