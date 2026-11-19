@@ -48,7 +48,47 @@ function tone(a: AudioContext, out: AudioNode, at: number, dur: number, from: nu
   o.stop(at + dur)
 }
 
+/** Recorded shots (public/sounds, credits in ASSET_CREDITS.md). Synth fallback until decoded or if decoding fails. */
+const SAMPLE: Partial<Record<SfxName, [file: string, rate: number]>> = {
+  shot: ['rifle', 1],
+  shot_smg: ['rifle', 1.3],
+  shot_pistol: ['pistol', 1],
+  shot_heavy: ['heavy', 1],
+  shot_sniper: ['sniper', 1],
+  shot_shotgun: ['shotgun', 1],
+}
+const buffers = new Map<string, AudioBuffer>()
+let loading = false
+
+function loadSamples(a: AudioContext): void {
+  if (loading) return
+  loading = true
+  for (const file of new Set(Object.values(SAMPLE).map((v) => v[0]))) {
+    fetch(`/sounds/${file}.ogg`)
+      .then((r) => r.arrayBuffer())
+      .then((b) => a.decodeAudioData(b))
+      .then((buf) => buffers.set(file, buf))
+      .catch(() => undefined) // keep the synth version
+  }
+}
+
+function playSample(a: AudioContext, out: AudioNode, name: SfxName): boolean {
+  const spec = SAMPLE[name]
+  const buf = spec && buffers.get(spec[0])
+  if (!spec || !buf) return false
+  const src = a.createBufferSource()
+  src.buffer = buf
+  src.playbackRate.value = spec[1] * (0.96 + Math.random() * 0.08)
+  const g = a.createGain()
+  g.gain.value = vol
+  src.connect(g).connect(out)
+  src.start()
+  return true
+}
+
 function render(a: AudioContext, out: AudioNode, name: SfxName): void {
+    loadSamples(a)
+    if (playSample(a, out, name)) return
     const t = a.currentTime
     switch (name) {
       case 'shot':

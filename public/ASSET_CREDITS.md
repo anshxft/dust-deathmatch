@@ -17,3 +17,7 @@
 | models/shotgun.glb | Quaternius — Ultimate Gun Pack (Shotgun_1) | FBX → GLB |
 | models/heavypistol.glb | Quaternius — Ultimate Gun Pack (Pistol_1) | FBX → GLB |
 | models/knife.glb | Quaternius — Ultimate Gun Pack (Accessories/Bayonet) | FBX → GLB, used as the knife |
+
+## Sounds (public/sounds)
+- `pistol.ogg`, `sniper.ogg`, `shotgun.ogg`, `heavy.ogg`: trimmed from "Gunshot sounds" by Vincent Sevedge, CC-BY 3.0 — https://opengameart.org/content/gunshot-sounds
+- `rifle.ogg`: trimmed from "ak47.ogg" in "The Free Firearm Sound Library" (OpenGameArt, CC0) — https://opengameart.org/content/the-free-firearm-sound-library

@@ -7,6 +7,7 @@ export const MOVE = {
   accel: 40,
   airAccel: 6,
   friction: 60,
+  counterStrafe: 80,
   jumpSpeed: 7.0,
   gravity: 20,
   eyeStand: 1.65,
@@ -27,7 +28,10 @@ export function nextVelocity(
   const scale = wishLen > 1e-6 ? (maxSpeed * Math.min(wishLen, 1)) / wishLen : 0
   const target: [number, number] = [wish[0] * scale, wish[1] * scale]
 
-  const rate = onGround ? (wishLen > 1e-6 ? MOVE.accel : MOVE.friction) : MOVE.airAccel
+  // counter-strafe: pushing against your own motion brakes harder than just letting go
+  const opposing = wish[0] * vel[0] + wish[1] * vel[1] < 0
+  const groundRate = wishLen < 1e-6 ? MOVE.friction : opposing ? MOVE.counterStrafe : MOVE.accel
+  const rate = onGround ? groundRate : MOVE.airAccel
   const dx = target[0] - vel[0]
   const dz = target[1] - vel[1]
   const dist = Math.hypot(dx, dz)

@@ -22,4 +22,11 @@ describe('nextVelocity', () => {
     const air = speed(run([0, 0], [0, 1], false, 0.1))
     expect(air).toBeLessThan(ground / 3)
   })
+
+  it('counter-strafing stops faster than releasing the key', () => {
+    const v: [number, number] = [MOVE.runSpeed, 0]
+    const released = nextVelocity(v, [0, 0], true, MOVE.runSpeed, 0.05)[0]
+    const countered = nextVelocity(v, [-1, 0], true, MOVE.runSpeed, 0.05)[0]
+    expect(countered).toBeLessThan(released)
+  })
 })
