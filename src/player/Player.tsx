@@ -97,6 +97,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
   useEffect(() => {
     setHud({ hp: MAX_HP, dead: false, respawnIn: 0 })
     const onLock = () => {
+      // every lock (re)starts the clock: harmless if already running, and recovers if the match store was reset
+      if (document.pointerLockElement) markStarted()
       if (document.pointerLockElement && protectedUntil.current === Infinity) {
         protectedUntil.current = performance.now() + SPAWN_PROTECT_MS
         setHud({ protectedUntil: protectedUntil.current })

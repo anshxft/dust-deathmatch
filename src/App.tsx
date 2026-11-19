@@ -10,13 +10,9 @@ import { TownMap } from './map/TownMap'
 import { TOWN_SPAWNS } from './map/town'
 import { FpsMeter, Hud } from './ui/Hud'
 import { KillFeed, LiveBoard, MatchClock, MatchOver, Scoreboard, StartMenu, TopBar } from './ui/MatchHud'
-import { startMatch } from './game/matchStore'
-import { lobbyFrom, MODES } from './game/lobbyConfig'
-import { BOT_NAMES } from './bots/Bots'
+import { BOT_COUNT } from './game/boot'
 import { Crates } from './game/Crates'
 import { Pickups } from './game/Pickups'
-import { CRATE_SPOTS } from './game/crateSpots'
-import { initChain } from './chain/chainStore'
 import { BountyBanner, ChainBadge, CratePrompt, CrateReveal, Toast } from './ui/ChainHud'
 import { getSettings } from './ui/settings'
 import { SpatialAudio } from './audio/SpatialAudio'
@@ -29,14 +25,6 @@ const PLAYER_SPAWN_INDEX = 1
 const SPAWN = TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
 const SAVED_QUALITY = getSettings().quality
 const QUALITY_LEVEL = SAVED_QUALITY === 'auto' ? detectQuality() : SAVED_QUALITY
-const LOBBY = lobbyFrom(window.location.search)
-const BOT_COUNT = LOBBY.bots
-startMatch(
-  [{ id: 'player', name: 'You' }, ...Array.from({ length: BOT_COUNT }, (_, i) => ({ id: `bot-${i}`, name: BOT_NAMES[i % BOT_NAMES.length] }))],
-  MODES[LOBBY.mode].sec,
-  MODES[LOBBY.mode].kills,
-)
-void initChain(CRATE_SPOTS.length, BOT_COUNT + 1)
 const SHOW_PERF = new URLSearchParams(window.location.search).has('perf')
 
 const SLOW_FPS = 45
