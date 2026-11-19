@@ -23,10 +23,10 @@ describe('wrapAround', () => {
 })
 
 describe('stormFogDensity', () => {
-  it('is the base haze deep inside the town', () => expect(stormFogDensity(60)).toBeCloseTo(0.012))
+  it('is the base haze deep inside the town', () => expect(stormFogDensity(60)).toBeCloseTo(0.0055))
   it('thickens toward the edge', () => {
     expect(stormFogDensity(10)).toBeGreaterThan(stormFogDensity(20))
-    expect(stormFogDensity(0)).toBeCloseTo(0.057)
+    expect(stormFogDensity(0)).toBeCloseTo(0.0505)
   })
 })
 

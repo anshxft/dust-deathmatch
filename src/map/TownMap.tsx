@@ -50,8 +50,8 @@ export function TownMap() {
     return [...byColor.entries()]
   }, [])
   // ground runs well into the dust storm so its floor never ends in view
-  const spanX = TOWN_BOUNDS.maxX - TOWN_BOUNDS.minX + 120
-  const spanZ = TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ + 120
+  const spanX = TOWN_BOUNDS.maxX - TOWN_BOUNDS.minX + 600
+  const spanZ = TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ + 600
 
   return (
     <group name="world">

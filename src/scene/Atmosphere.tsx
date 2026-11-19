@@ -133,7 +133,7 @@ function DustClouds() {
     <group onUpdate={(o) => o.traverse((c) => c.layers.set(FX_LAYER))}>
       {seeds.map((c, i) => (
         <sprite key={i} ref={(s) => { sprites.current[i] = s }} scale={[c.size * 1.8, c.size * 0.6, 1]}>
-          <spriteMaterial map={dot} color="#e6c08e" transparent opacity={0.13} depthWrite={false} />
+          <spriteMaterial map={dot} color="#e6c08e" transparent opacity={0.07} depthWrite={false} />
         </sprite>
       ))}
     </group>
@@ -180,7 +180,7 @@ function Dust({ count }: { count: number }) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
-      <pointsMaterial map={dot} alphaTest={0.01} size={0.09} color="#e9c995" transparent opacity={0.45} depthWrite={false} sizeAttenuation />
+      <pointsMaterial map={dot} alphaTest={0.01} size={0.07} color="#e9c995" transparent opacity={0.3} depthWrite={false} sizeAttenuation />
     </points>
   )
 }
@@ -381,7 +381,7 @@ export function Atmosphere({ quality, shadowQuality = quality }: { quality: Qual
   return (
     <>
       <color attach="background" args={[HAZE]} />
-      <fogExp2 attach="fog" args={[HAZE, 0.013]} />
+      <fogExp2 attach="fog" args={[HAZE, 0.0055]} />
       <SkyDome />
       {/* real desert sky light for ambient + reflections (Poly Haven 'Goegap', CC0); not shown as background */}
       <Environment files="/hdri/goegap_1k.hdr" environmentIntensity={0.45} />
