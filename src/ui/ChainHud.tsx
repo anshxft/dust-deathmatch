@@ -53,7 +53,7 @@ export function CratePrompt() {
   if (near === null) return null
   return (
     <div className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#f4ead8]">
-      Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">E</span> to open mystery crate
+      Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">F</span> to open mystery crate
     </div>
   )
 }

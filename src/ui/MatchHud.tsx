@@ -196,7 +196,7 @@ export function StartMenu() {
         </div>
         <div className="mt-8 text-3xl font-bold">Click to play</div>
         <div className="mx-auto mt-3 max-w-2xl text-xs opacity-80">
-          WASD move · Mouse aim · Click shoot · E open crate · Right-click zoom · 1/2/3 guns · 4 grenades (G cycles, click throws) · 5 knife (click slash, right-click stab) · wheel switch · R reload · Space jump · Shift sprint · Ctrl crouch · C walk · Tab scores · Esc pause
+          WASD move · Mouse aim · Click shoot · F open crate · Q/E lean · Space at a window to climb through · Right-click zoom · 1/2/3 guns · 4 grenades (G cycles, click throws) · 5 knife (click slash, right-click stab) · wheel switch · R reload · Space jump · Shift sprint · Ctrl crouch · C walk · Tab scores · Esc pause
         </div>
       </div>
     </div>

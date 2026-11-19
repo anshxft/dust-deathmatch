@@ -9,6 +9,8 @@ export type MoveInput = {
   aim: boolean
   reload: boolean
   interact: boolean
+  /** -1 lean left (Q), +1 lean right (E), 0 none */
+  lean: number
   /** 0-based weapon slot from number keys, or null */
   slot: number | null
   /** G: next grenade type */
@@ -31,7 +33,8 @@ export function inputFromState(keys: ReadonlySet<string>, mouseDown: boolean, ai
     fire: mouseDown,
     aim: aimDown,
     reload: keys.has('KeyR'),
-    interact: keys.has('KeyE'),
+    interact: keys.has('KeyF'),
+    lean: axis(keys, ['KeyE'], ['KeyQ']),
     slot: SLOT_KEYS.findIndex((k) => keys.has(k)) >= 0 ? SLOT_KEYS.findIndex((k) => keys.has(k)) : null,
     cycleNade: keys.has('KeyG'),
   }

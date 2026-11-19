@@ -16,6 +16,7 @@ import { registerHeal } from '../game/effects'
 import { beginChainMatch } from '../chain/chainStore'
 import { farthestSpawn, livingActors, registerActor } from '../bots/actors'
 import type { Vec3 } from '../map/building'
+import { findVault, VAULT_SEC } from '../map/vaults'
 
 export type PlayerHandle = {
   getEye: () => { position: THREE.Vector3; direction: THREE.Vector3 }
@@ -41,6 +42,8 @@ type Props = {
 }
 
 const CAPSULE_HALF = 0.5
+const LEAN_DIST = 0.5
+const LEAN_ROLL = 0.14
 const CAPSULE_RADIUS = 0.35
 const FOOT_TO_CENTER = CAPSULE_HALF + CAPSULE_RADIUS
 const MAX_DT = 1 / 30
@@ -49,7 +52,7 @@ const BASE_FOV = 75
 const SPRINT_FOV = 83
 const RESPAWN_SEC = 5
 const SPAWN_PROTECT_MS = 4000
-const NEUTRAL: MoveInput = { forward: 0, right: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null, cycleNade: false }
+const NEUTRAL: MoveInput = { forward: 0, right: 0, lean: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null, cycleNade: false }
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 
 export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }: Props) {
@@ -66,6 +69,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
   const grounded = useRef(false)
   const eyeHeight = useRef<number>(MOVE.eyeStand)
   const jumpHeld = useRef(false)
+  const vault = useRef<{ from: THREE.Vector3; to: THREE.Vector3; t: number } | null>(null)
+  const lean = useRef(0)
   const stepDist = useRef(0)
   const sprinting = useRef(false)
   const hp = useRef(MAX_HP)
@@ -217,8 +222,35 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     const slowed = maxSpeed * tagSpeedMult(performance.now() / 1000, taggedUntil.current)
     velH.current = nextVelocity(velH.current, wish, grounded.current, slowed, dt)
 
-    if (grounded.current && inp.jump && !jumpHeld.current) velY.current = MOVE.jumpSpeed
+    const jumpPressed = inp.jump && !jumpHeld.current
     jumpHeld.current = inp.jump
+    // Space next to a ground-floor window while looking through it: climb through instead of jumping
+    if (jumpPressed && grounded.current && !vault.current) {
+      const v = findVault(feet.current.x, feet.current.z, -sin, -cos)
+      if (v) {
+        const c = rb.translation()
+        vault.current = { from: new THREE.Vector3(c.x, c.y, c.z), to: new THREE.Vector3(v.to[0], c.y, v.to[1]), t: 0 }
+        velH.current = [0, 0]
+        velY.current = 0
+      }
+    }
+    if (vault.current) {
+      const vt = vault.current
+      vt.t = Math.min(1, vt.t + dt / VAULT_SEC)
+      const k = vt.t * vt.t * (3 - 2 * vt.t)
+      // kinematic body: move straight through the opening, a little hop over the sill
+      const pos = vt.from.clone().lerp(vt.to, k)
+      pos.y += Math.sin(Math.PI * vt.t) * 0.45
+      rb.setNextKinematicTranslation(pos)
+      feet.current.set(pos.x, pos.y - FOOT_TO_CENTER, pos.z)
+      eyeHeight.current += (MOVE.eyeCrouch - eyeHeight.current) * Math.min(1, dt * 14)
+      camera.position.set(pos.x, pos.y - FOOT_TO_CENTER + eyeHeight.current, pos.z)
+      camera.rotation.order = 'YXZ'
+      camera.rotation.set(pitch.current, yaw.current, 0)
+      if (vt.t >= 1) vault.current = null
+      return
+    }
+    if (grounded.current && jumpPressed) velY.current = MOVE.jumpSpeed
     velY.current -= MOVE.gravity * dt
 
     const controller = controllerRef.current
@@ -260,9 +292,20 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
 
     const targetEye = deadFor.current >= 0 ? 0.35 : inp.crouch ? MOVE.eyeCrouch : MOVE.eyeStand
     eyeHeight.current += (targetEye - eyeHeight.current) * Math.min(1, dt * 12)
-    camera.position.set(next.x, next.y - FOOT_TO_CENTER + eyeHeight.current, next.z)
+    // lean (Q/E): shift the eye sideways and roll a little, stopping short of walls
+    const leanWant = inp.lean && !sprinting.current ? inp.lean : 0
+    lean.current += (leanWant - lean.current) * Math.min(1, dt * 10)
+    let leanX = 0
+    if (Math.abs(lean.current) > 0.01) {
+      const side = new THREE.Vector3(cos, 0, -sin).multiplyScalar(Math.sign(lean.current))
+      const eyeY = next.y - FOOT_TO_CENTER + eyeHeight.current
+      const hit = world.castRay(new rapier.Ray({ x: next.x, y: eyeY, z: next.z }, side), LEAN_DIST + 0.15, true, undefined, undefined, collider)
+      const room = hit ? Math.max(0, hit.timeOfImpact - 0.15) : LEAN_DIST
+      leanX = Math.sign(lean.current) * Math.min(room, Math.abs(lean.current) * LEAN_DIST)
+    }
+    camera.position.set(next.x + cos * leanX, next.y - FOOT_TO_CENTER + eyeHeight.current - Math.abs(leanX) * 0.12, next.z - sin * leanX)
     camera.rotation.order = 'YXZ'
-    camera.rotation.set(pitch.current, yaw.current, deadFor.current >= 0 ? Math.min(0.6, deadFor.current * 2) : 0)
+    camera.rotation.set(pitch.current, yaw.current, deadFor.current >= 0 ? Math.min(0.6, deadFor.current * 2) : -lean.current * LEAN_ROLL)
 
     if (camera instanceof THREE.PerspectiveCamera) {
       const targetFov = inp.aim ? getHud().aimFov : sprinting.current && horizSpeed > MOVE.runSpeed ? SPRINT_FOV : BASE_FOV
