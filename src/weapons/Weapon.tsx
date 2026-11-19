@@ -364,8 +364,9 @@ export function Weapon({ player }: Props) {
       }
       const a = aimBlend.current
       vm.translateX(0.22 * (1 - a))
-      vm.translateY(THREE.MathUtils.lerp(-0.2, -0.105, a) - reloadDip)
-      vm.translateZ(-0.45 + kick.current * 0.04)
+      vm.translateY(THREE.MathUtils.lerp(-0.2, -0.155, a) - reloadDip)
+      // ADS: push the gun forward and keep it low so the receiver doesn't fill the screen
+      vm.translateZ(-0.45 - 0.15 * a + kick.current * 0.04)
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
       vm.rotateX(kick.current * 0.12 + reloadT.current * 0.35)
       vm.rotateZ(reloadT.current * 0.6)
