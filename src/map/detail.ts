@@ -4,6 +4,24 @@ import { DISTRICT_BUILDINGS, DISTRICT_NAMED, TOWN_BUILDINGS } from './town'
 /** Decorative-only geometry (no colliders): porches, frames, fences. Colours pick the texture via surfaceFor. */
 export type Roof = { pos: Vec3; w: number; d: number; rise: number; alongX: boolean }
 export type Sign = { pos: Vec3; yaw: number; text: string }
+/** Grime overlay quad on a wall face: `kind` 0 = dirt band at the base, 1 = streak under a window. */
+export type Grime = { pos: Vec3; yaw: number; w: number; h: number; kind: 0 | 1 }
+
+const YAW: Record<Side, number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }
+
+function grime(def: BuildingDef): Grime[] {
+  const out: Grime[] = []
+  const o = WALL_T / 2 + 0.015
+  for (const side of ['n', 's', 'e', 'w'] as Side[]) {
+    const len = alongX(side) ? def.w : def.d
+    out.push({ pos: onSide(def, side, 0, o, 0.5 + 0.6), w: len, h: 1.2, kind: 0, yaw: YAW[side] })
+  }
+  for (const w of def.windows ?? []) {
+    const y = w.floor * FLOOR_H + WIN_SILL
+    out.push({ pos: onSide(def, w.side, w.at, o, y - 0.55), w: WIN_W, h: 1.1, kind: 1, yaw: YAW[w.side] })
+  }
+  return out
+}
 
 const PORCH_D = 2.2
 const PORCH_H = 2.8
@@ -86,12 +104,14 @@ function fences(): Solid[] {
   return out
 }
 
-export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[] } {
+export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[] } {
   const boxes: Solid[] = [...fences()]
   const roofs: Roof[] = []
   const signs: Sign[] = []
+  const grimes: Grime[] = []
   for (const { def, name, front } of TOWN_BUILDINGS) {
     boxes.push(...porch(def, front), ...frames(def), ...trim(def))
+    grimes.push(...grime(def))
     const top = def.floors * FLOOR_H + 0.3
     // gable ridge runs along the street (z), slopes face the street and the back alley
     roofs.push({ pos: [def.x, top, def.z], w: def.w + 0.6, d: def.d + 0.6, rise: def.w * 0.22, alongX: false })
@@ -105,10 +125,11 @@ export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[] } {
   }
   for (const def of DISTRICT_BUILDINGS) {
     boxes.push(...frames(def), ...trim(def))
+    grimes.push(...grime(def))
     const top = def.floors * FLOOR_H + 0.3
     // ridge runs along the longer side
     const ridgeX = def.w > def.d
     roofs.push({ pos: [def.x, top, def.z], w: (ridgeX ? def.d : def.w) + 0.6, d: (ridgeX ? def.w : def.d) + 0.6, rise: Math.min(def.w, def.d) * 0.22, alongX: ridgeX })
   }
-  return { boxes, roofs, signs }
+  return { boxes, roofs, signs, grime: grimes }
 }

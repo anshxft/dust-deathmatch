@@ -45,6 +45,12 @@ function applyBoxUv(mat: THREE.MeshStandardMaterial, tile: number) {
         #endif
         #ifdef USE_NORMALMAP
           vNormalMapUv = boxUv;
+        #endif
+        #ifdef USE_ROUGHNESSMAP
+          vRoughnessMapUv = boxUv;
+        #endif
+        #ifdef USE_AOMAP
+          vAoMapUv = boxUv;
         #endif`,
       )
   }
@@ -53,9 +59,10 @@ function applyBoxUv(mat: THREE.MeshStandardMaterial, tile: number) {
 
 export function useSurfaceMaterial(surface: Surface, tint = '#ffffff', roughness = 0.95): THREE.MeshStandardMaterial {
   const base = `/textures/${FILES[surface]}`
-  const [diff, nor] = useTexture([`${base}_diff.jpg`, `${base}_nor.jpg`])
+  // ARM = Poly Haven packed map: R ambient occlusion, G roughness (B metal, unused)
+  const [diff, nor, arm] = useTexture([`${base}_diff.jpg`, `${base}_nor.jpg`, `${base}_arm.jpg`])
   return useMemo(() => {
-    for (const t of [diff, nor]) {
+    for (const t of [diff, nor, arm]) {
       t.wrapS = t.wrapT = THREE.RepeatWrapping
       t.anisotropy = LOW_QUALITY ? 1 : 4
     }
@@ -64,12 +71,15 @@ export function useSurfaceMaterial(surface: Surface, tint = '#ffffff', roughness
       map: diff,
       normalMap: LOW_QUALITY ? null : nor,
       normalScale: new THREE.Vector2(0.8, 0.8),
+      roughnessMap: LOW_QUALITY ? null : arm,
+      aoMap: LOW_QUALITY ? null : arm,
+      aoMapIntensity: 0.8,
       color: tint,
       roughness,
     })
     applyBoxUv(mat, TILE_M[surface])
     return mat
-  }, [diff, nor, surface, tint, roughness])
+  }, [diff, nor, arm, surface, tint, roughness])
 }
 
 /** Which texture a grey-box colour gets. Unknown colours fall back to planks. */
