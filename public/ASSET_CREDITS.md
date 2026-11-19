@@ -21,3 +21,6 @@
 ## Sounds (public/sounds)
 - `pistol.ogg`, `sniper.ogg`, `shotgun.ogg`, `heavy.ogg`: trimmed from "Gunshot sounds" by Vincent Sevedge, CC-BY 3.0 — https://opengameart.org/content/gunshot-sounds
 - `rifle.ogg`: trimmed from "ak47.ogg" in "The Free Firearm Sound Library" (OpenGameArt, CC0) — https://opengameart.org/content/the-free-firearm-sound-library
+
+## HDRI (public/hdri)
+- `goegap_1k.hdr`: "Goegap" by Greg Zaal, Poly Haven, CC0 — https://polyhaven.com/a/goegap

@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { BrightnessContrast, EffectComposer, HueSaturation, Noise, Sepia, Vignette } from '@react-three/postprocessing'
+import { BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, Sepia, Vignette } from '@react-three/postprocessing'
+import { Environment } from '@react-three/drei'
 import { BlendFunction } from 'postprocessing'
 import * as THREE from 'three'
 import { FX_LAYER } from '../weapons/hitscan'
@@ -72,7 +73,7 @@ function Lights({ shadowMap }: { shadowMap: number }) {
   const sunPos = SUN_DIR.clone().multiplyScalar(170)
   return (
     <>
-      <hemisphereLight args={['#ffd9a8', '#5c4632', 0.75]} />
+      <hemisphereLight args={['#ffd9a8', '#5c4632', 0.45]} />
       <ambientLight intensity={0.15} color="#ffcf9a" />
       <directionalLight position={sunPos} intensity={3.1} color="#ffb56b" castShadow shadow-mapSize={[shadowMap, shadowMap]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
         <orthographicCamera attach="shadow-camera" args={[-125, 125, 125, -125, 1, 360]} />
@@ -315,7 +316,9 @@ function DustStorm() {
 function PostFx() {
   return (
     <EffectComposer multisampling={0}>
-      <Sepia intensity={0.28} />
+      {/* contact shadows in corners and where walls meet the ground */}
+      <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#2a1c10" halfRes />
+      <Sepia intensity={0.18} />
       <HueSaturation saturation={-0.08} hue={0.02} />
       <BrightnessContrast brightness={0.02} contrast={0.08} />
       <Vignette offset={0.32} darkness={0.55} />
@@ -331,6 +334,8 @@ export function Atmosphere({ quality }: { quality: Quality }) {
       <color attach="background" args={[HAZE]} />
       <fogExp2 attach="fog" args={[HAZE, 0.013]} />
       <SkyDome />
+      {/* real desert sky light for ambient + reflections (Poly Haven 'Goegap', CC0); not shown as background */}
+      <Environment files="/hdri/goegap_1k.hdr" environmentIntensity={0.45} />
       <Lights shadowMap={q.shadowMap} />
       <StaticShadows />
       <DustStorm />
