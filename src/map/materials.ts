@@ -64,7 +64,7 @@ export function useSurfaceMaterial(surface: Surface, tint = '#ffffff', roughness
   return useMemo(() => {
     for (const t of [diff, nor, arm]) {
       t.wrapS = t.wrapT = THREE.RepeatWrapping
-      t.anisotropy = LOW_QUALITY ? 1 : 4
+      t.anisotropy = LOW_QUALITY ? 1 : 8
     }
     diff.colorSpace = THREE.SRGBColorSpace
     const mat = new THREE.MeshStandardMaterial({

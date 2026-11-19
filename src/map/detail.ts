@@ -9,12 +9,25 @@ export type Grime = { pos: Vec3; yaw: number; w: number; h: number; kind: 0 | 1 
 
 const YAW: Record<Side, number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }
 
+/** [from, to] stretches along a side of length `len` that skip its doorways. */
+function doorlessSpans(def: BuildingDef, side: Side, len: number): Array<[number, number]> {
+  const doors = def.doors.filter((d) => d.side === side).map((d) => d.at).sort((a, b) => a - b)
+  const out: Array<[number, number]> = []
+  let from = -len / 2
+  for (const d of doors) {
+    if (d - DOOR_W / 2 - FRAME - from > 0.05) out.push([from, d - DOOR_W / 2 - FRAME])
+    from = d + DOOR_W / 2 + FRAME
+  }
+  if (len / 2 - from > 0.05) out.push([from, len / 2])
+  return out
+}
+
 function grime(def: BuildingDef): Grime[] {
   const out: Grime[] = []
-  const o = WALL_T / 2 + 0.015
+  const o = WALL_T / 2 + 0.135 // just proud of the 0.12 m plinth so it never z-fights
   for (const side of ['n', 's', 'e', 'w'] as Side[]) {
     const len = alongX(side) ? def.w : def.d
-    out.push({ pos: onSide(def, side, 0, o, 0.5 + 0.6), w: len, h: 1.2, kind: 0, yaw: YAW[side] })
+    for (const [a, b] of doorlessSpans(def, side, len)) out.push({ pos: onSide(def, side, (a + b) / 2, o, 1.1), w: b - a, h: 1.2, kind: 0, yaw: YAW[side] })
   }
   for (const w of def.windows ?? []) {
     const y = w.floor * FLOOR_H + WIN_SILL
@@ -79,9 +92,11 @@ function trim(def: BuildingDef): Solid[] {
   const sides: Side[] = ['n', 's', 'e', 'w']
   for (const side of sides) {
     const len = (alongX(side) ? def.w : def.d) + 0.1
-    out.push({ pos: onSide(def, side, 0, WALL_T / 2 - 0.08, 0.25), size: sized(side, len, 0.16, 0.5), color: STONE })
-    out.push({ pos: onSide(def, side, 0, WALL_T / 2 - 0.05, top - 0.12), size: sized(side, len + 0.5, 0.2, 0.24), color: TRIM })
-    if (def.floors === 2) out.push({ pos: onSide(def, side, 0, WALL_T / 2 - 0.06, FLOOR_H), size: sized(side, len, 0.12, 0.18), color: TRIM })
+    for (const [a, b] of doorlessSpans(def, side, len + 0.2)) {
+      out.push({ pos: onSide(def, side, (a + b) / 2, WALL_T / 2 + 0.05, 0.25), size: sized(side, b - a, 0.16, 0.5), color: STONE })
+    }
+    out.push({ pos: onSide(def, side, 0, WALL_T / 2 + 0.07, top - 0.12), size: sized(side, len + 0.5, 0.2, 0.24), color: TRIM })
+    if (def.floors === 2) out.push({ pos: onSide(def, side, 0, WALL_T / 2 + 0.04, FLOOR_H), size: sized(side, len + 0.1, 0.12, 0.18), color: TRIM })
   }
   for (const w of def.windows ?? []) {
     const y = w.floor * FLOOR_H + (WIN_SILL + WIN_TOP) / 2
@@ -114,7 +129,7 @@ export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; gr
     grimes.push(...grime(def))
     const top = def.floors * FLOOR_H + 0.3
     // gable ridge runs along the street (z), slopes face the street and the back alley
-    roofs.push({ pos: [def.x, top, def.z], w: def.w + 0.6, d: def.d + 0.6, rise: def.w * 0.22, alongX: false })
+    roofs.push({ pos: [def.x, top + 0.02, def.z], w: def.w + 0.6, d: def.d + 0.6, rise: def.w * 0.22, alongX: false })
     const signPos = onSide(def, front, 0, PORCH_D + 0.05, PORCH_H - 0.45)
     signs.push({ pos: signPos, yaw: front === 'e' ? Math.PI / 2 : -Math.PI / 2, text: name })
   }
@@ -129,7 +144,7 @@ export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; gr
     const top = def.floors * FLOOR_H + 0.3
     // ridge runs along the longer side
     const ridgeX = def.w > def.d
-    roofs.push({ pos: [def.x, top, def.z], w: (ridgeX ? def.d : def.w) + 0.6, d: (ridgeX ? def.w : def.d) + 0.6, rise: Math.min(def.w, def.d) * 0.22, alongX: ridgeX })
+    roofs.push({ pos: [def.x, top + 0.02, def.z], w: (ridgeX ? def.d : def.w) + 0.6, d: (ridgeX ? def.w : def.d) + 0.6, rise: Math.min(def.w, def.d) * 0.22, alongX: ridgeX })
   }
   return { boxes, roofs, signs, grime: grimes }
 }

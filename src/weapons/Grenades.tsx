@@ -39,16 +39,26 @@ export function Grenades({ player }: { player: RefObject<PlayerHandle | null> })
   const geo = useMemo(
     () => ({
       nade: new THREE.SphereGeometry(0.07, 10, 8),
-      puff: new THREE.IcosahedronGeometry(1, 1),
       fire: new THREE.CircleGeometry(FIRE_RADIUS, 24).rotateX(-Math.PI / 2),
       blast: new THREE.SphereGeometry(1, 16, 12),
     }),
     [],
   )
-  const puffMat = useMemo(
-    () => new THREE.MeshLambertMaterial({ color: '#b9b4ab', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }),
-    [],
-  )
+  // soft round billboards: a solid low-poly mesh read as a flat polygon from a distance
+  const puffMat = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 64
+    const g = c.getContext('2d')
+    if (g) {
+      const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+      grad.addColorStop(0, 'rgba(255,255,255,1)')
+      grad.addColorStop(0.55, 'rgba(255,255,255,0.85)')
+      grad.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = grad
+      g.fillRect(0, 0, 64, 64)
+    }
+    return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color: '#c4bdb1', transparent: true, opacity: 0.9, depthWrite: false })
+  }, [])
 
   useEffect(() => {
     scene.add(fx)
@@ -97,11 +107,11 @@ export function Grenades({ player }: { player: RefObject<PlayerHandle | null> })
   const smoke = (g: Live, pos: THREE.Vector3, now: number) => {
     const cloud = new THREE.Group()
     for (let i = 0; i < PUFFS_PER_SMOKE; i += 1) {
-      const p = new THREE.Mesh(geo.puff, puffMat)
+      const p = new THREE.Sprite(puffMat)
       const a = (i / PUFFS_PER_SMOKE) * Math.PI * 2
       const r = i % 3 === 0 ? 0 : SMOKE_RADIUS * 0.45
       p.position.set(Math.cos(a) * r, 0.8 + (i % 4) * 0.7, Math.sin(a) * r)
-      p.scale.setScalar(SMOKE_RADIUS * 0.6)
+      p.scale.setScalar(SMOKE_RADIUS * 1.5)
       cloud.add(p)
     }
     cloud.position.copy(g.mesh.position)
