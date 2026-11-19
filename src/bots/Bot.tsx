@@ -13,7 +13,7 @@ import { smokes, throwGrenade } from '../weapons/grenadeStore'
 import { GRENADE_KINDS } from '../weapons/loadout'
 import { isMatchLive } from '../game/matchStore'
 import { emitShot, farthestSpawn, livingActors, recentShotNear, registerActor, type Actor } from './actors'
-import { aimErrorRad, decide, initialBrain, type BrainState, type Difficulty } from './brain'
+import { aimErrorRad, burstStep, decide, initialBrain, initialBurst, stepAim, type BrainState, type Difficulty } from './brain'
 import { BotModel, type BotLook } from './BotModel'
 import { findPath, isOpen, randomOpenPoint, type NavGrid, type Point2 } from './navGrid'
 
@@ -179,11 +179,26 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     if (group.current) group.current.rotation.x = 0
   }
 
-  const fire = (eye: THREE.Vector3, t: Target) => {
-    const aimHead = Math.random() < difficulty.headChance
-    const aimPoint = t.actor.feet().setY(t.actor.feet().y + (aimHead ? 1.72 : 1.1))
-    const base = aimPoint.sub(eye).normalize()
-    const err = aimErrorRad(brain.current.seenFor, difficulty, t.dist)
+  /** Where the bot is actually pointing (yaw, pitch): it lags behind the target and sways like a hand. */
+  const aim = useRef<[number, number]>([0, 0])
+  const aimHead = useRef(false)
+  const burst = useRef(initialBurst())
+  const lastShots = useRef(0)
+  const swayPhase = useRef(Math.random() * 10)
+
+  const aimAt = (eye: THREE.Vector3, t: Target): [number, number] => {
+    const p = t.actor.feet()
+    p.y += aimHead.current ? 1.72 : 1.1
+    const d = p.sub(eye)
+    return [Math.atan2(-d.x, -d.z), Math.atan2(d.y, Math.hypot(d.x, d.z))]
+  }
+
+  const fire = (eye: THREE.Vector3, t: Target, now: number) => {
+    const sway = difficulty.sway
+    const yawA = aim.current[0] + Math.sin(now * 1.7 + swayPhase.current) * sway
+    const pitchA = aim.current[1] + Math.cos(now * 1.3 + swayPhase.current) * sway * 0.6
+    const base = new THREE.Vector3(-Math.sin(yawA) * Math.cos(pitchA), Math.sin(pitchA), -Math.cos(yawA) * Math.cos(pitchA))
+    const err = aimErrorRad(brain.current.seenFor, difficulty, t.dist) + burst.current.shots * difficulty.sprayDrift
     const dir = applySpread(base, err, Math.random)
     // world blocks the bullet at `wall`; only hitboxes closer than that can be hit
     const wall = rayWorld(eye, dir, 300) ?? 300
@@ -319,10 +334,21 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       }
     }
 
-    // shooting
-    const { state: gs, shots } = tickGun(gun.current, RIFLE, Math.min(rawDt, 0.25), brain.current.wantsFire && !!t, false)
+    // shooting: aim swings toward the target at a human turn rate, then short bursts with pauses
+    if (t) {
+      if (brain.current.seenFor <= dt * 1.5) {
+        aim.current = [yaw.current + (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.15]
+        aimHead.current = Math.random() < difficulty.headChance
+      }
+      aim.current = stepAim(aim.current, aimAt(eye, t), difficulty.trackRate, dt)
+    }
+    const b = burstStep(burst.current, difficulty, dt, brain.current.wantsFire && !!t, lastShots.current)
+    if (b.state.shots === 0 && burst.current.shots > 0) aimHead.current = Math.random() < difficulty.headChance
+    burst.current = b.state
+    const { state: gs, shots } = tickGun(gun.current, RIFLE, Math.min(rawDt, 0.25), b.mayFire, false)
     gun.current = gs
-    if (t) for (let i = 0; i < shots; i += 1) fire(eye, t)
+    lastShots.current = shots
+    if (t) for (let i = 0; i < shots; i += 1) fire(eye, t, now)
 
     // the odd grenade at a target in mid range (normal / pro bots only)
     nadeCd.current -= dt

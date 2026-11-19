@@ -11,14 +11,24 @@ export type Difficulty = {
   range: number
   /** throws grenades now and then */
   throwsNades: boolean
+  /** how fast the aim can swing toward the target, rad/s (humans lag behind a strafing target) */
+  trackRate: number
+  /** hand sway amplitude, rad */
+  sway: number
+  /** shots per burst before a pause */
+  burstShots: number
+  /** seconds between bursts */
+  burstPause: number
+  /** extra error per shot inside a burst (spray drift), rad */
+  sprayDrift: number
 }
 
 export type DifficultyName = 'easy' | 'normal' | 'pro'
 
 export const DIFFICULTY: Record<DifficultyName, Difficulty> = {
-  easy: { reaction: 0.5, aimSettle: 1.1, baseError: 0.1, headChance: 0.08, range: 28, throwsNades: false },
-  normal: { reaction: 0.38, aimSettle: 0.8, baseError: 0.07, headChance: 0.18, range: 38, throwsNades: true },
-  pro: { reaction: 0.26, aimSettle: 0.6, baseError: 0.05, headChance: 0.3, range: 50, throwsNades: true },
+  easy: { reaction: 0.6, aimSettle: 1.3, baseError: 0.12, headChance: 0.04, range: 26, throwsNades: false, trackRate: 1.5, sway: 0.07, burstShots: 3, burstPause: 1.1, sprayDrift: 0.025 },
+  normal: { reaction: 0.42, aimSettle: 0.9, baseError: 0.08, headChance: 0.12, range: 36, throwsNades: true, trackRate: 2.5, sway: 0.04, burstShots: 4, burstPause: 0.7, sprayDrift: 0.016 },
+  pro: { reaction: 0.28, aimSettle: 0.6, baseError: 0.05, headChance: 0.25, range: 48, throwsNades: true, trackRate: 4, sway: 0.02, burstShots: 6, burstPause: 0.4, sprayDrift: 0.01 },
 }
 
 export type BotMode = 'roam' | 'investigate' | 'engage' | 'cover' | 'flee'
@@ -66,4 +76,34 @@ const ERROR_PER_M = 0.0016
 export function aimErrorRad(seenFor: number, d: Difficulty, distanceM = 0): number {
   const t = Math.min(1, seenFor / d.aimSettle)
   return d.baseError * (1 - 0.85 * t) + distanceM * ERROR_PER_M
+}
+
+/** Swing the current aim [yaw, pitch] toward the desired aim, no faster than `rate` rad/s. */
+export function stepAim(current: [number, number], desired: [number, number], rate: number, dt: number): [number, number] {
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+  const dy = wrap(desired[0] - current[0])
+  const dp = desired[1] - current[1]
+  const dist = Math.hypot(dy, dp)
+  const max = rate * dt
+  if (dist <= max || dist === 0) return [current[0] + dy, desired[1]]
+  return [current[0] + (dy / dist) * max, current[1] + (dp / dist) * max]
+}
+
+export type BurstState = { shots: number; pauseLeft: number }
+
+export function initialBurst(): BurstState {
+  return { shots: 0, pauseLeft: 0 }
+}
+
+/** Short controlled bursts with pauses, like a person managing recoil. */
+export function burstStep(prev: BurstState, d: Difficulty, dt: number, wantFire: boolean, shotsJustFired: number): { state: BurstState; mayFire: boolean } {
+  let { shots, pauseLeft } = prev
+  shots += shotsJustFired
+  if (shots >= d.burstShots) {
+    shots = 0
+    pauseLeft = d.burstPause
+  }
+  if (!wantFire && pauseLeft <= 0) shots = 0
+  pauseLeft = Math.max(0, pauseLeft - dt)
+  return { state: { shots, pauseLeft }, mayFire: wantFire && pauseLeft <= 0 }
 }

@@ -50,3 +50,39 @@ describe('distance', () => {
     expect(DIFFICULTY.normal.range).toBeLessThanOrEqual(40)
   })
 })
+
+describe('human-like aim', () => {
+  it('tracks toward the target at a limited turn rate instead of snapping', async () => {
+    const { stepAim } = await import('./brain')
+    const next = stepAim([0, 0], [1, 0], 2, 0.1)
+    expect(next[0]).toBeCloseTo(0.2, 6)
+    expect(stepAim([0, 0], [0.05, 0], 2, 0.1)[0]).toBeCloseTo(0.05, 6)
+  })
+  it('fires in bursts with pauses, longer pauses on easy', async () => {
+    const { burstStep, initialBurst } = await import('./brain')
+    let b = initialBurst()
+    let allowedTime = 0
+    let fired = 0
+    for (let t = 0; t < 3; t += 0.05) {
+      const r = burstStep(b, DIFFICULTY.easy, 0.05, true, fired)
+      b = r.state
+      // a 600 rpm rifle fires one shot every other 0.05 s tick
+      fired = r.mayFire && Math.round(t / 0.05) % 2 === 0 ? 1 : 0
+      if (r.mayFire) allowedTime += 0.05
+    }
+    expect(allowedTime).toBeLessThan(2)
+    expect(DIFFICULTY.easy.burstPause).toBeGreaterThan(DIFFICULTY.pro.burstPause)
+  })
+  it('ends a burst after its shot count', async () => {
+    const { burstStep, initialBurst } = await import('./brain')
+    let b = initialBurst()
+    let r = burstStep(b, DIFFICULTY.normal, 0.01, true, DIFFICULTY.normal.burstShots)
+    b = r.state
+    r = burstStep(b, DIFFICULTY.normal, 0.01, true, 0)
+    expect(r.mayFire).toBe(false)
+  })
+  it('easy aims much worse than pro', () => {
+    expect(DIFFICULTY.easy.sway).toBeGreaterThan(DIFFICULTY.pro.sway * 2)
+    expect(DIFFICULTY.easy.trackRate).toBeLessThan(DIFFICULTY.pro.trackRate)
+  })
+})
