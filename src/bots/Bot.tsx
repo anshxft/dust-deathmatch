@@ -29,7 +29,7 @@ type Props = {
 const MAX_HP = 100
 const RESPAWN_SEC = 5
 const EYE_H = 1.6
-const RUN_SPEED = 5.4
+const RUN_SPEED = 4.6
 const ENGAGE_SPEED = 2.2
 const TURN_RATE = 7
 const SENSE_HZ = 10
@@ -49,7 +49,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const group = useRef<THREE.Group>(null)
   const body = useRef<THREE.Mesh>(null)
   const head = useRef<THREE.Mesh>(null)
-  const look = useRef<BotLook>({ anim: 'idle', flash: 0 })
+  const look = useRef<BotLook>({ anim: 'idle', flash: 0, speed: 0, turn: 0 })
   const lastPos = useRef(new THREE.Vector3(start[0], 0, start[2]))
 
   const pos = useRef(new THREE.Vector3(start[0], 0, start[2]))
@@ -286,11 +286,14 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       const tf = t.actor.feet()
       turnTowards(Math.atan2(-(tf.x - pos.current.x), -(tf.z - pos.current.z)), dt)
       if (now > strafe.current.until) strafe.current = { dir: Math.random() < 0.5 ? -1 : 1, until: now + 0.6 + Math.random() * 0.9 }
-      const side = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(strafe.current.dir * ENGAGE_SPEED * slow * dt)
-      const nx = pos.current.x + side.x
-      const nz = pos.current.z + side.z
-      if (isOpen(grid, nx, nz)) pos.current.set(nx, 0, nz)
-      else strafe.current.dir *= -1
+      // people plant their feet to shoot and reposition between bursts
+      if (burst.current.pauseLeft > 0) {
+        const side = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(strafe.current.dir * ENGAGE_SPEED * slow * dt)
+        const nx = pos.current.x + side.x
+        const nz = pos.current.z + side.z
+        if (isOpen(grid, nx, nz)) pos.current.set(nx, 0, nz)
+        else strafe.current.dir *= -1
+      }
       path.current = []
     } else if (mode === 'cover' || mode === 'flee') {
       if (!path.current.length) {
@@ -361,7 +364,11 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
 
     const moved = pos.current.distanceTo(lastPos.current) / Math.max(dt, 1e-3)
     lastPos.current.copy(pos.current)
-    look.current.anim = mode === 'engage' && t ? 'shoot' : moved > 3.5 ? 'run' : moved > 0.5 ? 'walk' : 'idle'
+    const engaging = mode === 'engage' && !!t
+    look.current.speed = moved
+    // while side-stepping in a fight the body turns toward the step so the walk cycle matches the motion
+    look.current.turn = engaging && moved > 0.5 ? -strafe.current.dir * (Math.PI / 2) : 0
+    look.current.anim = engaging ? (moved > 0.5 ? 'walk' : 'shoot') : moved > 3.2 ? 'run' : moved > 0.5 ? 'walk' : 'idle'
     g.position.copy(pos.current)
     g.rotation.set(0, yaw.current, 0)
   })

@@ -5,11 +5,16 @@ import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 
 export type BotAnim = 'idle' | 'walk' | 'run' | 'shoot' | 'death'
-export type BotLook = { anim: BotAnim; flash: number }
+/** speed in m/s drives walk/run playback rate; turn (rad) rotates the body relative to the hitbox yaw. */
+export type BotLook = { anim: BotAnim; flash: number; speed: number; turn: number }
 
 const FADE = 0.2
-/** Rig is ~2.6 m tall; this puts its head bone on the 1.75 m head hitbox. */
+/** Starting guess; the real scale is measured from the posed mesh on the first frames. */
 const MODEL_SCALE = 0.67
+/** Height incl. hat the cowboy is scaled to, metres (body ~1.82 m; head hitbox centre at 1.75). */
+const TARGET_HEIGHT = 2.0
+/** Ground speed (m/s at TARGET_HEIGHT) at which each clip's feet don't slide. */
+const CLIP_SPEED: Partial<Record<BotAnim, number>> = { walk: 1.5, run: 3.9 }
 const noRay = () => {}
 
 /** Animated cowboy for one bot. Purely cosmetic: never raycast, the hitbox meshes in Bot stay the truth. */
@@ -18,6 +23,7 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   const revolver = useGLTF('/models/revolver.glb')
   const { root, mixer, actions, mats } = useMemo(() => {
     const root = cloneSkinned(gltf.scene)
+    root.scale.setScalar(MODEL_SCALE)
     const mats: THREE.MeshStandardMaterial[] = []
     root.traverse((o) => {
       const m = o as THREE.Mesh
@@ -48,6 +54,8 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   }, [gltf, revolver, color])
 
   const current = useRef<BotAnim | null>(null)
+  const measured = useRef(0)
+  const holder = useRef<THREE.Group>(null)
   useEffect(
     () => () => {
       mixer.stopAllAction()
@@ -68,12 +76,31 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
       }
       current.current = l.anim
     }
+    const native = CLIP_SPEED[l.anim]
+    const action = actions[l.anim]
+    if (action) action.timeScale = native ? THREE.MathUtils.clamp(l.speed / native, 0.6, 1.6) : 1
     const e = l.flash > 0 ? 0.6 : 0
     for (const m of mats) m.emissive.setRGB(e, 0, 0)
     mixer.update(Math.min(dt, 0.1))
+    const h = holder.current
+    if (h) h.rotation.y += (Math.PI + l.turn - h.rotation.y) * Math.min(1, dt * 10)
+    // measure the posed character once and scale it to a real person's height
+    if (measured.current < 3) {
+      measured.current += 1
+      if (measured.current === 3) {
+        root.updateMatrixWorld(true)
+        const box = new THREE.Box3().setFromObject(root, true)
+        const height = box.max.y - box.min.y
+        if (height > 0.3) root.scale.multiplyScalar(THREE.MathUtils.clamp(TARGET_HEIGHT / height, 0.7, 1.6))
+      }
+    }
   })
 
-  return <primitive object={root} rotation-y={Math.PI} scale={MODEL_SCALE} />
+  return (
+    <group ref={holder} rotation-y={Math.PI}>
+      <primitive object={root} />
+    </group>
+  )
 }
 
 function makeHat(color: string): THREE.Group {
