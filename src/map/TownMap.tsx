@@ -22,7 +22,12 @@ export function ColorBatch({ color, solids, decor = false }: { color: string; so
     solids.forEach((s, i) => {
       mat.compose(new THREE.Vector3(...s.pos), new THREE.Quaternion(), new THREE.Vector3(...s.size))
       m.setMatrixAt(i, mat)
+      // per-piece shade so neighbouring houses don't read as one copy-pasted colour
+      const h = Math.sin(Math.round(s.pos[0] / 11) * 12.9898 + Math.round(s.pos[2] / 11) * 78.233) * 43758.5453
+      const v = 0.84 + (h - Math.floor(h)) * 0.24
+      m.setColorAt(i, new THREE.Color(v, v * (0.97 + (h * 7 - Math.floor(h * 7)) * 0.05), v * 0.95))
     })
+    if (m.instanceColor) m.instanceColor.needsUpdate = true
     m.instanceMatrix.needsUpdate = true
     m.computeBoundingBox()
     m.computeBoundingSphere()

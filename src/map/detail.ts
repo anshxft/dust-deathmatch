@@ -46,6 +46,34 @@ function frames(def: BuildingDef): Solid[] {
   return out
 }
 
+const STONE = '#8e7a64'
+const SHUTTER = '#6b4f36'
+
+/** Corner posts, stone plinth, floor band, eave fascia and window shutters: breaks up the flat box walls. */
+function trim(def: BuildingDef): Solid[] {
+  const top = def.floors * FLOOR_H
+  const out: Solid[] = []
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      out.push({ pos: [def.x + sx * (def.w / 2 + 0.02), top / 2, def.z + sz * (def.d / 2 + 0.02)], size: [0.3, top, 0.3], color: TRIM })
+    }
+  }
+  const sides: Side[] = ['n', 's', 'e', 'w']
+  for (const side of sides) {
+    const len = (alongX(side) ? def.w : def.d) + 0.1
+    out.push({ pos: onSide(def, side, 0, WALL_T / 2 - 0.08, 0.25), size: sized(side, len, 0.16, 0.5), color: STONE })
+    out.push({ pos: onSide(def, side, 0, WALL_T / 2 - 0.05, top - 0.12), size: sized(side, len + 0.5, 0.2, 0.24), color: TRIM })
+    if (def.floors === 2) out.push({ pos: onSide(def, side, 0, WALL_T / 2 - 0.06, FLOOR_H), size: sized(side, len, 0.12, 0.18), color: TRIM })
+  }
+  for (const w of def.windows ?? []) {
+    const y = w.floor * FLOOR_H + (WIN_SILL + WIN_TOP) / 2
+    for (const dir of [-1, 1]) {
+      out.push({ pos: onSide(def, w.side, w.at + dir * (WIN_W / 2 + 0.38), WALL_T / 2 + 0.03, y), size: sized(w.side, 0.55, 0.05, WIN_TOP - WIN_SILL), color: SHUTTER })
+    }
+  }
+  return out
+}
+
 function fences(): Solid[] {
   const out: Solid[] = []
   // rail fences along the outer alleys, broken into segments with gaps for movement
@@ -63,7 +91,7 @@ export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[] } {
   const roofs: Roof[] = []
   const signs: Sign[] = []
   for (const { def, name, front } of TOWN_BUILDINGS) {
-    boxes.push(...porch(def, front), ...frames(def))
+    boxes.push(...porch(def, front), ...frames(def), ...trim(def))
     const top = def.floors * FLOOR_H + 0.3
     // gable ridge runs along the street (z), slopes face the street and the back alley
     roofs.push({ pos: [def.x, top, def.z], w: def.w + 0.6, d: def.d + 0.6, rise: def.w * 0.22, alongX: false })
@@ -76,7 +104,7 @@ export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[] } {
     signs.push({ pos: onSide(def, front, 0, PORCH_D + 0.05, PORCH_H - 0.45), yaw: yawFor[front], text: name })
   }
   for (const def of DISTRICT_BUILDINGS) {
-    boxes.push(...frames(def))
+    boxes.push(...frames(def), ...trim(def))
     const top = def.floors * FLOOR_H + 0.3
     // ridge runs along the longer side
     const ridgeX = def.w > def.d

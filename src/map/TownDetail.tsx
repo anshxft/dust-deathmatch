@@ -69,7 +69,9 @@ export function TownDetail() {
 
   return (
     <group name="decor">
-      <ColorBatch color="#5a4532" solids={boxes} decor />
+      {[...new Set(boxes.map((b) => b.color))].map((c) => (
+        <ColorBatch key={c} color={c} solids={boxes.filter((b) => b.color === c)} decor />
+      ))}
       {roofs.map((r, i) => (
         <mesh key={i} geometry={roofGeos[i]} material={iron} position={r.pos} rotation-y={Math.PI / 2 * (r.alongX ? 1 : 0)} castShadow receiveShadow raycast={noRay} />
       ))}
