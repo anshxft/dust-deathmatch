@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { townDetail, type Grime, type Roof, type Sign } from './detail'
+import { townDetail, type DoorLeaf, type Grime, type Roof, type Sign } from './detail'
 import { CACTUS, TOWN_SOLIDS } from './town'
 import { useGLTF } from '@react-three/drei'
 import { WAGON_SIZE } from './districts'
@@ -175,8 +175,27 @@ function BarrelSet({ barrels, material }: { barrels: Array<{ pos: [number, numbe
   return <primitive object={mesh} />
 }
 
+const DOOR_GEO = new THREE.BoxGeometry(1, 2.2, 0.06)
+
+function DoorSet({ doors, material }: { doors: DoorLeaf[]; material: THREE.Material }) {
+  const mesh = useMemo(() => {
+    const im = new THREE.InstancedMesh(DOOR_GEO, material, doors.length)
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const up = new THREE.Vector3(0, 1, 0)
+    doors.forEach((d, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...d.pos), q.setFromAxisAngle(up, d.yaw), new THREE.Vector3(d.w, 1, 1))))
+    im.castShadow = true
+    im.receiveShadow = true
+    im.raycast = noRay
+    im.computeBoundingSphere()
+    return im
+  }, [doors, material])
+  return <primitive object={mesh} />
+}
+
 export function TownDetail() {
-  const { boxes, roofs, signs, grime } = useMemo(townDetail, [])
+  const { boxes, roofs, signs, grime, doors } = useMemo(townDetail, [])
+  const doorWood = useSurfaceMaterial('planks', '#a07a55')
   const grimeMap = useMemo(grimeTexture, [])
   const iron = useSurfaceMaterial('iron', '#b59a82', 0.7)
   const planks = useSurfaceMaterial('planks', '#c9ab8a')
@@ -212,6 +231,7 @@ export function TownDetail() {
         <SignBoard key={s.text} sign={s} />
       ))}
       <BarrelSet barrels={barrels} material={planks} />
+      <DoorSet doors={doors} material={doorWood} />
       {WAGON_MODELS.map((url, k) => (
         <PropSet key={url} url={url} at={wagonsAt.filter((_, i) => i % WAGON_MODELS.length === k)} />
       ))}

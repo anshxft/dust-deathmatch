@@ -5,6 +5,8 @@ import { DISTRICT_BUILDINGS, DISTRICT_NAMED, TOWN_BUILDINGS } from './town'
 export type Roof = { pos: Vec3; w: number; d: number; rise: number; alongX: boolean }
 export type Sign = { pos: Vec3; yaw: number; text: string }
 /** Grime overlay quad on a wall face: `kind` 0 = dirt band at the base, 1 = streak under a window. */
+/** Open door leaf: centre, yaw of its long (x) axis, width. Visual only. */
+export type DoorLeaf = { pos: Vec3; yaw: number; w: number }
 export type Grime = { pos: Vec3; yaw: number; w: number; h: number; kind: 0 | 1 }
 
 const YAW: Record<Side, number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }
@@ -19,6 +21,52 @@ function doorlessSpans(def: BuildingDef, side: Side, len: number): Array<[number
     from = d + DOOR_W / 2 + FRAME
   }
   if (len / 2 - from > 0.05) out.push([from, len / 2])
+  return out
+}
+
+const OPEN_ANGLE = (80 * Math.PI) / 180
+const DOOR_H_LEAF = 2.2
+const NORM: Record<Side, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }
+
+/** Each door leaf hangs from one jamb, swung ~80° into the room so the doorway stays clear. */
+function doorLeaves(def: BuildingDef): DoorLeaf[] {
+  return def.doors.map((d) => {
+    const [nx, nz] = NORM[d.side]
+    const ax = alongX(d.side) ? 1 : 0
+    const az = alongX(d.side) ? 0 : 1
+    const wall = onSide(def, d.side, d.at - DOOR_W / 2, -WALL_T / 2, 0)
+    const dirX = ax * Math.cos(OPEN_ANGLE) - nx * Math.sin(OPEN_ANGLE)
+    const dirZ = az * Math.cos(OPEN_ANGLE) - nz * Math.sin(OPEN_ANGLE)
+    const w = DOOR_W - 0.06
+    return { pos: [wall[0] + (dirX * w) / 2, DOOR_H_LEAF / 2, wall[2] + (dirZ * w) / 2], yaw: Math.atan2(-dirZ, dirX), w }
+  })
+}
+
+const FURN = '#8a6a44'
+const FURN_DARK = '#7a6248'
+
+/** Ground-floor furniture: a table with two chairs in the room, and a tall shelf against a wall with no door (west is left to the stairs). */
+function furniture(def: BuildingDef): Solid[] {
+  const innerW = def.w - WALL_T * 2
+  const innerD = def.d - WALL_T * 2
+  if (innerW < 3 || innerD < 3) return []
+  const tx = def.x + innerW * 0.12
+  const tz = def.z + innerD * 0.08
+  const out: Solid[] = [
+    { pos: [tx, 0.75, tz], size: [1.4, 0.08, 0.8], color: FURN },
+    ...[-0.6, 0.6].flatMap((dx) => [-0.3, 0.3].map((dz): Solid => ({ pos: [tx + dx, 0.36, tz + dz], size: [0.07, 0.72, 0.07], color: FURN_DARK }))),
+    ...[-0.75, 0.75].map((dz): Solid => ({ pos: [tx, 0.45, tz + dz], size: [0.45, 0.06, 0.45], color: FURN_DARK })),
+    ...[-0.75, 0.75].map((dz): Solid => ({ pos: [tx, 0.7, tz + dz + Math.sign(dz) * 0.2], size: [0.45, 0.5, 0.05], color: FURN_DARK })),
+  ]
+  const blocked = (side: Side, at: number) => def.doors.some((d) => d.side === side && Math.abs(d.at - at) < 1.6)
+  const shelfAt = alongX('n') ? -innerW * 0.25 : 0
+  for (const side of ['e', 'n', 's'] as Side[]) {
+    const at = side === 'e' ? -innerD * 0.25 : shelfAt
+    if (blocked(side, at)) continue
+    const p = onSide(def, side, at, -WALL_T / 2 - 0.22, 0.9)
+    out.push({ pos: p, size: sized(side, 1.4, 0.4, 1.8), color: FURN })
+    break
+  }
   return out
 }
 
@@ -119,14 +167,17 @@ function fences(): Solid[] {
   return out
 }
 
-export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[] } {
+export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[] } {
   const boxes: Solid[] = [...fences()]
   const roofs: Roof[] = []
   const signs: Sign[] = []
   const grimes: Grime[] = []
+  const doors: DoorLeaf[] = []
   for (const { def, name, front } of TOWN_BUILDINGS) {
     boxes.push(...porch(def, front), ...frames(def), ...trim(def))
     grimes.push(...grime(def))
+    doors.push(...doorLeaves(def))
+    boxes.push(...furniture(def))
     const top = def.floors * FLOOR_H + 0.3
     // gable ridge runs along the street (z), slopes face the street and the back alley
     roofs.push({ pos: [def.x, top + 0.02, def.z], w: def.w + 0.6, d: def.d + 0.6, rise: def.w * 0.22, alongX: false })
@@ -141,10 +192,12 @@ export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; gr
   for (const def of DISTRICT_BUILDINGS) {
     boxes.push(...frames(def), ...trim(def))
     grimes.push(...grime(def))
+    doors.push(...doorLeaves(def))
+    boxes.push(...furniture(def))
     const top = def.floors * FLOOR_H + 0.3
     // ridge runs along the longer side
     const ridgeX = def.w > def.d
     roofs.push({ pos: [def.x, top + 0.02, def.z], w: (ridgeX ? def.d : def.w) + 0.6, d: (ridgeX ? def.w : def.d) + 0.6, rise: Math.min(def.w, def.d) * 0.22, alongX: ridgeX })
   }
-  return { boxes, roofs, signs, grime: grimes }
+  return { boxes, roofs, signs, grime: grimes, doors }
 }
