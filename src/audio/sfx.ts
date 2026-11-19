@@ -1,7 +1,7 @@
 import { getSettings } from '../ui/settings'
 
 /** Procedural placeholder sounds (WebAudio). Self-made, no asset files. Replace with recorded CC0 sounds in polish. */
-export type SfxName = 'shot' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch' | 'boom' | 'pop'
+export type SfxName = 'shot' | 'shot_pistol' | 'shot_heavy' | 'shot_sniper' | 'shot_smg' | 'shot_shotgun' | 'tail' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch' | 'boom' | 'pop'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
@@ -54,6 +54,31 @@ function render(a: AudioContext, out: AudioNode, name: SfxName): void {
       case 'shot':
         burst(a, out, t, 0.12, 3500, 0.5)
         tone(a, out, t, 0.09, 140, 50, 0.6, 'triangle')
+        break
+      case 'shot_pistol':
+        burst(a, out, t, 0.08, 5000, 0.4)
+        tone(a, out, t, 0.06, 260, 90, 0.4, 'triangle')
+        break
+      case 'shot_heavy':
+        burst(a, out, t, 0.18, 2600, 0.6)
+        tone(a, out, t, 0.14, 120, 40, 0.7, 'triangle')
+        break
+      case 'shot_smg':
+        burst(a, out, t, 0.07, 4500, 0.38)
+        tone(a, out, t, 0.05, 200, 80, 0.4, 'triangle')
+        break
+      case 'shot_shotgun':
+        burst(a, out, t, 0.3, 1800, 0.8)
+        tone(a, out, t, 0.2, 90, 35, 0.8, 'triangle')
+        break
+      case 'shot_sniper':
+        burst(a, out, t, 0.35, 3000, 0.9)
+        tone(a, out, t, 0.25, 110, 30, 0.9, 'sawtooth')
+        burst(a, out, t + 0.12, 1.2, 700, 0.15)
+        break
+      case 'tail':
+        // distant echo off the town walls
+        burst(a, out, t + 0.08, 0.6, 600, 0.12)
         break
       case 'hit':
         tone(a, out, t, 0.05, 900, 600, 0.15, 'square')

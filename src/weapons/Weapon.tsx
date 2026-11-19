@@ -87,6 +87,10 @@ type Tracer = { line: THREE.Line; life: number }
 
 type Puff = { mesh: THREE.Mesh; life: number }
 
+/** Seconds after the last shot before the view drifts back, and how fast. */
+const RECOVER_DELAY = 0.12
+const RECOVER_RATE = 6
+
 export function Weapon({ player }: Props) {
   const { camera, scene } = useThree()
   const guns = useRef(allGuns())
@@ -100,6 +104,7 @@ export function Weapon({ player }: Props) {
   const models = useRef<Partial<Record<ModelKey, THREE.Group | null>>>({})
   const kick = useRef(0)
   const aimBlend = useRef(0)
+  const punch = useRef({ y: 0, p: 0 })
   const muzzle = useRef(0)
   const viewmodel = useRef<THREE.Group>(null)
   const flash = useRef<THREE.Sprite>(null)
@@ -273,10 +278,13 @@ export function Weapon({ player }: Props) {
       for (let s = 0; s < shots; s += 1) {
         const [ky, kp] = recoilAt(spec, before.shotIndex + s)
         pl.addLookKick(ky, kp)
+        punch.current.y += ky
+        punch.current.p += kp
         const eye = pl.getEye()
         emitShot(eye.position.toArray() as [number, number, number], 'player', performance.now() / 1000)
         kick.current = 1
-        sfx.play('shot')
+        sfx.play(gunId === 'rifle' ? 'shot' : `shot_${gunId}`)
+        sfx.play('tail')
         muzzle.current = MUZZLE_SEC
         // tracer starts a little below-right of the eye, roughly at the muzzle
         const muzzleWorld = eye.position.clone().add(new THREE.Vector3(0.12, -0.1, -0.5).applyQuaternion(camera.quaternion))
@@ -291,6 +299,12 @@ export function Weapon({ player }: Props) {
           const dmg = Math.round(damageFor(spec, hit.distance, hit.isHead) * damageMult() * WALLBANG_MULT ** hit.wallbangs)
           report(damageTarget(hit.targetId, dmg, hit.isHead, 'player'), hit.isHead)
         }
+      }
+      // view recovers toward where you aimed once the spray stops (aim punch)
+      if (state.sinceLastShot > RECOVER_DELAY) {
+        const k = Math.min(1, dt * RECOVER_RATE)
+        pl.addLookKick(-punch.current.y * k, -punch.current.p * k)
+        punch.current = { y: punch.current.y * (1 - k), p: punch.current.p * (1 - k) }
       }
       setHud({ ammo: state.ammo, mag: spec.magSize, aimFov: spec.aimFov, gunName: GUNS[gunId].name })
     } else if (slot.current === KNIFE_SLOT) {
@@ -364,9 +378,9 @@ export function Weapon({ player }: Props) {
       }
       const a = aimBlend.current
       vm.translateX(0.22 * (1 - a))
-      vm.translateY(THREE.MathUtils.lerp(-0.2, -0.155, a) - reloadDip)
+      vm.translateY(THREE.MathUtils.lerp(-0.2, -0.112, a) - reloadDip)
       // ADS: push the gun forward and keep it low so the receiver doesn't fill the screen
-      vm.translateZ(-0.45 - 0.15 * a + kick.current * 0.04)
+      vm.translateZ(-0.45 - 0.25 * a + kick.current * 0.04)
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
       vm.rotateX(kick.current * 0.12 + reloadT.current * 0.35)
       vm.rotateZ(reloadT.current * 0.6)

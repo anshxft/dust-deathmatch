@@ -18,7 +18,10 @@ export function SpatialAudio() {
     sfx.setListener(camera.position.toArray() as [number, number, number], fwd.toArray() as [number, number, number])
     for (const s of shotsSince(lastShot.current)) {
       lastShot.current = s.at
-      if (s.shooter !== 'player') sfx.playAt('shot', s.pos, 0.9)
+      if (s.shooter !== 'player') {
+        sfx.playAt('shot', s.pos, 0.9)
+        sfx.playAt('tail', s.pos, 1.4)
+      }
     }
     for (const a of livingActors()) {
       if (a.kind !== 'bot') continue
