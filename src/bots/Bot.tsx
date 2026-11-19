@@ -31,6 +31,12 @@ const RESPAWN_SEC = 5
 const EYE_H = 1.6
 const RUN_SPEED = 4.6
 const ENGAGE_SPEED = 2.2
+/** share of side-step speed kept while a burst is being fired */
+const FIRING_MOVE = 0.6
+/** beyond this many metres an engaged bot walks toward its target between bursts */
+const ADVANCE_DIST = 18
+/** the player counts as this much closer when a bot picks whom to fight, so fights come to you */
+const PLAYER_PULL = 0.65
 const TURN_RATE = 7
 const SENSE_HZ = 10
 const HEAR_RANGE = 45
@@ -144,6 +150,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       return
     }
     let best: Target | null = null
+    let bestScore = Infinity
     const facing = new THREE.Vector3(-Math.sin(yaw.current), 0, -Math.cos(yaw.current))
     const alert = brain.current.mode === 'engage' || performance.now() / 1000 < underFireUntil.current
     for (const a of livingActors()) {
@@ -155,7 +162,11 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       const flat = to.clone().setY(0).normalize()
       if (!alert && flat.dot(facing) < FOV_COS) continue
       if (!canSee(eye, tEye)) continue
-      if (!best || dist < best.dist) best = { actor: a, dist }
+      const score = a.kind === 'player' ? dist * PLAYER_PULL : dist
+      if (!best || score < bestScore) {
+        best = { actor: a, dist }
+        bestScore = score
+      }
     }
     if (best && !meshClear(eye, best.actor.eye())) best = null
     target.current = best
@@ -297,14 +308,19 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       const tf = t.actor.feet()
       turnTowards(Math.atan2(-(tf.x - pos.current.x), -(tf.z - pos.current.z)), dt)
       if (now > strafe.current.until) strafe.current = { dir: Math.random() < 0.5 ? -1 : 1, until: now + 0.6 + Math.random() * 0.9 }
-      // people plant their feet to shoot and reposition between bursts
-      if (burst.current.pauseLeft > 0) {
-        const side = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(strafe.current.dir * ENGAGE_SPEED * slow * dt)
-        const nx = pos.current.x + side.x
-        const nz = pos.current.z + side.z
-        if (isOpen(grid, nx, nz)) pos.current.set(nx, 0, nz)
-        else strafe.current.dir *= -1
+      // keep moving in a fight: shuffle sideways while firing, full side-steps between bursts,
+      // and close the distance when the target is far away
+      const firing = burst.current.pauseLeft <= 0
+      const sideSpeed = ENGAGE_SPEED * slow * (firing ? FIRING_MOVE : 1)
+      const step = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(strafe.current.dir * sideSpeed * dt)
+      if (!firing && t.dist > ADVANCE_DIST) {
+        const toward = new THREE.Vector3(tf.x - pos.current.x, 0, tf.z - pos.current.z).normalize()
+        step.addScaledVector(toward, ENGAGE_SPEED * slow * dt)
       }
+      const nx = pos.current.x + step.x
+      const nz = pos.current.z + step.z
+      if (isOpen(grid, nx, nz)) pos.current.set(nx, 0, nz)
+      else strafe.current.dir *= -1
       path.current = []
     } else if (mode === 'cover' || mode === 'flee') {
       if (!path.current.length) {
