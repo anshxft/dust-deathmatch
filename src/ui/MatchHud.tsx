@@ -197,9 +197,32 @@ function setParam(key: string, value: string) {
   window.location.search = params.toString()
 }
 
+const LOCK_RETRY_MS = 1200
+let lockFailed: ((failed: boolean) => void) | null = null
+
+/** Grab the mouse on the game canvas. Chrome refuses for ~1 s after Esc, so retry once, then ask for another click. */
 function lockPointer() {
-  const canvas = document.querySelector('canvas')
-  if (canvas) void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
+  const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-engine], canvas')
+  if (!canvas) return
+  lockFailed?.(false)
+  const attempt = () => Promise.resolve(canvas.requestPointerLock())
+  attempt().catch(() => {
+    setTimeout(() => {
+      attempt().catch(() => lockFailed?.(true))
+    }, LOCK_RETRY_MS)
+  })
+}
+
+function LockHint() {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    lockFailed = setFailed
+    return () => {
+      lockFailed = null
+    }
+  }, [])
+  if (!failed) return null
+  return <div className="mt-3 text-base text-[#ffb27a]">Couldn't grab the mouse. Click Start again.</div>
 }
 
 function Segment<T extends string | number>({ label, options, value, onPick }: { label: string; options: readonly T[]; value: T; onPick: (v: T) => void }) {
@@ -238,6 +261,7 @@ function PauseMenu({ onSettings }: { onSettings: () => void }) {
             Leave to lobby
           </button>
         </div>
+        <LockHint />
       </div>
     </div>
   )
@@ -300,6 +324,7 @@ export function StartMenu() {
               Settings
             </button>
           </div>
+          <LockHint />
         </div>
         <div className="rounded-lg border border-white/10 bg-black/45 p-5">
           <div className="mb-3 text-xs uppercase tracking-[0.3em] text-[#c9b48f]">Controls</div>
