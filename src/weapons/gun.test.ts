@@ -59,9 +59,9 @@ describe('spreadFor', () => {
 
 describe('damageFor', () => {
   it('applies headshot multiplier and distance falloff with a floor', () => {
-    expect(damageFor(RIFLE, 10, true)).toBe(60)
-    expect(damageFor(RIFLE, 10, false)).toBe(20)
-    expect(damageFor(RIFLE, 200, false)).toBe(11)
+    expect(damageFor(RIFLE, 10, true)).toBe(51)
+    expect(damageFor(RIFLE, 10, false)).toBe(17)
+    expect(damageFor(RIFLE, 200, false)).toBe(10)
   })
 })
 

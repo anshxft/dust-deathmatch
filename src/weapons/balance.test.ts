@@ -11,11 +11,13 @@ describe('damage balance (shots to kill at 10 m)', () => {
   it('everyone has 150 health', () => {
     expect(MAX_HP).toBe(150)
   })
-  it('rifle: 7-8 body shots, 2-3 headshots', () => {
-    expect(shots(RIFLE, false)).toBeGreaterThanOrEqual(7)
-    expect(shots(RIFLE, false)).toBeLessThanOrEqual(8)
-    expect(shots(RIFLE, true)).toBeGreaterThanOrEqual(2)
-    expect(shots(RIFLE, true)).toBeLessThanOrEqual(3)
+  it('rifle: 9 body shots, 3 headshots', () => {
+    expect(shots(RIFLE, false)).toBe(9)
+    expect(shots(RIFLE, true)).toBe(3)
+  })
+  it('pistol is much weaker: 15 body shots, 5 headshots', () => {
+    expect(shots(PISTOL, false)).toBe(15)
+    expect(shots(PISTOL, true)).toBe(5)
   })
   it('headshots always matter: at least 2.5x a body shot for every gun', () => {
     for (const g of [RIFLE, PISTOL, SMG, HEAVY_PISTOL, SNIPER]) {
@@ -30,8 +32,8 @@ describe('damage balance (shots to kill at 10 m)', () => {
     expect(shots(PISTOL, false)).toBeGreaterThan(shots(RIFLE, false))
     expect(shots(SMG, false)).toBeGreaterThan(shots(RIFLE, false))
   })
-  it('heavy pistol: 2 headshots', () => {
-    expect(shots(HEAVY_PISTOL, true)).toBe(2)
+  it('heavy pistol: 3 headshots', () => {
+    expect(shots(HEAVY_PISTOL, true)).toBe(3)
   })
   it('a full shotgun blast up close nearly kills, never instantly from range', () => {
     const blast = (m: number) => damageFor(SHOTGUN, m, false) * (SHOTGUN.pellets ?? 1)
