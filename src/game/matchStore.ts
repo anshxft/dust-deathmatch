@@ -6,8 +6,8 @@ let started = false
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
-export function startMatch(players: MatchPlayer[]): void {
-  state = createMatch(players)
+export function startMatch(players: MatchPlayer[], durationSec?: number, killLimit?: number): void {
+  state = createMatch(players, durationSec, killLimit)
   started = false
   emit()
 }
@@ -15,6 +15,11 @@ export function startMatch(players: MatchPlayer[]): void {
 /** The clock only runs once the player has clicked into the game. */
 export function markStarted(): void {
   started = true
+}
+
+/** True once the player has clicked into this match (the lobby then becomes a pause menu). */
+export function hasStarted(): boolean {
+  return started
 }
 
 export function matchKill(killer: string, victim: string, headshot: boolean): void {

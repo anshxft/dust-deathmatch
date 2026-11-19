@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { matchTick, useMatch } from '../game/matchStore'
+import { hasStarted, matchTick, useMatch } from '../game/matchStore'
+import { BOT_COUNTS, lobbyFrom, MODES, type ModeId } from '../game/lobbyConfig'
 import { ranking, type MatchState } from '../game/match'
 import { SettingsMenu } from './SettingsMenu'
 import { ChainResult } from './ChainHud'
@@ -36,6 +37,34 @@ export function TopBar() {
   )
 }
 
+/** Live top-five standings in the top-right corner; your own row is added below when you are outside the top five. */
+export function LiveBoard() {
+  const m = useMatch((s) => s)
+  const rows = ranking(m)
+  const top = rows.slice(0, 5)
+  const meIndex = rows.findIndex((r) => r.id === PLAYER_ID)
+  const shown = meIndex >= 5 ? [...top, rows[meIndex]] : top
+  return (
+    <div className="pointer-events-none absolute right-3 top-3 w-48 select-none overflow-hidden rounded-md border border-white/10 bg-black/45 font-ui text-[#f4ead8] backdrop-blur-sm">
+      <div className="flex justify-between bg-white/5 px-2.5 py-1 text-[11px] uppercase tracking-[0.25em] text-[#c9b48f]">
+        <span>Leaderboard</span>
+        <span>K</span>
+      </div>
+      {shown.map((r) => {
+        const rank = rows.indexOf(r) + 1
+        const me = r.id === PLAYER_ID
+        return (
+          <div key={r.id} className={`flex items-center gap-2 px-2.5 py-0.5 text-sm ${me ? 'bg-[#d4913f]/25 font-semibold text-[#f1d6a6]' : ''} ${rank > 5 ? 'border-t border-white/10' : ''}`}>
+            <span className="w-4 text-right text-[#f4ead8]/50">{rank}</span>
+            <span className="flex-1 truncate">{r.name}</span>
+            <span className="tabular-nums">{r.kills}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function KillFeed() {
   const feed = useMatch((m) => m.feed)
   const scores = useMatch((m) => m.scores)
@@ -46,7 +75,7 @@ export function KillFeed() {
   }, [])
   const name = (id: string) => scores[id]?.name ?? id
   return (
-    <div className={`${panel} absolute right-3 top-12 flex flex-col items-end gap-1 text-xs`}>
+    <div className={`${panel} absolute right-3 top-48 flex flex-col items-end gap-1 text-xs`}>
       {feed
         .filter((f) => Math.max(now, f.at) - f.at < FEED_SHOW_MS)
         .map((f) => (
@@ -147,56 +176,142 @@ export function MatchOver() {
 
 const LEVELS = ['easy', 'normal', 'pro'] as const
 
-/** Title screen; clicking anywhere except the difficulty buttons starts or resumes play. */
+const CONTROLS: Array<[string, string]> = [
+  ['WASD', 'Move'],
+  ['Shift / C', 'Sprint / walk'],
+  ['Ctrl', 'Crouch'],
+  ['Space', 'Jump · climb through a window'],
+  ['Q / E', 'Lean to peek'],
+  ['Mouse 1 / 2', 'Shoot / aim'],
+  ['R', 'Reload'],
+  ['1-5 · wheel', 'Guns, grenades, knife'],
+  ['G', 'Next grenade'],
+  ['F', 'Open crate'],
+  ['Tab', 'Scores'],
+  ['Esc', 'Pause'],
+]
+
+function setParam(key: string, value: string) {
+  const params = new URLSearchParams(window.location.search)
+  params.set(key, value)
+  window.location.search = params.toString()
+}
+
+function lockPointer() {
+  const canvas = document.querySelector('canvas')
+  if (canvas) void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
+}
+
+function Segment<T extends string | number>({ label, options, value, onPick }: { label: string; options: readonly T[]; value: T; onPick: (v: T) => void }) {
+  return (
+    <div>
+      <div className="mb-1.5 text-xs uppercase tracking-[0.3em] text-[#c9b48f]">{label}</div>
+      <div className="flex gap-1 rounded-md bg-black/40 p-1">
+        {options.map((o) => (
+          <button
+            key={String(o)}
+            type="button"
+            onClick={() => onPick(o)}
+            className={`flex-1 rounded px-3 py-1.5 text-base font-semibold uppercase tracking-wider transition-colors ${o === value ? 'bg-[#d4913f] text-[#1b120a]' : 'text-[#f4ead8]/80 hover:bg-white/10'}`}
+          >
+            {String(o)}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function PauseMenu({ onSettings }: { onSettings: () => void }) {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center bg-black/55 font-ui text-[#f4ead8] backdrop-blur-sm">
+      <div className="w-72 rounded-lg border border-white/10 bg-[#1b140e]/90 p-6 shadow-2xl">
+        <div className="mb-5 text-center font-display text-3xl text-[#e7c38f]">Paused</div>
+        <div className="flex flex-col gap-2">
+          <button type="button" onClick={lockPointer} className="rounded bg-[#d4913f] py-2.5 text-lg font-bold uppercase tracking-widest text-[#1b120a] hover:bg-[#e6a453]">
+            Resume
+          </button>
+          <button type="button" onClick={onSettings} className="rounded bg-white/10 py-2 text-base font-semibold uppercase tracking-widest hover:bg-white/15">
+            Settings
+          </button>
+          <button type="button" onClick={() => window.location.reload()} className="rounded py-2 text-base font-semibold uppercase tracking-widest text-[#f4ead8]/70 hover:bg-white/10 hover:text-[#f4ead8]">
+            Leave to lobby
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Start-up lobby (pick mode, bot skill and count, then start). Once the match has begun, Esc shows a pause menu instead. */
 export function StartMenu() {
   const [isLocked, setIsLocked] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const over = useMatch((m) => m.over)
-  const current = new URLSearchParams(window.location.search).get('bots') ?? 'normal'
+  const level = (new URLSearchParams(window.location.search).get('bots') ?? 'normal') as (typeof LEVELS)[number]
+  const lobby = lobbyFrom(window.location.search)
   useEffect(() => {
     const onChange = () => setIsLocked(document.pointerLockElement !== null)
     document.addEventListener('pointerlockchange', onChange)
     return () => document.removeEventListener('pointerlockchange', onChange)
   }, [])
   if (isLocked || over) return null
-  const play = () => {
-    const canvas = document.querySelector('canvas')
-    if (canvas) void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
-  }
-  const setLevel = (level: string) => {
-    const params = new URLSearchParams(window.location.search)
-    params.set('bots', level)
-    window.location.search = params.toString()
-  }
   if (showSettings)
     return (
-      <div className="absolute inset-0 flex items-center justify-center bg-black/55">
+      <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
         <SettingsMenu onClose={() => setShowSettings(false)} />
       </div>
     )
+  if (hasStarted()) return <PauseMenu onSettings={() => setShowSettings(true)} />
   return (
-    <div className="absolute inset-0 flex cursor-pointer items-center justify-center bg-black/45" onClick={play}>
-      <div className="text-center text-[#f4ead8] [text-shadow:0_2px_8px_#000]">
-        <div className="text-6xl font-black uppercase tracking-[0.15em]">Dust Deathmatch</div>
-        <div className="mt-2 text-sm uppercase tracking-[0.4em] opacity-80">10 minutes · first to 30</div>
-        <div className="mt-8 flex justify-center gap-2" onClick={(e) => e.stopPropagation()}>
-          {LEVELS.map((l) => (
+    <div className="absolute inset-0 overflow-y-auto bg-[radial-gradient(ellipse_at_30%_40%,rgba(40,24,12,0.55),rgba(8,5,3,0.92))] font-ui text-[#f4ead8] backdrop-blur-[3px]">
+      <div className="mx-auto grid min-h-full max-w-6xl items-center gap-10 px-6 py-10 md:grid-cols-[1.15fr_0.85fr] md:px-12">
+        <div>
+          <div className="text-sm uppercase tracking-[0.5em] text-[#d4913f]">Bots · on-chain loot</div>
+          <h1 className="mt-2 font-display text-5xl leading-none text-[#f1d6a6] [text-shadow:0_4px_24px_rgba(0,0,0,0.6)] md:text-7xl">Dust Deathmatch</h1>
+          <p className="mt-3 max-w-md text-lg text-[#f4ead8]/75">A dusty frontier town, hired guns on every corner and a sealed loot crate in every square. Most kills at sundown wins.</p>
+          <div className="mt-8 text-xs uppercase tracking-[0.3em] text-[#c9b48f]">Mode</div>
+          <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
+            {(Object.keys(MODES) as ModeId[]).map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setParam('mode', id)}
+                className={`rounded-md border p-3 text-left transition-colors ${id === lobby.mode ? 'border-[#d4913f] bg-[#d4913f]/15' : 'border-white/10 bg-black/35 hover:border-white/30'}`}
+              >
+                <div className="text-xl font-bold uppercase tracking-wide">{MODES[id].label}</div>
+                <div className="text-sm text-[#f4ead8]/65">{MODES[id].blurb}</div>
+              </button>
+            ))}
+          </div>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2">
+            <Segment label="Bot skill" options={LEVELS} value={level} onPick={(v) => setParam('bots', v)} />
+            <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setParam('count', String(v))} />
+          </div>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <button
-              key={l}
               type="button"
-              onClick={() => setLevel(l)}
-              className={`rounded px-4 py-1.5 font-mono text-sm uppercase tracking-wider ${l === current ? 'bg-[#c98a3e] text-black' : 'bg-black/50 hover:bg-black/70'}`}
+              onClick={lockPointer}
+              className="rounded-md bg-[#d4913f] px-10 py-3.5 text-2xl font-bold uppercase tracking-[0.2em] text-[#1b120a] shadow-[0_8px_30px_rgba(212,145,63,0.35)] transition-transform hover:-translate-y-0.5 hover:bg-[#e6a453] active:translate-y-0"
             >
-              {l}
+              Start match
             </button>
-          ))}
-          <button type="button" onClick={() => setShowSettings(true)} className="rounded bg-black/50 px-4 py-1.5 font-mono text-sm uppercase tracking-wider hover:bg-black/70">
-            ⚙ settings
-          </button>
+            <button type="button" onClick={() => setShowSettings(true)} className="rounded-md border border-white/15 px-5 py-3.5 text-lg font-semibold uppercase tracking-widest hover:bg-white/10">
+              Settings
+            </button>
+          </div>
         </div>
-        <div className="mt-8 text-3xl font-bold">Click to play</div>
-        <div className="mx-auto mt-3 max-w-2xl text-xs opacity-80">
-          WASD move · Mouse aim · Click shoot · F open crate · Q/E lean · Space at a window to climb through · Right-click zoom · 1/2/3 guns · 4 grenades (G cycles, click throws) · 5 knife (click slash, right-click stab) · wheel switch · R reload · Space jump · Shift sprint · Ctrl crouch · C walk · Tab scores · Esc pause
+        <div className="rounded-lg border border-white/10 bg-black/45 p-5">
+          <div className="mb-3 text-xs uppercase tracking-[0.3em] text-[#c9b48f]">Controls</div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-base">
+            {CONTROLS.map(([k, v]) => (
+              <Fragment key={k}>
+                <dt className="font-semibold text-[#e7c38f]">{k}</dt>
+                <dd className="text-[#f4ead8]/80">{v}</dd>
+              </Fragment>
+            ))}
+          </dl>
+          <div className="mt-5 border-t border-white/10 pt-3 text-sm text-[#f4ead8]/60">Walk over medkits, bandages, inhalers, armor and helmets to use them.</div>
         </div>
       </div>
     </div>

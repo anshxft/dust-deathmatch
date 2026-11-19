@@ -9,3 +9,8 @@ body,
   overflow: hidden;
   background: #000;
 }
+
+@theme {
+  --font-display: 'Rye', Georgia, serif;
+  --font-ui: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+}
