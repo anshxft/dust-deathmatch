@@ -254,7 +254,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       stepDist.current += horizSpeed * dt
       if (stepDist.current >= (sprinting.current ? STEP_DISTANCE * 1.3 : STEP_DISTANCE)) {
         stepDist.current = 0
-        sfx.play('step')
+        sfx.play('step', sprinting.current ? 1.3 : 0.9)
       }
     }
 

@@ -140,7 +140,9 @@ function render(a: AudioContext, out: AudioNode, name: SfxName): void {
         burst(a, out, t + 0.12, 0.04, 1800, 0.25, 'highpass')
         break
       case 'step':
-        burst(a, out, t, 0.07, 400, 0.25)
+        // heel thud + gravel crunch, slightly randomised so steps don't machine-gun
+        burst(a, out, t, 0.06, 500 + Math.random() * 200, 0.4)
+        burst(a, out, t + 0.025, 0.05, 2600 + Math.random() * 1200, 0.16, 'highpass')
         break
       case 'boom':
         burst(a, out, t, 0.9, 500, 0.9)

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { MOVE } from '../player/movement'
 import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
 import { sfx } from '../audio/sfx'
@@ -89,6 +90,8 @@ type Puff = { mesh: THREE.Mesh; life: number }
 
 /** Seconds after the last shot before the view drifts back, and how fast. */
 const RECOVER_DELAY = 0.12
+/** Peak viewmodel sway in metres at run speed. */
+const BOB_AMP = 0.014
 const RECOVER_RATE = 6
 
 export function Weapon({ player }: Props) {
@@ -105,6 +108,7 @@ export function Weapon({ player }: Props) {
   const kick = useRef(0)
   const aimBlend = useRef(0)
   const punch = useRef({ y: 0, p: 0 })
+  const bobT = useRef(0)
   const muzzle = useRef(0)
   const viewmodel = useRef<THREE.Group>(null)
   const flash = useRef<THREE.Sprite>(null)
@@ -377,6 +381,13 @@ export function Weapon({ player }: Props) {
         if (m) m.visible = k === modelKey && !scoped && !dead
       }
       const a = aimBlend.current
+      // walk/run bob: a figure-eight sway tied to ground speed, mostly gone while aiming
+      const speed = pl.isOnGround() ? pl.getSpeed() : 0
+      bobT.current += dt * (4 + speed * 1.1)
+      const bob = Math.min(speed / MOVE.runSpeed, 1.5) * BOB_AMP * (1 - a * 0.85)
+      vm.translateX(Math.sin(bobT.current) * bob)
+      vm.translateY(-Math.abs(Math.cos(bobT.current)) * bob * 0.8)
+      vm.rotateZ(Math.sin(bobT.current) * bob * 1.4)
       vm.translateX(0.22 * (1 - a))
       vm.translateY(THREE.MathUtils.lerp(-0.2, -0.112, a) - reloadDip)
       // ADS: push the gun forward and keep it low so the receiver doesn't fill the screen

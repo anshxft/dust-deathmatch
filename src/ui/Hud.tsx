@@ -4,6 +4,8 @@ import { MAX_HP } from '../game/health'
 import { useSettings } from './settings'
 import type { Killcam } from './killcam'
 import { useMatch } from '../game/matchStore'
+import { livingActors } from '../bots/actors'
+import { listenerPose } from '../audio/spatial'
 
 const HIT_MARKER_MS = 150
 
@@ -119,6 +121,45 @@ function DamageArrow({ at, dir }: { at: number; dir: number | null }) {
   )
 }
 
+const ALERT_RANGE = 15
+
+/** Warns when an enemy is within ALERT_RANGE metres: distance plus an arrow pointing at them. */
+function NearbyAlert() {
+  const [near, setNear] = useState<{ dist: number; dir: number } | null>(null)
+  useEffect(() => {
+    const id = setInterval(() => {
+      const L = listenerPose
+      let best: { dist: number; dir: number } | null = null
+      for (const a of livingActors()) {
+        if (a.kind !== 'bot') continue
+        const f = a.feet()
+        const dx = f.x - L.x
+        const dz = f.z - L.z
+        const dist = Math.hypot(dx, dz)
+        if (dist > ALERT_RANGE || (best && dist > best.dist)) continue
+        // angle from the look direction, clockwise positive (matches CSS rotate)
+        best = { dist, dir: Math.atan2(dx * -L.fz + dz * L.fx, dx * L.fx + dz * L.fz) }
+      }
+      setNear(best)
+    }, 150)
+    return () => clearInterval(id)
+  }, [])
+  if (!near) return null
+  return (
+    <>
+      <div className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 rounded-sm border border-red-500/60 bg-black/55 px-3 py-1 font-mono text-xs tracking-[0.2em] text-red-300 animate-pulse">
+        ENEMY NEARBY · {Math.round(near.dist)} M
+      </div>
+      <div className="pointer-events-none absolute left-1/2 top-1/2 h-0 w-0" style={{ transform: `rotate(${near.dir}rad)` }}>
+        <div
+          className="absolute -left-2.5 -top-28 h-0 w-0 opacity-80"
+          style={{ borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderBottom: '16px solid rgba(255,170,60,0.9)' }}
+        />
+      </div>
+    </>
+  )
+}
+
 function ProtectionBadge({ until }: { until: number }) {
   const [now, setNow] = useState(() => performance.now())
   useEffect(() => {
@@ -224,6 +265,7 @@ export function Hud() {
       <FlashOverlay until={flashUntil} ms={flashMs} />
       <DamageArrow at={hurtAt} dir={hurtDir} />
       <ProtectionBadge until={protectedUntil} />
+      {!dead && <NearbyAlert />}
       {dead && <DeathScreen respawnIn={respawnIn} killer={killerText} killcam={killcam} />}
       <HitMarker kind={hit?.kind ?? null} at={hit?.at ?? 0} />
       {mag > 0 && <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />}
