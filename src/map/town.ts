@@ -1,8 +1,9 @@
 import { buildBuilding, stairs, type BuildingDef, type Solid, type Vec3 } from './building'
+import { buildDistricts } from './districts'
 
 /** Grey-box western town. North = -z, south = +z. Main street runs N–S along x = 0. */
 
-export const TOWN_BOUNDS = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 }
+export const TOWN_BOUNDS = { minX: -100, maxX: 100, minZ: -100, maxZ: 100 }
 
 const WOOD = '#a88a64'
 const WOOD_DARK = '#7a6248'
@@ -43,15 +44,6 @@ function waterTower(): Solid[] {
   return out
 }
 
-function trainStation(): Solid[] {
-  const out: Solid[] = [box([38, 0.5, -10], [4, 1, 50], '#9a8670')] // platform
-  out.push(...stairs(38, 16.5, -1, 1, 3, '#9a8670')) // steps up to the platform's south end
-  out.push(box([38, 2.6, -28], [3, 2.2, 6], WOOD)) // ticket booth
-  out.push(box([44, 1.9, -18], [3, 3.8, 12], '#6e4b33'), box([44, 1.9, 2], [3, 3.8, 12], '#5f5045')) // wagon cars
-  out.push(box([43, 0.08, 0], [0.2, 0.16, 110], '#4a4038'), box([45, 0.08, 0], [0.2, 0.16, 110], '#4a4038')) // rails
-  return out
-}
-
 function windmillYard(): Solid[] {
   const out: Solid[] = [box([-45, 5, -10], [3, 10, 3], WOOD_DARK), box([-45, 10, -8.4], [0.4, 7, 0.2], WOOD), box([-45, 10, -8.4], [7, 0.4, 0.2], WOOD)]
   // low fence around the yard with gaps
@@ -78,32 +70,37 @@ function streetCover(): Solid[] {
   ]
 }
 
-function boundary(): Solid[] {
-  const { minX, maxX, minZ, maxZ } = TOWN_BOUNDS
-  const len = maxX - minX + 4
-  const h = 8
-  return [
-    box([minX - 1, h / 2, 0], [2, h, len], ROCK),
-    box([maxX + 1, h / 2, 0], [2, h, len], ROCK),
-    box([0, h / 2, minZ - 1], [len, h, 2], ROCK),
-    box([0, h / 2, maxZ + 1], [len, h, 2], ROCK),
-  ]
-}
-
 /** Street-facing buildings with their sign names (west row then east row). */
 export const TOWN_BUILDINGS: Array<{ def: BuildingDef; name: string; front: 'e' | 'w' }> = [
   ...['SALOON', 'GENERAL STORE', 'BANK', 'STABLE'].map((name, i) => ({ def: westRow[i], name, front: 'e' as const })),
   ...['SHERIFF', 'HOTEL', 'BARBER', 'TELEGRAPH'].map((name, i) => ({ def: eastRow[i], name, front: 'w' as const })),
 ]
 
+const DISTRICTS = buildDistricts()
+/** Buildings of the outer districts (roofs/frames in detail.ts); `named` ones get a porch and sign. */
+export const DISTRICT_BUILDINGS = DISTRICTS.buildings
+export const DISTRICT_NAMED = DISTRICTS.named
+
+/** Invisible colliders just outside the bounds, hidden inside the dust storm. Not rendered. */
+export const TOWN_BARRIERS: Solid[] = (() => {
+  const { minX, maxX, minZ, maxZ } = TOWN_BOUNDS
+  const len = maxX - minX + 4
+  const h = 40
+  return [
+    box([minX - 1, h / 2, 0], [2, h, len], 'none'),
+    box([maxX + 1, h / 2, 0], [2, h, len], 'none'),
+    box([0, h / 2, minZ - 1], [len, h, 2], 'none'),
+    box([0, h / 2, maxZ + 1], [len, h, 2], 'none'),
+  ]
+})()
+
 export const TOWN_SOLIDS: Solid[] = [
   ...westRow.flatMap(buildBuilding),
   ...eastRow.flatMap(buildBuilding),
   ...waterTower(),
-  ...trainStation(),
   ...windmillYard(),
   ...streetCover(),
-  ...boundary(),
+  ...DISTRICTS.solids,
 ]
 
 const Y = 1.0
@@ -122,4 +119,17 @@ export const TOWN_SPAWNS: Array<{ pos: Vec3; yaw: number }> = [
   { pos: [30, Y, -48], yaw: -Math.PI / 2 },
   { pos: [32, Y, 30], yaw: -Math.PI / 2 },
   { pos: [-14, Y, 50], yaw: 0 },
+  // outer districts: street intersections
+  { pos: [-77, Y, -77], yaw: -Math.PI / 4 },
+  { pos: [-77, Y, -11], yaw: Math.PI / 2 },
+  { pos: [-77, Y, 55], yaw: Math.PI / 2 },
+  { pos: [-55, Y, 77], yaw: 0 },
+  { pos: [0, Y, -88], yaw: Math.PI },
+  { pos: [0, Y, 88], yaw: 0 },
+  { pos: [33, Y, -66], yaw: Math.PI },
+  { pos: [55, Y, -33], yaw: -Math.PI / 2 },
+  { pos: [55, Y, 33], yaw: -Math.PI / 2 },
+  { pos: [33, Y, 77], yaw: 0 },
+  { pos: [-33, Y, -77], yaw: Math.PI },
+  { pos: [77, Y, -77], yaw: -Math.PI / 2 },
 ]

@@ -35,4 +35,12 @@ describe('findPath', () => {
     const grid = buildNavGrid(TOWN_SOLIDS, TOWN_BOUNDS)
     expect(findPath(grid, [0, -30], [-14, -30])).not.toBeNull()
   })
+  it('crosses the whole 200 m town fast enough for bots', () => {
+    const grid = buildNavGrid(TOWN_SOLIDS, TOWN_BOUNDS)
+    findPath(grid, [-77, -77], [77, 77])
+    const t0 = performance.now()
+    const path = findPath(grid, [-77, -77], [77, 77])
+    expect(path).not.toBeNull()
+    expect(performance.now() - t0).toBeLessThan(40)
+  })
 })
