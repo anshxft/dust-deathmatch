@@ -5,7 +5,7 @@ import { BlendFunction } from 'postprocessing'
 import * as THREE from 'three'
 import { FX_LAYER } from '../weapons/hitscan'
 import { TOWN_BOUNDS } from '../map/town'
-import { QUALITY, wrapAround, type Quality } from './atmosphereConfig'
+import { QUALITY, stormFogDensity, wrapAround, type Quality } from './atmosphereConfig'
 
 /** Late-afternoon sun, low in the west, throwing long shadows down the main street. */
 const SUN_DIR = new THREE.Vector3(-0.8, 0.17, 0.42).normalize()
@@ -69,13 +69,13 @@ function StaticShadows() {
 }
 
 function Lights({ shadowMap }: { shadowMap: number }) {
-  const sunPos = SUN_DIR.clone().multiplyScalar(90)
+  const sunPos = SUN_DIR.clone().multiplyScalar(170)
   return (
     <>
       <hemisphereLight args={['#ffd9a8', '#5c4632', 0.75]} />
       <ambientLight intensity={0.15} color="#ffcf9a" />
       <directionalLight position={sunPos} intensity={3.1} color="#ffb56b" castShadow shadow-mapSize={[shadowMap, shadowMap]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
-        <orthographicCamera attach="shadow-camera" args={[-75, 75, 75, -75, 1, 220]} />
+        <orthographicCamera attach="shadow-camera" args={[-125, 125, 125, -125, 1, 360]} />
       </directionalLight>
     </>
   )
@@ -145,8 +145,8 @@ function Tumbleweeds({ count }: { count: number }) {
   const seeds = useMemo(
     () =>
       Array.from({ length: count }, (_, i) => ({
-        x: TOWN_BOUNDS.minX + 5 + Math.random() * 30,
-        z: -40 + (80 / Math.max(1, count - 1)) * i,
+        x: TOWN_BOUNDS.minX + 5 + Math.random() * 60,
+        z: TOWN_BOUNDS.minZ + 20 + ((TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ - 40) / Math.max(1, count - 1)) * i,
         speed: 2.5 + Math.random() * 2,
         r: 0.35 + Math.random() * 0.25,
         phase: Math.random() * 10,
@@ -182,6 +182,104 @@ function Tumbleweeds({ count }: { count: number }) {
   )
 }
 
+
+const stormVertex = `
+varying vec3 vWorld;
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`
+const stormFragment = `
+uniform float time;
+uniform float density;
+uniform vec3 color;
+uniform vec3 dark;
+varying vec3 vWorld;
+varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; }
+  return v;
+}
+void main() {
+  float along = vWorld.x + vWorld.z;
+  vec2 p = vec2(along * 0.045 - time * 0.35, vWorld.y * 0.09 - time * 0.12);
+  float n = fbm(p + fbm(p * 0.7 + time * 0.05));
+  float a = clamp(density * (0.55 + n), 0.0, 1.0);
+  // the storm is thick near the ground and thins into the sky
+  a *= 1.0 - smoothstep(0.55, 1.0, vUv.y) * (1.0 - step(0.99, density));
+  gl_FragColor = vec4(mix(dark, color, smoothstep(0.25, 0.85, n)), a);
+}`
+
+/** Layers of rolling dust just past the map edge; the outermost one is opaque so nothing beyond shows. */
+const STORM_LAYERS = [
+  { out: 1.5, density: 0.35 },
+  { out: 5, density: 0.5 },
+  { out: 10, density: 0.7 },
+  { out: 18, density: 1.0 },
+]
+const STORM_H = 70
+
+function DustStorm() {
+  const mats = useMemo(
+    () =>
+      STORM_LAYERS.map(
+        (l) =>
+          new THREE.ShaderMaterial({
+            uniforms: { time: { value: 0 }, density: { value: l.density }, color: { value: new THREE.Color('#e6b57c') }, dark: { value: new THREE.Color('#7a5638') } },
+            vertexShader: stormVertex,
+            fragmentShader: stormFragment,
+            transparent: l.density < 1,
+            depthWrite: l.density >= 1,
+            side: THREE.DoubleSide,
+            fog: false,
+          }),
+      ),
+    [],
+  )
+  const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
+  useFrame((state) => {
+    const t = state.clock.elapsedTime
+    mats.forEach((m) => (m.uniforms.time.value = t))
+    const { minX, maxX, minZ, maxZ } = TOWN_BOUNDS
+    const p = camera.position
+    const edge = Math.min(p.x - minX, maxX - p.x, p.z - minZ, maxZ - p.z)
+    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = stormFogDensity(edge)
+  })
+  const { minX, maxX, minZ, maxZ } = TOWN_BOUNDS
+  const cx = (minX + maxX) / 2
+  const cz = (minZ + maxZ) / 2
+  return (
+    <group onUpdate={(o) => o.traverse((c) => c.layers.set(FX_LAYER))}>
+      {STORM_LAYERS.map((l, i) => {
+        const lenX = maxX - minX + l.out * 2
+        const lenZ = maxZ - minZ + l.out * 2
+        const walls: Array<{ pos: [number, number, number]; yaw: number; len: number }> = [
+          { pos: [cx, STORM_H / 2, minZ - l.out], yaw: 0, len: lenX },
+          { pos: [cx, STORM_H / 2, maxZ + l.out], yaw: 0, len: lenX },
+          { pos: [minX - l.out, STORM_H / 2, cz], yaw: Math.PI / 2, len: lenZ },
+          { pos: [maxX + l.out, STORM_H / 2, cz], yaw: Math.PI / 2, len: lenZ },
+        ]
+        return walls.map((w, j) => (
+          <mesh key={`${i}-${j}`} position={w.pos} rotation-y={w.yaw} material={mats[i]} renderOrder={10 - i} frustumCulled={false}>
+            <planeGeometry args={[w.len, STORM_H, 1, 1]} />
+          </mesh>
+        ))
+      })}
+    </group>
+  )
+}
+
 function PostFx() {
   return (
     <EffectComposer multisampling={0}>
@@ -203,6 +301,7 @@ export function Atmosphere({ quality }: { quality: Quality }) {
       <SkyDome />
       <Lights shadowMap={q.shadowMap} />
       <StaticShadows />
+      <DustStorm />
       <Dust count={q.dust} />
       <Tumbleweeds count={q.tumbleweeds} />
       {q.postFx && <PostFx />}

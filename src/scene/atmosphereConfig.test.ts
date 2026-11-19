@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pickQuality, wrapAround } from './atmosphereConfig'
+import { stormFogDensity } from './atmosphereConfig'
 
 describe('pickQuality', () => {
   it('uses low on phones and weak CPUs, high otherwise', () => {
@@ -18,5 +19,13 @@ describe('wrapAround', () => {
     expect(wrapAround(-31, 0, 30)).toBeCloseTo(29, 6)
     expect(wrapAround(10, 0, 30)).toBe(10)
     expect(wrapAround(105, 100, 30)).toBe(105)
+  })
+})
+
+describe('stormFogDensity', () => {
+  it('is the base haze deep inside the town', () => expect(stormFogDensity(60)).toBeCloseTo(0.012))
+  it('thickens toward the edge', () => {
+    expect(stormFogDensity(10)).toBeGreaterThan(stormFogDensity(20))
+    expect(stormFogDensity(0)).toBeCloseTo(0.057)
   })
 })
