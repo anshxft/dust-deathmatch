@@ -61,6 +61,63 @@ function GunModel({ url, len }: { url: string; len: number }) {
   return <primitive object={obj} />
 }
 
+type V3 = [number, number, number]
+const SLEEVE = new THREE.MeshStandardMaterial({ color: '#6b4a32', roughness: 0.95 })
+const GLOVE = new THREE.MeshStandardMaterial({ color: '#4a3424', roughness: 0.8 })
+const ARM_GEO = new THREE.CylinderGeometry(0.038, 0.045, 1, 10)
+const HAND_GEO = new THREE.BoxGeometry(0.07, 0.06, 0.11)
+
+/** Hand positions on each gun (viewmodel space, barrel along -Z) and the off-screen shoulders the arms run back to. */
+function handPoses(key: ModelKey, len: number): Array<{ hand: V3; shoulder: V3 }> {
+  const right: V3 = [0.22, -0.38, 0.55]
+  const left: V3 = [-0.26, -0.38, 0.4]
+  if (key === 'knife') return [{ hand: [0, -0.03, 0.12], shoulder: right }]
+  if (key === 'pistol' || key === 'heavy') {
+    return [
+      { hand: [0, -0.07, 0.06], shoulder: right },
+      { hand: [-0.035, -0.09, 0.08], shoulder: left },
+    ]
+  }
+  return [
+    { hand: [0, -0.07, len * 0.16], shoulder: right },
+    { hand: [0, -0.05, -len * 0.22], shoulder: left },
+  ]
+}
+
+/** Simple first-person arms: a sleeve cylinder from shoulder to wrist and a gloved hand gripping the gun. */
+function Hands({ modelKey, len }: { modelKey: ModelKey; len: number }) {
+  const parts = useMemo(() => {
+    const up = new THREE.Vector3(0, 1, 0)
+    return handPoses(modelKey, len).map(({ hand, shoulder }) => {
+      const h = new THREE.Vector3(...hand)
+      const sh = new THREE.Vector3(...shoulder)
+      const wrist = h.clone().add(sh.clone().sub(h).normalize().multiplyScalar(0.06))
+      const dir = sh.clone().sub(wrist)
+      return {
+        armPos: wrist.clone().add(sh).multiplyScalar(0.5).toArray() as V3,
+        armQuat: new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize()),
+        armLen: dir.length(),
+        hand,
+        handQuat: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), sh.clone().sub(h).normalize()),
+      }
+    })
+  }, [modelKey, len])
+  const setLayer = (o: THREE.Object3D | null) => o?.traverse((c) => {
+    c.layers.set(VIEWMODEL_LAYER)
+    ;(c as THREE.Mesh).raycast = () => {}
+  })
+  return (
+    <group ref={setLayer}>
+      {parts.map((p, i) => (
+        <group key={i}>
+          <mesh geometry={ARM_GEO} material={SLEEVE} position={p.armPos} quaternion={p.armQuat} scale={[1, p.armLen, 1]} />
+          <mesh geometry={HAND_GEO} material={GLOVE} position={p.hand} quaternion={p.handQuat} />
+        </group>
+      ))}
+    </group>
+  )
+}
+
 function flashTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = c.height = 64
@@ -446,6 +503,7 @@ export function Weapon({ player }: Props) {
       {MODEL_KEYS.map((k) => (
         <group key={k} ref={(o) => { models.current[k] = o }} visible={k === 'rifle'}>
           <GunModel url={GUN_MODELS[k].url} len={GUN_MODELS[k].len} />
+          <Hands modelKey={k} len={GUN_MODELS[k].len} />
         </group>
       ))}
       <sprite ref={flash} position={[0, 0.02, GUN_MODELS.rifle.muzzleZ]} visible={false}>
