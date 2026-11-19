@@ -26,6 +26,8 @@ uniform vec3 mid;
 uniform vec3 zenith;
 uniform vec3 sunDir;
 uniform vec3 sunColor;
+uniform vec3 mountainFar;
+uniform vec3 mountainNear;
 varying vec3 vDir;
 void main() {
   float h = max(vDir.y, 0.0);
@@ -33,6 +35,12 @@ void main() {
   col = mix(col, zenith, smoothstep(0.18, 0.7, h));
   float sun = max(dot(normalize(vDir), sunDir), 0.0);
   col += sunColor * (pow(sun, 8.0) * 0.35 + pow(sun, 400.0) * 1.5);
+  // two hazy mountain ridges on the horizon, the far one paler
+  float a = atan(vDir.z, vDir.x);
+  float far = 0.07 + 0.028 * sin(a * 2.0 + 0.7) + 0.012 * sin(a * 5.3 + 2.1) + 0.005 * sin(a * 13.0);
+  float near = 0.035 + 0.02 * sin(a * 3.0 + 4.0) + 0.008 * sin(a * 7.7 + 1.0) + 0.004 * sin(a * 19.0 + 3.0);
+  if (vDir.y < far) col = mix(col, mountainFar, 0.75);
+  if (vDir.y < near) col = mix(col, mountainNear, 0.9);
   gl_FragColor = vec4(col, 1.0);
 }`
 
@@ -45,6 +53,8 @@ function SkyDome() {
       zenith: { value: new THREE.Color('#9aa6a8') },
       sunDir: { value: SUN_DIR.clone() },
       sunColor: { value: new THREE.Color('#ffd09a') },
+      mountainFar: { value: new THREE.Color('#b98760') },
+      mountainNear: { value: new THREE.Color('#93654a') },
     }),
     [],
   )
@@ -94,6 +104,40 @@ function makeSoftDot(): THREE.Texture {
     g.fillRect(0, 0, 32, 32)
   }
   return new THREE.CanvasTexture(c)
+}
+
+const CLOUDS = 14
+const CLOUD_HALF = 45
+
+/** Big, faint dust clouds rolling along the ground with the wind. */
+function DustClouds() {
+  const dot = useMemo(makeSoftDot, [])
+  const camera = useThree((s) => s.camera)
+  const sprites = useRef<Array<THREE.Sprite | null>>([])
+  const seeds = useMemo(() => Array.from({ length: CLOUDS }, () => ({
+    x: (Math.random() - 0.5) * CLOUD_HALF * 2,
+    z: (Math.random() - 0.5) * CLOUD_HALF * 2,
+    size: 8 + Math.random() * 10,
+    k: 0.6 + Math.random() * 0.6,
+  })), [])
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 1 / 20)
+    seeds.forEach((c, i) => {
+      c.x = wrapAround(c.x + WIND.x * c.k * dt, camera.position.x, CLOUD_HALF)
+      c.z = wrapAround(c.z + WIND.z * c.k * dt, camera.position.z, CLOUD_HALF)
+      const s = sprites.current[i]
+      if (s) s.position.set(c.x, c.size * 0.22, c.z)
+    })
+  })
+  return (
+    <group onUpdate={(o) => o.traverse((c) => c.layers.set(FX_LAYER))}>
+      {seeds.map((c, i) => (
+        <sprite key={i} ref={(s) => { sprites.current[i] = s }} scale={[c.size * 1.8, c.size * 0.6, 1]}>
+          <spriteMaterial map={dot} color="#e6c08e" transparent opacity={0.13} depthWrite={false} />
+        </sprite>
+      ))}
+    </group>
+  )
 }
 
 function Dust({ count }: { count: number }) {
@@ -340,6 +384,7 @@ export function Atmosphere({ quality }: { quality: Quality }) {
       <StaticShadows />
       <DustStorm />
       <Dust count={q.dust} />
+      {q.postFx && <DustClouds />}
       <Tumbleweeds count={q.tumbleweeds} />
       {q.postFx && <PostFx />}
     </>
