@@ -31,3 +31,12 @@ export function stormFogDensity(edgeDist: number, base = 0.012, extra = 0.045, r
   const k = Math.min(1, Math.max(0, 1 - edgeDist / reach))
   return base + extra * k * k
 }
+
+/** Metres from an edge at which that side's dust storm starts to appear. */
+export const STORM_REACH = 25
+
+/** 0 = storm invisible, 1 = full; only shows when you walk up to that edge of the map. */
+export function stormVisibility(edgeDist: number, reach = STORM_REACH): number {
+  const t = Math.max(0, Math.min(1, 1 - edgeDist / reach))
+  return t * t * (3 - 2 * t)
+}

@@ -5,7 +5,7 @@ import { BlendFunction } from 'postprocessing'
 import * as THREE from 'three'
 import { FX_LAYER } from '../weapons/hitscan'
 import { TOWN_BOUNDS } from '../map/town'
-import { QUALITY, stormFogDensity, wrapAround, type Quality } from './atmosphereConfig'
+import { QUALITY, stormFogDensity, stormVisibility, wrapAround, type Quality } from './atmosphereConfig'
 
 /** Late-afternoon sun, low in the west, throwing long shadows down the main street. */
 const SUN_DIR = new THREE.Vector3(-0.8, 0.17, 0.42).normalize()
@@ -195,6 +195,7 @@ void main() {
 const stormFragment = `
 uniform float time;
 uniform float density;
+uniform float vis;
 uniform vec3 color;
 uniform vec3 dark;
 varying vec3 vWorld;
@@ -214,7 +215,7 @@ void main() {
   float along = vWorld.x + vWorld.z;
   vec2 p = vec2(along * 0.045 - time * 0.35, vWorld.y * 0.09 - time * 0.12);
   float n = fbm(p + fbm(p * 0.7 + time * 0.05));
-  float a = clamp(density * (0.55 + n), 0.0, 1.0);
+  float a = clamp(density * (0.55 + n), 0.0, 1.0) * vis;
   // the storm is thick near the ground and thins into the sky
   a *= 1.0 - smoothstep(0.55, 1.0, vUv.y) * (1.0 - step(0.99, density));
   gl_FragColor = vec4(mix(dark, color, smoothstep(0.25, 0.85, n)), a);
@@ -230,30 +231,50 @@ const STORM_LAYERS = [
 const STORM_H = 70
 
 function DustStorm() {
+  // one material per layer per side (n, s, w, e) so each side fades in only when you approach it
   const mats = useMemo(
     () =>
-      STORM_LAYERS.map(
-        (l) =>
-          new THREE.ShaderMaterial({
-            uniforms: { time: { value: 0 }, density: { value: l.density }, color: { value: new THREE.Color('#e6b57c') }, dark: { value: new THREE.Color('#7a5638') } },
-            vertexShader: stormVertex,
-            fragmentShader: stormFragment,
-            transparent: l.density < 1,
-            depthWrite: l.density >= 1,
-            side: THREE.DoubleSide,
-            fog: false,
-          }),
+      STORM_LAYERS.map((l) =>
+        [0, 1, 2, 3].map(
+          () =>
+            new THREE.ShaderMaterial({
+              uniforms: {
+                time: { value: 0 },
+                density: { value: l.density },
+                vis: { value: 0 },
+                color: { value: new THREE.Color('#e6b57c') },
+                dark: { value: new THREE.Color('#7a5638') },
+              },
+              vertexShader: stormVertex,
+              fragmentShader: stormFragment,
+              transparent: true,
+              depthWrite: false,
+              side: THREE.DoubleSide,
+              fog: false,
+            }),
+        ),
       ),
     [],
   )
+  const meshes = useRef<Array<THREE.Mesh | null>>([])
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
   useFrame((state) => {
     const t = state.clock.elapsedTime
-    mats.forEach((m) => (m.uniforms.time.value = t))
     const { minX, maxX, minZ, maxZ } = TOWN_BOUNDS
     const p = camera.position
-    const edge = Math.min(p.x - minX, maxX - p.x, p.z - minZ, maxZ - p.z)
+    const sideDist = [p.z - minZ, maxZ - p.z, p.x - minX, maxX - p.x]
+    const vis = sideDist.map((d) => stormVisibility(d))
+    mats.forEach((layer) =>
+      layer.forEach((m, side) => {
+        m.uniforms.time.value = t
+        m.uniforms.vis.value = vis[side]
+      }),
+    )
+    meshes.current.forEach((mesh, k) => {
+      if (mesh) mesh.visible = vis[k % 4] > 0.001
+    })
+    const edge = Math.min(...sideDist)
     if (scene.fog instanceof THREE.FogExp2) scene.fog.density = stormFogDensity(edge)
   })
   const { minX, maxX, minZ, maxZ } = TOWN_BOUNDS
@@ -271,7 +292,18 @@ function DustStorm() {
           { pos: [maxX + l.out, STORM_H / 2, cz], yaw: Math.PI / 2, len: lenZ },
         ]
         return walls.map((w, j) => (
-          <mesh key={`${i}-${j}`} position={w.pos} rotation-y={w.yaw} material={mats[i]} renderOrder={10 - i} frustumCulled={false}>
+          <mesh
+            key={`${i}-${j}`}
+            ref={(m) => {
+              meshes.current[i * 4 + j] = m
+            }}
+            position={w.pos}
+            rotation-y={w.yaw}
+            material={mats[i][j]}
+            renderOrder={10 - i}
+            frustumCulled={false}
+            visible={false}
+          >
             <planeGeometry args={[w.len, STORM_H, 1, 1]} />
           </mesh>
         ))

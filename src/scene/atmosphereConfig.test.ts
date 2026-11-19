@@ -29,3 +29,14 @@ describe('stormFogDensity', () => {
     expect(stormFogDensity(0)).toBeCloseTo(0.057)
   })
 })
+
+describe('stormVisibility', () => {
+  it('hides the storm unless you are close to that edge', async () => {
+    const { stormVisibility } = await import('./atmosphereConfig')
+    expect(stormVisibility(80)).toBe(0)
+    expect(stormVisibility(25)).toBe(0)
+    expect(stormVisibility(0)).toBe(1)
+    expect(stormVisibility(12.5)).toBeGreaterThan(0)
+    expect(stormVisibility(12.5)).toBeLessThan(1)
+  })
+})
