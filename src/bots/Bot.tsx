@@ -7,6 +7,10 @@ import { damageFor, initGun, tickGun, type GunState } from '../weapons/gun'
 import { applySpread, castShot, DEAD_LAYER, SHOOTABLE_LAYER } from '../weapons/hitscan'
 import { RIFLE } from '../weapons/rifle'
 import { damageTarget, registerTarget } from '../weapons/targets'
+import { TAG_SEC, tagSpeedMult } from '../weapons/wallbang'
+import { lobVelocity, smokeBlocks } from '../weapons/grenade'
+import { smokes, throwGrenade } from '../weapons/grenadeStore'
+import { GRENADE_KINDS } from '../weapons/loadout'
 import { isMatchLive } from '../game/matchStore'
 import { emitShot, farthestSpawn, livingActors, recentShotNear, registerActor, type Actor } from './actors'
 import { aimErrorRad, decide, initialBrain, type BrainState, type Difficulty } from './brain'
@@ -32,6 +36,10 @@ const SENSE_HZ = 10
 const HEAR_RANGE = 45
 const FOV_COS = Math.cos(THREE.MathUtils.degToRad(75))
 const STUCK_SEC = 2
+/** Grenade throws: chance per second while engaging, cooldown range, and distance band. */
+const NADE_RATE = 0.12
+const NADE_CD = [18, 35] as const
+const NADE_RANGE = [8, 26] as const
 
 type Target = { actor: Actor; dist: number }
 
@@ -57,6 +65,9 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const lastSeen = useRef<THREE.Vector3 | null>(null)
   const underFireUntil = useRef(0)
   const hitFlash = useRef(0)
+  const taggedUntil = useRef(0)
+  const blindUntil = useRef(0)
+  const nadeCd = useRef(NADE_CD[0] * Math.random())
   const muzzle = useRef(0)
   const strafe = useRef({ dir: 1, until: 0 })
   const stuck = useRef({ since: 0, from: new THREE.Vector3() })
@@ -67,6 +78,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       if (deadFor.current >= 0) return 'ignored'
       hp.current -= damage
       hitFlash.current = 0.12
+      taggedUntil.current = performance.now() / 1000 + TAG_SEC
       underFireUntil.current = performance.now() / 1000 + 1.5
       if (hp.current > 0) return 'hit'
       deadFor.current = 0
@@ -81,6 +93,11 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       alive: () => deadFor.current < 0,
       feet: () => pos.current.clone(),
       eye: () => pos.current.clone().setY(pos.current.y + EYE_H),
+      facing: () => [-Math.sin(yaw.current), -Math.cos(yaw.current)],
+      blind: (sec) => {
+        blindUntil.current = performance.now() / 1000 + sec
+        target.current = null
+      },
     })
     return () => {
       offTarget()
@@ -106,7 +123,8 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const dir = to.clone().sub(from)
     const dist = dir.length()
     const block = rayWorld(from, dir, dist)
-    return block === null || block >= dist - 0.25
+    if (block !== null && block < dist - 0.25) return false
+    return !smokeBlocks(from.toArray(), to.toArray(), smokes)
   }
 
   /** Second opinion against the rendered wall meshes, so nothing is ever seen or shot through a wall. */
@@ -120,6 +138,10 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   }
 
   const sense = (eye: THREE.Vector3) => {
+    if (performance.now() / 1000 < blindUntil.current) {
+      target.current = null
+      return
+    }
     let best: Target | null = null
     const facing = new THREE.Vector3(-Math.sin(yaw.current), 0, -Math.cos(yaw.current))
     const alert = brain.current.mode === 'engage' || performance.now() / 1000 < underFireUntil.current
@@ -242,13 +264,14 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       dt,
     )
     const mode = brain.current.mode
+    const slow = tagSpeedMult(nowSec, taggedUntil.current)
 
     // movement
     if (mode === 'engage' && t) {
       const tf = t.actor.feet()
       turnTowards(Math.atan2(-(tf.x - pos.current.x), -(tf.z - pos.current.z)), dt)
       if (now > strafe.current.until) strafe.current = { dir: Math.random() < 0.5 ? -1 : 1, until: now + 0.6 + Math.random() * 0.9 }
-      const side = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(strafe.current.dir * ENGAGE_SPEED * dt)
+      const side = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(strafe.current.dir * ENGAGE_SPEED * slow * dt)
       const nx = pos.current.x + side.x
       const nz = pos.current.z + side.z
       if (isOpen(grid, nx, nz)) pos.current.set(nx, 0, nz)
@@ -271,7 +294,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
           }
         }
       }
-      walk(RUN_SPEED, dt)
+      walk(RUN_SPEED * slow, dt)
     } else {
       if (mode === 'investigate' && heard && (!investigated.current || Math.hypot(heard[0] - investigated.current[0], heard[1] - investigated.current[1]) > 5)) {
         investigated.current = heard
@@ -280,7 +303,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
         goTo([lastSeen.current.x, lastSeen.current.z])
         lastSeen.current = null
       }
-      if (!walk(RUN_SPEED, dt)) {
+      if (!walk(RUN_SPEED * slow, dt)) {
         investigated.current = null
         if (brain.current.mode === 'investigate') brain.current = { ...brain.current, mode: 'roam' }
         goTo(randomOpenPoint(grid, Math.random))
@@ -300,6 +323,15 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const { state: gs, shots } = tickGun(gun.current, RIFLE, Math.min(rawDt, 0.25), brain.current.wantsFire && !!t, false)
     gun.current = gs
     if (t) for (let i = 0; i < shots; i += 1) fire(eye, t)
+
+    // the odd grenade at a target in mid range (normal / pro bots only)
+    nadeCd.current -= dt
+    if (difficulty.throwsNades && t && mode === 'engage' && nadeCd.current <= 0 && t.dist > NADE_RANGE[0] && t.dist < NADE_RANGE[1] && Math.random() < NADE_RATE * dt) {
+      nadeCd.current = NADE_CD[0] + Math.random() * (NADE_CD[1] - NADE_CD[0])
+      const kind = GRENADE_KINDS[Math.floor(Math.random() * GRENADE_KINDS.length)]
+      const from: [number, number, number] = [eye.x, eye.y + 0.2, eye.z]
+      throwGrenade(kind, from, lobVelocity(from, t.actor.feet().toArray() as [number, number, number]), id)
+    }
 
     const moved = pos.current.distanceTo(lastPos.current) / Math.max(dt, 1e-3)
     lastPos.current.copy(pos.current)

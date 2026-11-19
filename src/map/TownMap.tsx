@@ -5,6 +5,7 @@ import type { Solid } from './building'
 import { TOWN_BOUNDS, TOWN_SOLIDS } from './town'
 import { TownDetail, BARREL } from './TownDetail'
 import { surfaceFor, useSurfaceMaterial } from './materials'
+import { isPenetrable } from '../weapons/wallbang'
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1)
 
@@ -27,6 +28,7 @@ export function ColorBatch({ color, solids, decor = false }: { color: string; so
     m.computeBoundingSphere()
     // decorations have no colliders, so they must not stop bullets or bot sight either
     if (decor) m.raycast = () => {}
+    else m.userData.penetrable = solids.map(isPenetrable)
   }, [solids, decor])
   return (
     <instancedMesh ref={mesh} args={[unitBox, material, solids.length]} castShadow receiveShadow />

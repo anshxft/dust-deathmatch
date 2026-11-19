@@ -8,6 +8,10 @@ export type Actor = {
   alive: () => boolean
   feet: () => THREE.Vector3
   eye: () => THREE.Vector3
+  /** horizontal look direction [x, z]; bots only (used for backstabs and flashes) */
+  facing?: () => [number, number]
+  /** blind for `sec` seconds (flashbang) */
+  blind?: (sec: number) => void
 }
 
 const registry = new Map<string, Actor>()

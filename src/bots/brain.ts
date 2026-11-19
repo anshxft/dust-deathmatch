@@ -9,14 +9,16 @@ export type Difficulty = {
   headChance: number
   /** max engage distance in metres */
   range: number
+  /** throws grenades now and then */
+  throwsNades: boolean
 }
 
 export type DifficultyName = 'easy' | 'normal' | 'pro'
 
 export const DIFFICULTY: Record<DifficultyName, Difficulty> = {
-  easy: { reaction: 0.5, aimSettle: 1.1, baseError: 0.1, headChance: 0.08, range: 28 },
-  normal: { reaction: 0.38, aimSettle: 0.8, baseError: 0.07, headChance: 0.18, range: 38 },
-  pro: { reaction: 0.26, aimSettle: 0.6, baseError: 0.05, headChance: 0.3, range: 50 },
+  easy: { reaction: 0.5, aimSettle: 1.1, baseError: 0.1, headChance: 0.08, range: 28, throwsNades: false },
+  normal: { reaction: 0.38, aimSettle: 0.8, baseError: 0.07, headChance: 0.18, range: 38, throwsNades: true },
+  pro: { reaction: 0.26, aimSettle: 0.6, baseError: 0.05, headChance: 0.3, range: 50, throwsNades: true },
 }
 
 export type BotMode = 'roam' | 'investigate' | 'engage' | 'cover' | 'flee'

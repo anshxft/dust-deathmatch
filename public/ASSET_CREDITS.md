@@ -13,3 +13,7 @@
 | models/revolver.glb | Quaternius — Ultimate Gun Pack (Revolver_1) | FBX → GLB |
 | models/rifle.glb | Quaternius — Ultimate Gun Pack (AssaultRifle_1) | FBX → GLB |
 | models/sniper.glb | Quaternius — Ultimate Gun Pack (SniperRifle_1) | FBX → GLB |
+| models/smg.glb | Quaternius — Ultimate Gun Pack (SubmachineGun_1) | FBX → GLB |
+| models/shotgun.glb | Quaternius — Ultimate Gun Pack (Shotgun_1) | FBX → GLB |
+| models/heavypistol.glb | Quaternius — Ultimate Gun Pack (Pistol_1) | FBX → GLB |
+| models/knife.glb | Quaternius — Ultimate Gun Pack (Accessories/Bayonet) | FBX → GLB, used as the knife |

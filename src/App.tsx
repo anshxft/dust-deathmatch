@@ -20,6 +20,8 @@ import { getSettings } from './ui/settings'
 import { SpatialAudio } from './audio/SpatialAudio'
 import { Radar } from './ui/Radar'
 import { Weapon } from './weapons/Weapon'
+import { Loader } from './ui/Loader'
+import { Grenades } from './weapons/Grenades'
 
 const PLAYER_SPAWN_INDEX = 1
 const SPAWN = TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
@@ -44,6 +46,7 @@ export default function App() {
             <Bots count={BOT_COUNT} playerSpawn={PLAYER_SPAWN_INDEX} />
             <PlayerHitbox player={player} />
           </group>
+          <Grenades player={player} />
         </Physics>
         <Weapon player={player} />
         <MatchClock />
@@ -64,6 +67,7 @@ export default function App() {
     <Scoreboard />
     <StartMenu />
     <MatchOver />
+    <Loader />
     </div>
   )
 }

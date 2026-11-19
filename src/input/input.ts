@@ -11,7 +11,11 @@ export type MoveInput = {
   interact: boolean
   /** 0-based weapon slot from number keys, or null */
   slot: number | null
+  /** G: next grenade type */
+  cycleNade: boolean
 }
+
+const SLOT_KEYS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']
 
 const axis = (keys: ReadonlySet<string>, plus: string[], minus: string[]): number =>
   (plus.some((c) => keys.has(c)) ? 1 : 0) - (minus.some((c) => keys.has(c)) ? 1 : 0)
@@ -28,6 +32,7 @@ export function inputFromState(keys: ReadonlySet<string>, mouseDown: boolean, ai
     aim: aimDown,
     reload: keys.has('KeyR'),
     interact: keys.has('KeyE'),
-    slot: keys.has('Digit1') ? 0 : keys.has('Digit2') ? 1 : keys.has('Digit3') ? 2 : null,
+    slot: SLOT_KEYS.findIndex((k) => keys.has(k)) >= 0 ? SLOT_KEYS.findIndex((k) => keys.has(k)) : null,
+    cycleNade: keys.has('KeyG'),
   }
 }
