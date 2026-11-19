@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { townDetail, type Grime, type Roof, type Sign } from './detail'
 import { CACTUS, TOWN_SOLIDS } from './town'
 import { useGLTF } from '@react-three/drei'
@@ -52,19 +53,42 @@ const WAGON_MODELS = ['wagon_covered', 'wagon_a', 'wagon_b'].map((n) => `/models
 /** source wagons are ~1.5 x 3.1 m; our wagon colliders are 2 x 4 m */
 const WAGON_SCALE = 1.3
 
-function Prop({ url, pos, yaw, scale = 1 }: { url: string; pos: [number, number, number]; yaw: number; scale?: number }) {
+type Placement = { pos: [number, number, number]; yaw: number; scale: number }
+
+/** Every copy of one prop model in a single draw call per sub-mesh (instancing), instead of one per copy. */
+function PropSet({ url, at }: { url: string; at: Placement[] }) {
   const { scene } = useGLTF(url)
-  const obj = useMemo(() => {
-    const o = scene.clone(true)
-    o.traverse((c) => {
-      c.castShadow = true
-      c.receiveShadow = true
-      c.raycast = noRay
+  const parts = useMemo(() => {
+    scene.updateMatrixWorld(true)
+    const out: THREE.InstancedMesh[] = []
+    const place = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const up = new THREE.Vector3(0, 1, 0)
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return
+      const im = new THREE.InstancedMesh(o.geometry, o.material, at.length)
+      at.forEach((p, i) => {
+        place.compose(new THREE.Vector3(...p.pos), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.scale, p.scale, p.scale))
+        im.setMatrixAt(i, place.clone().multiply(o.matrixWorld))
+      })
+      im.castShadow = true
+      im.receiveShadow = true
+      im.raycast = noRay
+      im.computeBoundingSphere()
+      out.push(im)
     })
-    return o
-  }, [scene])
-  return <primitive object={obj} position={pos} rotation-y={yaw} scale={scale} />
+    return out
+  }, [scene, at])
+  return (
+    <>
+      {parts.map((m, i) => (
+        <primitive key={i} object={m} />
+      ))}
+    </>
+  )
 }
+
+const BARREL_GEO = new THREE.CylinderGeometry(0.5, 0.45, 1, 14)
 
 function grimeTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
@@ -130,15 +154,25 @@ function SignBoard({ sign }: { sign: Sign }) {
     <group position={sign.pos} rotation-y={sign.yaw}>
       <mesh raycast={noRay} castShadow>
         <boxGeometry args={[3.2, 0.8, 0.08]} />
-        <meshStandardMaterial attach="material-0" color="#3b2616" />
-        <meshStandardMaterial attach="material-1" color="#3b2616" />
-        <meshStandardMaterial attach="material-2" color="#3b2616" />
-        <meshStandardMaterial attach="material-3" color="#3b2616" />
-        <meshStandardMaterial attach="material-4" map={map} roughness={0.8} />
-        <meshStandardMaterial attach="material-5" map={map} roughness={0.8} />
+        {/* one material for all faces: one draw call per sign instead of six (the thin edges barely show the text) */}
+        <meshStandardMaterial map={map} roughness={0.8} />
       </mesh>
     </group>
   )
+}
+
+function BarrelSet({ barrels, material }: { barrels: Array<{ pos: [number, number, number]; size: [number, number, number] }>; material: THREE.Material }) {
+  const mesh = useMemo(() => {
+    const im = new THREE.InstancedMesh(BARREL_GEO, material, barrels.length)
+    const m = new THREE.Matrix4()
+    barrels.forEach((b, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...b.pos), new THREE.Quaternion(), new THREE.Vector3(b.size[0], b.size[1], b.size[0]))))
+    im.castShadow = true
+    im.receiveShadow = true
+    im.raycast = noRay
+    im.computeBoundingSphere()
+    return im
+  }, [barrels, material])
+  return <primitive object={mesh} />
 }
 
 export function TownDetail() {
@@ -146,33 +180,43 @@ export function TownDetail() {
   const grimeMap = useMemo(grimeTexture, [])
   const iron = useSurfaceMaterial('iron', '#b59a82', 0.7)
   const planks = useSurfaceMaterial('planks', '#c9ab8a')
-  const roofGeos = useMemo(() => roofs.map(roofGeometry), [roofs])
+  // all roofs baked into one geometry: one draw call instead of one per building
+  const roofGeo = useMemo(
+    () =>
+      mergeGeometries(
+        roofs.map((r) => {
+          const g = roofGeometry(r)
+          g.rotateY((Math.PI / 2) * (r.alongX ? 1 : 0))
+          g.translate(...r.pos)
+          return g
+        }),
+      ),
+    [roofs],
+  )
   const barrels = useMemo(() => TOWN_SOLIDS.filter((s) => s.color === BARREL), [])
-  const cacti = useMemo(() => TOWN_SOLIDS.filter((s) => s.color === CACTUS), [])
+  const cactiAt = useMemo<Placement[]>(
+    () => TOWN_SOLIDS.filter((s) => s.color === CACTUS).map((c, i) => ({ pos: [c.pos[0], 0, c.pos[2]], yaw: (i * 2.39) % (Math.PI * 2), scale: 0.9 + (i % 4) * 0.08 })),
+    [],
+  )
+  const wagonsAt = useMemo<Placement[]>(() => WAGONS.map(({ x, z, alongX }) => ({ pos: [x, 0, z], yaw: alongX ? Math.PI / 2 : 0, scale: WAGON_SCALE })), [])
 
   return (
     <group name="decor">
       {[...new Set(boxes.map((b) => b.color))].map((c) => (
         <ColorBatch key={c} color={c} solids={boxes.filter((b) => b.color === c)} decor />
       ))}
-      {roofs.map((r, i) => (
-        <mesh key={i} geometry={roofGeos[i]} material={iron} position={r.pos} rotation-y={Math.PI / 2 * (r.alongX ? 1 : 0)} castShadow receiveShadow raycast={noRay} />
-      ))}
+      <mesh geometry={roofGeo} material={iron} castShadow receiveShadow raycast={noRay} />
       <GrimeLayer items={grime} kind={0} map={grimeMap} />
       <GrimeLayer items={grime} kind={1} map={grimeMap} />
       {signs.map((s) => (
         <SignBoard key={s.text} sign={s} />
       ))}
-      {barrels.map((b, i) => (
-        <mesh key={i} position={b.pos} material={planks} castShadow receiveShadow raycast={noRay}>
-          <cylinderGeometry args={[b.size[0] / 2, b.size[0] / 2 * 0.9, b.size[1], 14]} />
-        </mesh>
+      <BarrelSet barrels={barrels} material={planks} />
+      {WAGON_MODELS.map((url, k) => (
+        <PropSet key={url} url={url} at={wagonsAt.filter((_, i) => i % WAGON_MODELS.length === k)} />
       ))}
-      {WAGONS.map(({ x, z, alongX }, i) => (
-        <Prop key={`w${i}`} url={WAGON_MODELS[i % WAGON_MODELS.length]} pos={[x, 0, z]} yaw={alongX ? Math.PI / 2 : 0} scale={WAGON_SCALE} />
-      ))}
-      {cacti.map((c, i) => (
-        <Prop key={`c${i}`} url={CACTI[i % CACTI.length]} pos={[c.pos[0], 0, c.pos[2]]} yaw={(i * 2.39) % (Math.PI * 2)} scale={0.9 + (i % 4) * 0.08} />
+      {CACTI.map((url, k) => (
+        <PropSet key={url} url={url} at={cactiAt.filter((_, i) => i % CACTI.length === k)} />
       ))}
     </group>
   )

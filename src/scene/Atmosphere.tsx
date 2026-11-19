@@ -361,7 +361,7 @@ function PostFx() {
   return (
     <EffectComposer multisampling={0}>
       {/* contact shadows in corners and where walls meet the ground */}
-      <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#2a1c10" halfRes />
+      <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#2a1c10" halfRes quality="performance" />
       <Sepia intensity={0.18} />
       <HueSaturation saturation={-0.08} hue={0.02} />
       <BrightnessContrast brightness={0.02} contrast={0.08} />
@@ -371,7 +371,8 @@ function PostFx() {
   )
 }
 
-export function Atmosphere({ quality }: { quality: Quality }) {
+/** `shadowQuality` stays at the start-up level: the shadow map is rendered once, so resizing it later would blank it. */
+export function Atmosphere({ quality, shadowQuality = quality }: { quality: Quality; shadowQuality?: Quality }) {
   const q = QUALITY[quality]
   return (
     <>
@@ -380,7 +381,7 @@ export function Atmosphere({ quality }: { quality: Quality }) {
       <SkyDome />
       {/* real desert sky light for ambient + reflections (Poly Haven 'Goegap', CC0); not shown as background */}
       <Environment files="/hdri/goegap_1k.hdr" environmentIntensity={0.45} />
-      <Lights shadowMap={q.shadowMap} />
+      <Lights shadowMap={QUALITY[shadowQuality].shadowMap} />
       <StaticShadows />
       <DustStorm />
       <Dust count={q.dust} />

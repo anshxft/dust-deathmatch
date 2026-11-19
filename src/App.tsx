@@ -1,5 +1,5 @@
-import { Suspense, useRef } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Suspense, useRef, useState } from 'react'
+import { Canvas, useFrame } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
 import { Player, type PlayerHandle } from './player/Player'
 import { Bots } from './bots/Bots'
@@ -32,12 +32,43 @@ startMatch([{ id: 'player', name: 'You' }, ...Array.from({ length: BOT_COUNT }, 
 void initChain(CRATE_SPOTS.length, BOT_COUNT + 1)
 const SHOW_PERF = new URLSearchParams(window.location.search).has('perf')
 
+const SLOW_FPS = 45
+const WARMUP_SEC = 6
+const WINDOW_SEC = 3
+
+/** Calls onSlow once if the average frame rate over a few seconds (after loading settles) is below SLOW_FPS. */
+function FrameRateGuard({ onSlow }: { onSlow: () => void }) {
+  const t = useRef({ age: 0, frames: 0, time: 0, fired: false })
+  useFrame((_, dt) => {
+    const s = t.current
+    if (s.fired) return
+    s.age += dt
+    if (s.age < WARMUP_SEC || dt > 0.5) return // skip loading hitches and backgrounded tabs
+    s.frames += 1
+    s.time += dt
+    if (s.time < WINDOW_SEC) return
+    if (s.frames / s.time < SLOW_FPS) {
+      s.fired = true
+      onSlow()
+    }
+    s.frames = 0
+    s.time = 0
+  })
+  return null
+}
+
 export default function App() {
   const player = useRef<PlayerHandle>(null)
+  // auto mode drops resolution + heavy effects if the frame rate sags, and stays there (no flip-flopping)
+  const [degraded, setDegraded] = useState(false)
+  const level = degraded ? 'low' : QUALITY_LEVEL
   return (
     <div className="relative h-full w-full">
-    <Canvas shadows dpr={QUALITY[QUALITY_LEVEL].dpr} camera={{ fov: 75, near: 0.05, far: 500 }}>
-      <Atmosphere quality={QUALITY_LEVEL} />
+    <Canvas shadows dpr={QUALITY[level].dpr} camera={{ fov: 75, near: 0.05, far: 500 }}>
+      {SAVED_QUALITY === 'auto' && QUALITY_LEVEL === 'high' && (
+        <FrameRateGuard onSlow={() => setDegraded(true)} />
+      )}
+      <Atmosphere quality={level} shadowQuality={QUALITY_LEVEL} />
       <Suspense fallback={null}>
         <Physics timeStep="vary">
           <TownMap />
