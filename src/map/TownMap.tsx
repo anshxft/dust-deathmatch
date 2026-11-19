@@ -2,8 +2,8 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import type { Solid } from './building'
-import { TOWN_BARRIERS, TOWN_BOUNDS, TOWN_SOLIDS } from './town'
-import { TownDetail, BARREL } from './TownDetail'
+import { CACTUS, TOWN_BARRIERS, TOWN_BOUNDS, TOWN_SOLIDS } from './town'
+import { TownDetail, BARREL, isWagon } from './TownDetail'
 import { surfaceFor, useSurfaceMaterial } from './materials'
 import { isPenetrable } from '../weapons/wallbang'
 
@@ -45,8 +45,8 @@ export function TownMap() {
   const gravel = useSurfaceMaterial('gravel', '#d8c2a0', 1)
   const batches = useMemo(() => {
     const byColor = new Map<string, Solid[]>()
-    // barrels render as cylinders in TownDetail; their box colliders stay
-    TOWN_SOLIDS.filter((s) => s.color !== BARREL).forEach((s) => byColor.set(s.color, [...(byColor.get(s.color) ?? []), s]))
+    // barrels, cacti and wagons render as models in TownDetail; their box colliders stay
+    TOWN_SOLIDS.filter((s) => s.color !== BARREL && s.color !== CACTUS && !isWagon(s)).forEach((s) => byColor.set(s.color, [...(byColor.get(s.color) ?? []), s]))
     return [...byColor.entries()]
   }, [])
   // ground runs well into the dust storm so its floor never ends in view

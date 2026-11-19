@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { overlaps } from './building'
-import { TOWN_BARRIERS, TOWN_BOUNDS, TOWN_SOLIDS, TOWN_SPAWNS } from './town'
+import { CACTUS, TOWN_BARRIERS, TOWN_BOUNDS, TOWN_SOLIDS, TOWN_SPAWNS } from './town'
+import { CRATE_SPOTS } from '../game/crateSpots'
 import { buildNavGrid, findPath } from '../bots/navGrid'
 
 const capsule = (p: [number, number, number]) => ({ pos: p, size: [0.8, 1.8, 0.8] as [number, number, number] })
@@ -60,5 +61,14 @@ describe('town', () => {
     expect(covers(0, maxX, 2, spanZ)).toBe(true)
     expect(covers(2, minZ, 0, spanX)).toBe(true)
     expect(covers(2, maxZ, 0, spanX)).toBe(true)
+  })
+
+  it('places cacti clear of spawns, crates and other solids', () => {
+    const cacti = TOWN_SOLIDS.filter((s) => s.color === CACTUS)
+    expect(cacti.length).toBeGreaterThan(10)
+    for (const c of cacti) {
+      for (const p of [...TOWN_SPAWNS.map((s) => s.pos), ...CRATE_SPOTS]) expect(Math.hypot(c.pos[0] - p[0], c.pos[2] - p[2])).toBeGreaterThan(4)
+      for (const s of TOWN_SOLIDS) if (s !== c && s.color !== CACTUS) expect(overlaps(c, s)).toBe(false)
+    }
   })
 })

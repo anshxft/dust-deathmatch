@@ -25,3 +25,6 @@
 ## HDRI (public/hdri)
 - `goegap_1k.hdr`: "Goegap" by Greg Zaal, Poly Haven, CC0 — https://polyhaven.com/a/goegap
 - `*_arm.jpg` (AO/roughness/metal packs) for the same Poly Haven textures, CC0, resized to 512 px.
+
+## Props (public/models/props)
+- Cacti and wagons cut from "CC0 ASSET PACK - OLD WEST TOWN" by NaiveGoblin, CC0 — https://naivegoblin.itch.io/old-west-asset-pack (extracted with scripts/extract-props.mjs)

@@ -1,14 +1,16 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { townDetail, type Grime, type Roof, type Sign } from './detail'
-import { TOWN_SOLIDS } from './town'
+import { CACTUS, TOWN_SOLIDS } from './town'
+import { useGLTF } from '@react-three/drei'
 import { WAGON_SIZE } from './districts'
 import { ColorBatch } from './TownMap'
 import { useSurfaceMaterial } from './materials'
 
 export const BARREL = '#6b4a2e'
 /** Wagon bodies are 2 × 1.6 × 4 boxes (either orientation); wheels sit on their long sides. */
-const WAGONS = TOWN_SOLIDS.filter((s) => s.size[1] === WAGON_SIZE[1] && s.size[0] * s.size[2] === WAGON_SIZE[0] * WAGON_SIZE[2]).map(
+export const isWagon = (s: { size: number[] }) => s.size[1] === WAGON_SIZE[1] && s.size[0] * s.size[2] === WAGON_SIZE[0] * WAGON_SIZE[2]
+const WAGONS = TOWN_SOLIDS.filter(isWagon).map(
   (s) => ({ x: s.pos[0], z: s.pos[2], alongX: s.size[0] > s.size[2] }),
 )
 const noRay = () => {}
@@ -44,6 +46,26 @@ function signTexture(text: string): THREE.CanvasTexture {
 }
 
 /** Two grime stamps side by side in one canvas: [0] dirt rising from the ground, [1] rain streaks. */
+/** Props cut from the CC0 "Old West Town" pack (scripts/extract-props.mjs). Feet at y=0, centred. */
+const CACTI = ['cactus_a', 'cactus_b', 'cactus_c'].map((n) => `/models/props/${n}.glb`)
+const WAGON_MODELS = ['wagon_covered', 'wagon_a', 'wagon_b'].map((n) => `/models/props/${n}.glb`)
+/** source wagons are ~1.5 x 3.1 m; our wagon colliders are 2 x 4 m */
+const WAGON_SCALE = 1.3
+
+function Prop({ url, pos, yaw, scale = 1 }: { url: string; pos: [number, number, number]; yaw: number; scale?: number }) {
+  const { scene } = useGLTF(url)
+  const obj = useMemo(() => {
+    const o = scene.clone(true)
+    o.traverse((c) => {
+      c.castShadow = true
+      c.receiveShadow = true
+      c.raycast = noRay
+    })
+    return o
+  }, [scene])
+  return <primitive object={obj} position={pos} rotation-y={yaw} scale={scale} />
+}
+
 function grimeTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = 512
@@ -126,6 +148,7 @@ export function TownDetail() {
   const planks = useSurfaceMaterial('planks', '#c9ab8a')
   const roofGeos = useMemo(() => roofs.map(roofGeometry), [roofs])
   const barrels = useMemo(() => TOWN_SOLIDS.filter((s) => s.color === BARREL), [])
+  const cacti = useMemo(() => TOWN_SOLIDS.filter((s) => s.color === CACTUS), [])
 
   return (
     <group name="decor">
@@ -145,16 +168,12 @@ export function TownDetail() {
           <cylinderGeometry args={[b.size[0] / 2, b.size[0] / 2 * 0.9, b.size[1], 14]} />
         </mesh>
       ))}
-      {WAGONS.flatMap(({ x, z, alongX }) =>
-        [-1.05, 1.05].flatMap((side) =>
-          [-1.3, 1.3].map((along) => (
-            <mesh key={`${x}${z}${side}${along}`} position={alongX ? [x + along, 0.5, z + side] : [x + side, 0.5, z + along]} rotation-y={alongX ? 0 : Math.PI / 2} castShadow raycast={noRay}>
-              <torusGeometry args={[0.45, 0.06, 6, 16]} />
-              <meshStandardMaterial color="#3a2a1c" roughness={0.9} />
-            </mesh>
-          )),
-        ),
-      )}
+      {WAGONS.map(({ x, z, alongX }, i) => (
+        <Prop key={`w${i}`} url={WAGON_MODELS[i % WAGON_MODELS.length]} pos={[x, 0, z]} yaw={alongX ? Math.PI / 2 : 0} scale={WAGON_SCALE} />
+      ))}
+      {cacti.map((c, i) => (
+        <Prop key={`c${i}`} url={CACTI[i % CACTI.length]} pos={[c.pos[0], 0, c.pos[2]]} yaw={(i * 2.39) % (Math.PI * 2)} scale={0.9 + (i % 4) * 0.08} />
+      ))}
     </group>
   )
 }

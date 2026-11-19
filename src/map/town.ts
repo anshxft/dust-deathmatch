@@ -1,3 +1,4 @@
+import { CRATE_SPOTS } from '../game/crateSpots'
 import { buildBuilding, stairs, type BuildingDef, type Solid, type Vec3 } from './building'
 import { buildDistricts } from './districts'
 
@@ -94,7 +95,7 @@ export const TOWN_BARRIERS: Solid[] = (() => {
   ]
 })()
 
-export const TOWN_SOLIDS: Solid[] = [
+const BASE_SOLIDS: Solid[] = [
   ...westRow.flatMap(buildBuilding),
   ...eastRow.flatMap(buildBuilding),
   ...waterTower(),
@@ -102,6 +103,32 @@ export const TOWN_SOLIDS: Solid[] = [
   ...streetCover(),
   ...DISTRICTS.solids,
 ]
+
+export const CACTUS = '#4f6b3a'
+const CACTUS_SIZE: Vec3 = [0.7, 3, 0.7]
+const CACTUS_MAX = 36
+
+/** Cacti on a seeded jittered grid, only where they block nothing: clear of every solid, the main street and spawn points. */
+function cacti(): Solid[] {
+  let seed = 7
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  const out: Solid[] = []
+  const clear = (x: number, z: number) =>
+    Math.abs(x) > 9 &&
+    BASE_SOLIDS.every((s) => Math.abs(x - s.pos[0]) > s.size[0] / 2 + 2.2 || Math.abs(z - s.pos[2]) > s.size[2] / 2 + 2.2) &&
+    out.every((c) => Math.hypot(x - c.pos[0], z - c.pos[2]) > 12) &&
+    [...TOWN_SPAWNS.map((p) => p.pos), ...CRATE_SPOTS].every((p) => Math.hypot(x - p[0], z - p[2]) > 4)
+  for (let gx = -96; gx <= 96 && out.length < CACTUS_MAX; gx += 12) {
+    for (let gz = -96; gz <= 96 && out.length < CACTUS_MAX; gz += 12) {
+      const x = gx + (rand() - 0.5) * 8
+      const z = gz + (rand() - 0.5) * 8
+      if (rand() < 0.45 && clear(x, z)) out.push({ pos: [x, CACTUS_SIZE[1] / 2, z], size: [...CACTUS_SIZE], color: CACTUS })
+    }
+  }
+  return out
+}
+
+export const TOWN_SOLIDS: Solid[] = [...BASE_SOLIDS]
 
 const Y = 1.0
 export const TOWN_SPAWNS: Array<{ pos: Vec3; yaw: number }> = [
@@ -133,3 +160,6 @@ export const TOWN_SPAWNS: Array<{ pos: Vec3; yaw: number }> = [
   { pos: [-33, Y, -77], yaw: Math.PI },
   { pos: [77, Y, -77], yaw: -Math.PI / 2 },
 ]
+
+// after TOWN_SPAWNS so cacti can keep clear of them
+TOWN_SOLIDS.push(...cacti())
