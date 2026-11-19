@@ -1,5 +1,5 @@
 import { DOOR_W, FLOOR_H, WALL_T, WIN_SILL, WIN_TOP, WIN_W, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
-import { TOWN_BUILDINGS } from './town'
+import { DISTRICT_BUILDINGS, DISTRICT_NAMED, TOWN_BUILDINGS } from './town'
 
 /** Decorative-only geometry (no colliders): porches, frames, fences. Colours pick the texture via surfaceFor. */
 export type Roof = { pos: Vec3; w: number; d: number; rise: number; alongX: boolean }
@@ -69,6 +69,18 @@ export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[] } {
     roofs.push({ pos: [def.x, top, def.z], w: def.w + 0.6, d: def.d + 0.6, rise: def.w * 0.22, alongX: false })
     const signPos = onSide(def, front, 0, PORCH_D + 0.05, PORCH_H - 0.45)
     signs.push({ pos: signPos, yaw: front === 'e' ? Math.PI / 2 : -Math.PI / 2, text: name })
+  }
+  const yawFor: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
+  for (const { def, name, front } of DISTRICT_NAMED) {
+    boxes.push(...porch(def, front))
+    signs.push({ pos: onSide(def, front, 0, PORCH_D + 0.05, PORCH_H - 0.45), yaw: yawFor[front], text: name })
+  }
+  for (const def of DISTRICT_BUILDINGS) {
+    boxes.push(...frames(def))
+    const top = def.floors * FLOOR_H + 0.3
+    // ridge runs along the longer side
+    const ridgeX = def.w > def.d
+    roofs.push({ pos: [def.x, top, def.z], w: (ridgeX ? def.d : def.w) + 0.6, d: (ridgeX ? def.w : def.d) + 0.6, rise: Math.min(def.w, def.d) * 0.22, alongX: ridgeX })
   }
   return { boxes, roofs, signs }
 }

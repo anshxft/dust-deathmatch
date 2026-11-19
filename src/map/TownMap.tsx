@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import type { Solid } from './building'
-import { TOWN_BOUNDS, TOWN_SOLIDS } from './town'
+import { TOWN_BARRIERS, TOWN_BOUNDS, TOWN_SOLIDS } from './town'
 import { TownDetail, BARREL } from './TownDetail'
 import { surfaceFor, useSurfaceMaterial } from './materials'
 import { isPenetrable } from '../weapons/wallbang'
@@ -44,8 +44,9 @@ export function TownMap() {
     TOWN_SOLIDS.filter((s) => s.color !== BARREL).forEach((s) => byColor.set(s.color, [...(byColor.get(s.color) ?? []), s]))
     return [...byColor.entries()]
   }, [])
-  const spanX = TOWN_BOUNDS.maxX - TOWN_BOUNDS.minX + 10
-  const spanZ = TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ + 10
+  // ground runs well into the dust storm so its floor never ends in view
+  const spanX = TOWN_BOUNDS.maxX - TOWN_BOUNDS.minX + 120
+  const spanZ = TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ + 120
 
   return (
     <group name="world">
@@ -53,6 +54,9 @@ export function TownMap() {
         <CuboidCollider args={[spanX / 2, 0.5, spanZ / 2]} position={[0, -0.5, 0]} />
         {TOWN_SOLIDS.map((s, i) => (
           <CuboidCollider key={i} args={[s.size[0] / 2, s.size[1] / 2, s.size[2] / 2]} position={s.pos} />
+        ))}
+        {TOWN_BARRIERS.map((s, i) => (
+          <CuboidCollider key={`b${i}`} args={[s.size[0] / 2, s.size[1] / 2, s.size[2] / 2]} position={s.pos} />
         ))}
       </RigidBody>
       <mesh rotation-x={-Math.PI / 2} receiveShadow name="ground">

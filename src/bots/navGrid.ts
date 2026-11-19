@@ -59,43 +59,59 @@ const DIRS: Array<[number, number, number]> = [
   [-1, -1, Math.SQRT2],
 ]
 
+/** Binary min-heap of (f, index) in typed arrays: no per-push allocation. */
 class MinHeap {
-  private items: Array<[number, number]> = []
-  get size() {
-    return this.items.length
+  private f = new Float32Array(1024)
+  private idx = new Int32Array(1024)
+  size = 0
+  clear() {
+    this.size = 0
   }
   push(f: number, i: number) {
-    const a = this.items
-    a.push([f, i])
-    let k = a.length - 1
+    if (this.size === this.f.length) {
+      const nf = new Float32Array(this.size * 2)
+      nf.set(this.f)
+      const ni = new Int32Array(this.size * 2)
+      ni.set(this.idx)
+      this.f = nf
+      this.idx = ni
+    }
+    let k = this.size++
     while (k > 0) {
       const p = (k - 1) >> 1
-      if (a[p][0] <= a[k][0]) break
-      ;[a[p], a[k]] = [a[k], a[p]]
+      if (this.f[p] <= f) break
+      this.f[k] = this.f[p]
+      this.idx[k] = this.idx[p]
       k = p
     }
+    this.f[k] = f
+    this.idx[k] = i
   }
   pop(): number {
-    const a = this.items
-    const top = a[0][1]
-    const last = a.pop()!
-    if (a.length) {
-      a[0] = last
-      let k = 0
-      for (;;) {
-        const l = 2 * k + 1
-        const r = l + 1
-        let m = k
-        if (l < a.length && a[l][0] < a[m][0]) m = l
-        if (r < a.length && a[r][0] < a[m][0]) m = r
-        if (m === k) break
-        ;[a[m], a[k]] = [a[k], a[m]]
-        k = m
-      }
+    const top = this.idx[0]
+    const n = --this.size
+    const lf = this.f[n]
+    const li = this.idx[n]
+    let k = 0
+    for (;;) {
+      const l = 2 * k + 1
+      if (l >= n) break
+      const m = l + 1 < n && this.f[l + 1] < this.f[l] ? l + 1 : l
+      if (this.f[m] >= lf) break
+      this.f[k] = this.f[m]
+      this.idx[k] = this.idx[m]
+      k = m
     }
+    this.f[k] = lf
+    this.idx[k] = li
     return top
   }
 }
+
+/** Scratch buffers reused across searches on the same grid (JS is single-threaded). */
+const scratch = new WeakMap<NavGrid, { gScore: Float32Array; came: Int32Array; closed: Uint8Array; heap: MinHeap }>()
+/** >1 trades a few % of path length for far fewer expanded cells on the 200 m map. */
+const H_WEIGHT = 1.2
 
 /** 8-direction A*; diagonals only when both orthogonal neighbours are open (no corner cutting). */
 export function findPath(g: NavGrid, from: Point2, to: Point2): Point2[] | null {
@@ -105,15 +121,22 @@ export function findPath(g: NavGrid, from: Point2, to: Point2): Point2[] | null 
   const n = g.cols * g.rows
   const start = sr * g.cols + sc
   const goal = tr * g.cols + tc
-  const gScore = new Float32Array(n).fill(Infinity)
-  const came = new Int32Array(n).fill(-1)
-  const closed = new Uint8Array(n)
+  let buf = scratch.get(g)
+  if (!buf) {
+    buf = { gScore: new Float32Array(n), came: new Int32Array(n), closed: new Uint8Array(n), heap: new MinHeap() }
+    scratch.set(g, buf)
+  }
+  const { gScore, came, closed } = buf
+  gScore.fill(Infinity)
+  came.fill(-1)
+  closed.fill(0)
   const h = (i: number) => {
     const dc = Math.abs((i % g.cols) - tc)
     const dr = Math.abs(Math.floor(i / g.cols) - tr)
-    return Math.max(dc, dr) + (Math.SQRT2 - 1) * Math.min(dc, dr)
+    return H_WEIGHT * (Math.max(dc, dr) + (Math.SQRT2 - 1) * Math.min(dc, dr))
   }
-  const open = new MinHeap()
+  const open = buf.heap
+  open.clear()
   gScore[start] = 0
   open.push(h(start), start)
   while (open.size) {

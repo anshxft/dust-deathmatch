@@ -2,11 +2,15 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { townDetail, type Roof, type Sign } from './detail'
 import { TOWN_SOLIDS } from './town'
+import { WAGON_SIZE } from './districts'
 import { ColorBatch } from './TownMap'
 import { useSurfaceMaterial } from './materials'
 
 export const BARREL = '#6b4a2e'
-const WAGONS: Array<[number, number]> = [[-3, -20], [3, 30]]
+/** Wagon bodies are 2 × 1.6 × 4 boxes (either orientation); wheels sit on their long sides. */
+const WAGONS = TOWN_SOLIDS.filter((s) => s.size[1] === WAGON_SIZE[1] && s.size[0] * s.size[2] === WAGON_SIZE[0] * WAGON_SIZE[2]).map(
+  (s) => ({ x: s.pos[0], z: s.pos[2], alongX: s.size[0] > s.size[2] }),
+)
 const noRay = () => {}
 
 function roofGeometry(r: Roof): THREE.BufferGeometry {
@@ -77,10 +81,10 @@ export function TownDetail() {
           <cylinderGeometry args={[b.size[0] / 2, b.size[0] / 2 * 0.9, b.size[1], 14]} />
         </mesh>
       ))}
-      {WAGONS.flatMap(([x, z]) =>
-        [-1.05, 1.05].flatMap((dx) =>
-          [-1.3, 1.3].map((dz) => (
-            <mesh key={`${x}${z}${dx}${dz}`} position={[x + dx, 0.5, z + dz]} rotation-y={Math.PI / 2} castShadow raycast={noRay}>
+      {WAGONS.flatMap(({ x, z, alongX }) =>
+        [-1.05, 1.05].flatMap((side) =>
+          [-1.3, 1.3].map((along) => (
+            <mesh key={`${x}${z}${side}${along}`} position={alongX ? [x + along, 0.5, z + side] : [x + side, 0.5, z + along]} rotation-y={alongX ? 0 : Math.PI / 2} castShadow raycast={noRay}>
               <torusGeometry args={[0.45, 0.06, 6, 16]} />
               <meshStandardMaterial color="#3a2a1c" roughness={0.9} />
             </mesh>
