@@ -261,8 +261,12 @@ void main() {
   vec2 p = vec2(along * 0.045 - time * 0.35, vWorld.y * 0.09 - time * 0.12);
   float n = fbm(p + fbm(p * 0.7 + time * 0.05));
   float a = clamp(density * (0.55 + n), 0.0, 1.0) * vis;
-  // the storm is thick near the ground and thins into the sky
-  a *= 1.0 - smoothstep(0.55, 1.0, vUv.y) * (1.0 - step(0.99, density));
+  // thick near the ground, thinning into the sky (every layer, so no hard top edge)
+  a *= 1.0 - smoothstep(0.35, 0.95, vUv.y);
+  // close up the sheet dissolves, so walking into it reads as dust, not a wall
+  a *= smoothstep(2.0, 22.0, distance(cameraPosition, vWorld));
+  // wispy holes so the layers never look like flat panels
+  a *= smoothstep(0.15, 0.55, n + 0.25 * density);
   gl_FragColor = vec4(mix(dark, color, smoothstep(0.25, 0.85, n)), a);
 }`
 

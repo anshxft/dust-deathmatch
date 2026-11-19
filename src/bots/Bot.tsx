@@ -16,7 +16,7 @@ import { isMatchLive } from '../game/matchStore'
 import { emitShot, farthestSpawn, livingActors, recentShotNear, registerActor, type Actor } from './actors'
 import { aimErrorRad, burstStep, decide, initialBrain, initialBurst, stepAim, type BrainState, type Difficulty } from './brain'
 import { BotModel, type BotLook } from './BotModel'
-import { findPath, isOpen, randomOpenPoint, type NavGrid, type Point2 } from './navGrid'
+import { findPath, isOpen, randomOpenPoint, smoothPath, type NavGrid, type Point2 } from './navGrid'
 
 type Props = {
   id: string
@@ -56,6 +56,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const yaw = useRef(Math.random() * Math.PI * 2)
   const hp = useRef(MAX_HP)
   const deadFor = useRef(-1)
+  const speedEma = useRef(0)
   const brain = useRef<BrainState>(initialBrain())
   const gun = useRef<GunState>(initGun(RIFLE))
   const path = useRef<Point2[]>([])
@@ -107,7 +108,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
 
   const goTo = (goal: Point2) => {
     const p = findPath(grid, [pos.current.x, pos.current.z], goal)
-    path.current = p ?? []
+    path.current = p ? smoothPath(grid, p) : []
     pathIdx.current = 0
   }
 
@@ -220,22 +221,32 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   }
 
   const walk = (speed: number, dt: number): boolean => {
-    const wp = path.current[pathIdx.current]
-    if (!wp) return false
-    const dx = wp[0] - pos.current.x
-    const dz = wp[1] - pos.current.z
-    const d = Math.hypot(dx, dz)
-    if (d < 0.3) {
-      pathIdx.current += 1
-      return pathIdx.current < path.current.length
+    // spend the whole step this frame, carrying on past reached waypoints (no stop-start every corner)
+    let budget = speed * dt
+    let dir: [number, number] | null = null
+    while (budget > 1e-4) {
+      const wp = path.current[pathIdx.current]
+      if (!wp) break
+      const dx = wp[0] - pos.current.x
+      const dz = wp[1] - pos.current.z
+      const d = Math.hypot(dx, dz)
+      if (d < 0.05) {
+        pathIdx.current += 1
+        continue
+      }
+      const step = Math.min(d, budget)
+      const nx = pos.current.x + (dx / d) * step
+      const nz = pos.current.z + (dz / d) * step
+      if (!isOpen(grid, nx, nz)) {
+        path.current = []
+        break
+      }
+      pos.current.set(nx, 0, nz)
+      dir = [dx, dz]
+      budget -= step
     }
-    const step = Math.min(d, speed * dt)
-    const nx = pos.current.x + (dx / d) * step
-    const nz = pos.current.z + (dz / d) * step
-    if (isOpen(grid, nx, nz)) pos.current.set(nx, 0, nz)
-    else path.current = []
-    if (!target.current) turnTowards(Math.atan2(-dx, -dz), dt)
-    return true
+    if (dir && !target.current) turnTowards(Math.atan2(-dir[0], -dir[1]), dt)
+    return pathIdx.current < path.current.length
   }
 
   useFrame((state, rawDt) => {
@@ -362,8 +373,11 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       throwGrenade(kind, from, lobVelocity(from, t.actor.feet().toArray() as [number, number, number]), id)
     }
 
-    const moved = pos.current.distanceTo(lastPos.current) / Math.max(dt, 1e-3)
+    const raw = pos.current.distanceTo(lastPos.current) / Math.max(dt, 1e-3)
     lastPos.current.copy(pos.current)
+    // smoothed ground speed: one odd frame must not flip the animation
+    speedEma.current += (raw - speedEma.current) * Math.min(1, dt * 6)
+    const moved = speedEma.current
     const engaging = mode === 'engage' && !!t
     look.current.speed = moved
     // while side-stepping in a fight the body turns toward the step so the walk cycle matches the motion

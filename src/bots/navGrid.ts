@@ -167,6 +167,36 @@ export function findPath(g: NavGrid, from: Point2, to: Point2): Point2[] | null 
   return null
 }
 
+/** True when every grid cell sampled along the straight line a→b (with the agent's width) is open. */
+export function clearLine(g: NavGrid, a: Point2, b: Point2): boolean {
+  const d = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const steps = Math.ceil(d / (g.cell * 0.5))
+  for (let i = 1; i <= steps; i += 1) {
+    const t = i / steps
+    if (!isOpen(g, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)) return false
+  }
+  return true
+}
+
+/** String-pulling: drop waypoints that can be skipped in a straight line, so agents walk smooth diagonals, not grid zig-zags. */
+export function smoothPath(g: NavGrid, path: Point2[]): Point2[] {
+  if (path.length < 3) return path
+  const out: Point2[] = [path[0]]
+  let anchor = 0
+  while (anchor < path.length - 1) {
+    let far = anchor + 1
+    for (let j = path.length - 1; j > anchor + 1; j -= 1) {
+      if (clearLine(g, path[anchor], path[j])) {
+        far = j
+        break
+      }
+    }
+    out.push(path[far])
+    anchor = far
+  }
+  return out
+}
+
 export function randomOpenPoint(g: NavGrid, rand: () => number): Point2 {
   for (let tries = 0; tries < 500; tries += 1) {
     const c = Math.floor(rand() * g.cols)

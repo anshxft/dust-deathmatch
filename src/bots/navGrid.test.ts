@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Solid } from '../map/building'
 import { TOWN_BOUNDS, TOWN_SOLIDS } from '../map/town'
-import { buildNavGrid, findPath, isOpen } from './navGrid'
+import { buildNavGrid, findPath, smoothPath, isOpen } from './navGrid'
 
 const bounds = { minX: -10, maxX: 10, minZ: -10, maxZ: 10 }
 const wall = (x: number, z: number, w: number, d: number): Solid => ({ pos: [x, 1.5, z], size: [w, 3, d], color: '#000' })
@@ -45,5 +45,14 @@ describe('findPath', () => {
     }
     // best of 4 so a busy test runner doesn't make it flaky
     expect(best).toBeLessThan(40)
+  })
+
+  it('smoothPath collapses an open-field grid path to a straight line but keeps corners around walls', () => {
+    const open = buildNavGrid([], { minX: -10, maxX: 10, minZ: -10, maxZ: 10 })
+    const p = findPath(open, [-8, -8], [8, 5])
+    expect(p && smoothPath(open, p)).toHaveLength(2)
+    const wall = buildNavGrid([{ pos: [0, 1, 0], size: [1, 2, 16], color: '#000' }], { minX: -10, maxX: 10, minZ: -10, maxZ: 10 })
+    const q = findPath(wall, [-5, 0], [5, 0])
+    expect(q && smoothPath(wall, q).length).toBeGreaterThan(2)
   })
 })
