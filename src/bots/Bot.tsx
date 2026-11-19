@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { MAX_HP } from '../game/health'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import * as THREE from 'three'
@@ -26,7 +27,6 @@ type Props = {
   color: string
 }
 
-const MAX_HP = 100
 const RESPAWN_SEC = 5
 const EYE_H = 1.6
 const RUN_SPEED = 4.6

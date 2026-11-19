@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { MAX_HP } from '../game/health'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { registerTarget } from '../weapons/targets'
@@ -6,7 +7,6 @@ import { DEAD_LAYER, SHOOTABLE_LAYER } from '../weapons/hitscan'
 
 type Props = { id: string; position: [number, number, number] }
 
-const MAX_HP = 100
 const RESPAWN_SEC = 3
 const baseColor = new THREE.Color('#6d7f8f')
 const hitColor = new THREE.Color('#d94a3a')

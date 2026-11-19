@@ -1,4 +1,5 @@
 import { getSettings } from '../ui/settings'
+import { MAX_HP } from '../game/health'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier'
@@ -46,7 +47,6 @@ const MAX_DT = 1 / 30
 const STEP_DISTANCE = 2.2
 const BASE_FOV = 75
 const SPRINT_FOV = 83
-const MAX_HP = 100
 const RESPAWN_SEC = 5
 const SPAWN_PROTECT_MS = 4000
 const NEUTRAL: MoveInput = { forward: 0, right: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null, cycleNade: false }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useHud, type HitKind } from './hudStore'
+import { MAX_HP } from '../game/health'
 import { useSettings } from './settings'
 import type { Killcam } from './killcam'
 import { useMatch } from '../game/matchStore'
@@ -88,12 +89,12 @@ export function AmmoCounter({ ammo, mag, isReloading }: { ammo: number; mag: num
 }
 
 function HealthBar({ hp }: { hp: number }) {
-  const color = hp > 50 ? '#7fd17a' : hp > 25 ? '#ffd34d' : '#ff5a4a'
+  const color = hp > MAX_HP / 2 ? '#7fd17a' : hp > MAX_HP / 4 ? '#ffd34d' : '#ff5a4a'
   return (
     <div className="pointer-events-none absolute bottom-24 left-8 w-48 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
       <div className="mb-1 text-3xl font-bold">{hp}</div>
       <div className="h-2 w-full rounded bg-black/50">
-        <div className="h-2 rounded" style={{ width: Math.min(100, hp) + '%', background: hp > 100 ? '#6fb3ff' : color }} />
+        <div className="h-2 rounded" style={{ width: Math.min(100, (hp / MAX_HP) * 100) + '%', background: hp > MAX_HP ? '#6fb3ff' : color }} />
       </div>
     </div>
   )
