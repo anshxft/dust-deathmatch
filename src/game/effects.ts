@@ -54,3 +54,21 @@ export function registerGrant(fn: (gun: GunId) => void): () => void {
 export function grantGunToPlayer(gun: GunId): void {
   grantFn?.(gun)
 }
+
+/** Gear from floor pickups. Helmet lasts until death; the inhaler gives a short sprint boost. */
+let gear = { helmet: false, boostUntil: 0 }
+export const HELMET_HEAD_MULT = 0.6
+export const BOOST_SPEED = 1.15
+
+export function setHelmet(on: boolean): void {
+  gear = { ...gear, helmet: on }
+}
+export function hasHelmet(): boolean {
+  return gear.helmet
+}
+export function startBoost(seconds: number): void {
+  gear = { ...gear, boostUntil: performance.now() / 1000 + seconds }
+}
+export function speedBoost(): number {
+  return performance.now() / 1000 < gear.boostUntil ? BOOST_SPEED : 1
+}

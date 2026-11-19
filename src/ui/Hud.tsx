@@ -90,11 +90,31 @@ export function AmmoCounter({ ammo, mag, isReloading }: { ammo: number; mag: num
   )
 }
 
-function HealthBar({ hp }: { hp: number }) {
+function PickupToast({ pickup }: { pickup: { label: string; at: number } | null }) {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    if (!pickup) return
+    setOn(true)
+    const id = setTimeout(() => setOn(false), 1800)
+    return () => clearTimeout(id)
+  }, [pickup])
+  if (!on || !pickup) return null
+  return (
+    <div className="pointer-events-none absolute bottom-44 left-8 rounded-sm border-l-2 border-[#7fd17a] bg-black/55 px-3 py-1.5 font-mono text-sm text-[#f4ead8]">
+      + {pickup.label}
+    </div>
+  )
+}
+
+function HealthBar({ hp, helmet }: { hp: number; helmet: boolean }) {
   const color = hp > MAX_HP / 2 ? '#7fd17a' : hp > MAX_HP / 4 ? '#ffd34d' : '#ff5a4a'
   return (
     <div className="pointer-events-none absolute bottom-24 left-8 w-48 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
-      <div className="mb-1 text-3xl font-bold">{hp}</div>
+      <div className="mb-1 flex items-baseline gap-3 text-3xl font-bold">
+        {hp}
+        {hp > MAX_HP && <span className="text-xs font-normal tracking-widest text-[#6fb3ff]">ARMOR</span>}
+        {helmet && <span className="text-xs font-normal tracking-widest text-[#c9c9a8]">HELMET</span>}
+      </div>
       <div className="h-2 w-full rounded bg-black/50">
         <div className="h-2 rounded" style={{ width: Math.min(100, (hp / MAX_HP) * 100) + '%', background: hp > MAX_HP ? '#6fb3ff' : color }} />
       </div>
@@ -241,6 +261,8 @@ export function Hud() {
   const hit = useHud((s) => s.hit)
   const aiming = useHud((s) => s.aiming)
   const hp = useHud((s) => s.hp)
+  const helmet = useHud((s) => s.helmet)
+  const pickup = useHud((s) => s.pickup)
   const dead = useHud((s) => s.dead)
   const respawnIn = useHud((s) => s.respawnIn)
   const hurtAt = useHud((s) => s.hurtAt)
@@ -260,7 +282,8 @@ export function Hud() {
     <>
       {scoped ? <ScopeOverlay /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
       <WeaponBar active={slot} name={gunName} slots={slotNames} />
-      <HealthBar hp={hp} />
+      <HealthBar hp={hp} helmet={helmet} />
+      <PickupToast pickup={pickup} />
       <HurtFlash at={hurtAt} />
       <FlashOverlay until={flashUntil} ms={flashMs} />
       <DamageArrow at={hurtAt} dir={hurtDir} />

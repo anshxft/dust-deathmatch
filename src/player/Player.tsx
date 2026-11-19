@@ -12,7 +12,7 @@ import { getHud, setHud } from '../ui/hudStore'
 import { registerTarget } from '../weapons/targets'
 import { TAG_SEC, tagSpeedMult } from '../weapons/wallbang'
 import { markStarted } from '../game/matchStore'
-import { registerHeal } from '../game/effects'
+import { HELMET_HEAD_MULT, hasHelmet, registerHeal, setHelmet, speedBoost } from '../game/effects'
 import { beginChainMatch } from '../chain/chainStore'
 import { farthestSpawn, livingActors, registerActor } from '../bots/actors'
 import type { Vec3 } from '../map/building'
@@ -107,7 +107,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     document.addEventListener('pointerlockchange', onLock)
     const offTarget = registerTarget('player', (damage, isHead, attacker) => {
       if (deadFor.current >= 0 || performance.now() < protectedUntil.current) return 'ignored'
-      hp.current = Math.max(0, hp.current - damage)
+      hp.current = Math.max(0, hp.current - (isHead && hasHelmet() ? Math.round(damage * HELMET_HEAD_MULT) : damage))
       taggedUntil.current = performance.now() / 1000 + TAG_SEC
       const from = livingActors().find((a) => a.id === attacker)?.feet()
       let hurtDir: number | null = null
@@ -119,7 +119,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       setHud({ hp: hp.current, hurtAt: performance.now(), hurtDir })
       if (hp.current > 0) return 'hit'
       deadFor.current = 0
-      setHud({ dead: true, respawnIn: RESPAWN_SEC, killedBy: { id: attacker, headshot: isHead } })
+      setHelmet(false)
+      setHud({ helmet: false, dead: true, respawnIn: RESPAWN_SEC, killedBy: { id: attacker, headshot: isHead } })
       return 'kill'
     })
     const offActor = registerActor({
@@ -219,7 +220,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
         : sprinting.current
           ? MOVE.sprintSpeed
           : MOVE.runSpeed
-    const slowed = maxSpeed * tagSpeedMult(performance.now() / 1000, taggedUntil.current)
+    const slowed = maxSpeed * tagSpeedMult(performance.now() / 1000, taggedUntil.current) * speedBoost()
     velH.current = nextVelocity(velH.current, wish, grounded.current, slowed, dt)
 
     const jumpPressed = inp.jump && !jumpHeld.current

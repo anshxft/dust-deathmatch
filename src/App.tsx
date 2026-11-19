@@ -13,6 +13,7 @@ import { KillFeed, MatchClock, MatchOver, Scoreboard, StartMenu, TopBar } from '
 import { startMatch } from './game/matchStore'
 import { BOT_NAMES } from './bots/Bots'
 import { Crates } from './game/Crates'
+import { Pickups } from './game/Pickups'
 import { CRATE_SPOTS } from './game/crateSpots'
 import { initChain } from './chain/chainStore'
 import { BountyBanner, ChainBadge, CratePrompt, CrateReveal, Toast } from './ui/ChainHud'
@@ -83,6 +84,7 @@ export default function App() {
         <MatchClock />
         <SpatialAudio />
         <Crates player={player} />
+        <Pickups player={player} />
       </Suspense>
     </Canvas>
     <Hud />
