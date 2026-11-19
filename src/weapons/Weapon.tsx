@@ -86,10 +86,11 @@ function flashTexture(): THREE.CanvasTexture {
 type Spark = { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
 type Tracer = { line: THREE.Line; life: number }
 
-type Puff = { mesh: THREE.Mesh; life: number }
+type Puff = { mesh: THREE.Sprite; life: number }
 
 /** Seconds after the last shot before the view drifts back, and how fast. */
 const RECOVER_DELAY = 0.12
+const BLOOD_DROPS = 36
 /** Peak viewmodel sway in metres at run speed. */
 const BOB_AMP = 0.014
 const RECOVER_RATE = 6
@@ -128,13 +129,35 @@ export function Weapon({ player }: Props) {
       }),
     [decalGeo, decalMat],
   )
+  const softDot = useMemo(() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 32
+    const g = c.getContext('2d')
+    if (g) {
+      const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16)
+      grad.addColorStop(0, 'rgba(255,255,255,1)')
+      grad.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = grad
+      g.fillRect(0, 0, 32, 32)
+    }
+    return new THREE.CanvasTexture(c)
+  }, [])
+  const blood = useMemo<Spark[]>(() => {
+    const geo = new THREE.SphereGeometry(0.025, 5, 4)
+    const mat = new THREE.MeshBasicMaterial({ color: '#7a0a08' })
+    return Array.from({ length: BLOOD_DROPS }, () => {
+      const m = new THREE.Mesh(geo, mat)
+      m.visible = false
+      m.layers.set(FX_LAYER)
+      return { mesh: m, vel: new THREE.Vector3(), life: 0 }
+    })
+  }, [])
+  const nextBlood = useRef(0)
   const puffs = useMemo<Puff[]>(
     () =>
       Array.from({ length: PUFFS }, () => {
-        const m = new THREE.Mesh(
-          new THREE.SphereGeometry(0.12, 8, 6),
-          new THREE.MeshBasicMaterial({ color: '#cbb08a', transparent: true, opacity: 0, depthWrite: false }),
-        )
+        // soft billboard (a low-poly ball read as a flat polygon when it spawned near the camera)
+        const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot, color: '#cbb08a', transparent: true, opacity: 0, depthWrite: false }))
         m.layers.set(FX_LAYER)
         return { mesh: m, life: 0 }
       }),
@@ -172,6 +195,7 @@ export function Weapon({ player }: Props) {
     decals.forEach((d) => fx.add(d))
     puffs.forEach((p) => fx.add(p.mesh))
     sparks.forEach((p) => fx.add(p.mesh))
+    blood.forEach((p) => fx.add(p.mesh))
     tracers.forEach((t) => fx.add(t.line))
     scene.add(fx)
     viewmodel.current?.traverse((o) => o.layers.set(VIEWMODEL_LAYER))
@@ -188,7 +212,7 @@ export function Weapon({ player }: Props) {
       offGrant()
       scene.remove(fx)
     }
-  }, [camera, scene, decals, puffs, sparks, tracers])
+  }, [camera, scene, decals, puffs, sparks, blood, tracers])
 
   const spawnImpact = (point: THREE.Vector3, normal: THREE.Vector3 | null, onTarget: boolean) => {
     if (!onTarget && normal) {
@@ -201,10 +225,22 @@ export function Weapon({ player }: Props) {
     const p = puffs[nextPuff.current]
     nextPuff.current = (nextPuff.current + 1) % PUFFS
     p.mesh.position.copy(point)
-    p.mesh.scale.setScalar(0.4)
+    p.mesh.scale.setScalar(onTarget ? 0.35 : 0.3)
+    p.mesh.material.color.set(onTarget ? '#9b1410' : '#cbb08a')
     p.life = 0.45
-    // hard surfaces throw sparks; flesh hits only get the puff
-    if (onTarget) return
+    // flesh: red mist plus droplets thrown out of the far side; hard surfaces: sparks
+    if (onTarget) {
+      const away = camera.position.clone().sub(point).normalize().negate()
+      for (let i = 0; i < 6; i += 1) {
+        const b = blood[nextBlood.current]
+        nextBlood.current = (nextBlood.current + 1) % BLOOD_DROPS
+        b.mesh.position.copy(point)
+        b.vel.copy(away).multiplyScalar(1.5 + Math.random() * 2).add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 1.5, Math.random() - 0.5).multiplyScalar(2))
+        b.life = 0.7
+        b.mesh.visible = true
+      }
+      return
+    }
     const n = normal ?? new THREE.Vector3(0, 1, 0)
     for (let i = 0; i < 4; i += 1) {
       const sp = sparks[nextSpark.current]
@@ -343,7 +379,7 @@ export function Weapon({ player }: Props) {
       if (p.life <= 0) continue
       p.life -= dt
       p.mesh.scale.multiplyScalar(1 + dt * 4)
-      ;(p.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, p.life / 0.45) * 0.7
+      ;p.mesh.material.opacity = Math.max(0, p.life / 0.45) * 0.7
     }
     for (const sp of sparks) {
       if (sp.life <= 0) continue
@@ -352,6 +388,13 @@ export function Weapon({ player }: Props) {
       sp.mesh.position.addScaledVector(sp.vel, dt)
       sp.mesh.lookAt(sp.mesh.position.clone().add(sp.vel))
       if (sp.life <= 0) sp.mesh.visible = false
+    }
+    for (const b of blood) {
+      if (b.life <= 0) continue
+      b.life -= dt
+      b.vel.y -= 9.8 * dt
+      b.mesh.position.addScaledVector(b.vel, dt)
+      if (b.life <= 0 || b.mesh.position.y < 0.02) b.mesh.visible = false
     }
     for (const t of tracers) {
       if (t.life <= 0) continue
