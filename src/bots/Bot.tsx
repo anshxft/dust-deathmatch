@@ -8,6 +8,7 @@ import { damageFor, initGun, tickGun, type GunState } from '../weapons/gun'
 import { applySpread, castShot, DEAD_LAYER, SHOOTABLE_LAYER } from '../weapons/hitscan'
 import { RIFLE } from '../weapons/rifle'
 import { damageTarget, registerTarget } from '../weapons/targets'
+import { spawnWorldTracer } from '../weapons/fxBus'
 import { TAG_SEC, tagSpeedMult } from '../weapons/wallbang'
 import { lobVelocity, smokeBlocks } from '../weapons/grenade'
 import { smokes, throwGrenade } from '../weapons/grenadeStore'
@@ -31,9 +32,10 @@ const RESPAWN_SEC = 5
 const EYE_H = 1.6
 const RUN_SPEED = 4.6
 const ENGAGE_SPEED = 2.2
+const TRACER_MAX = 120
 const REPATH_SEC = 0.5
 /** share of side-step speed kept while a burst is being fired */
-const FIRING_MOVE = 0.6
+const FIRING_MOVE = 0.25
 /** beyond this many metres an engaged bot walks toward its target between bursts */
 const ADVANCE_DIST = 18
 /** the player counts as this much closer when a bot picks whom to fight, so fights come to you */
@@ -56,7 +58,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const group = useRef<THREE.Group>(null)
   const body = useRef<THREE.Mesh>(null)
   const head = useRef<THREE.Mesh>(null)
-  const look = useRef<BotLook>({ anim: 'idle', flash: 0, speed: 0, turn: 0 })
+  const look = useRef<BotLook>({ anim: 'idle', flash: 0, muzzle: 0, speed: 0, turn: 0 })
   const lastPos = useRef(new THREE.Vector3(start[0], 0, start[2]))
 
   const pos = useRef(new THREE.Vector3(start[0], 0, start[2]))
@@ -223,6 +225,10 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const targets = scene.getObjectByName('targets')
     const hit = targets ? castShot(eye, dir, [targets], wall, id) : null
     muzzle.current = 0.05
+    // visible shot: a tracer from the bot's gun hand toward where the bullet went
+    const right = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current))
+    const gun = eye.clone().addScaledVector(right, 0.22).add(new THREE.Vector3(0, -0.3, 0)).addScaledVector(dir, 0.5)
+    spawnWorldTracer(gun, eye.clone().addScaledVector(dir, Math.min(wall, TRACER_MAX)))
     emitShot(eye.toArray() as [number, number, number], id, performance.now() / 1000)
     // gunshot sound is played positionally by audio/SpatialAudio from the shot log
     if (!hit?.targetId) return
@@ -280,6 +286,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
 
     hitFlash.current = Math.max(0, hitFlash.current - dt)
     look.current.flash = hitFlash.current
+    look.current.muzzle = muzzle.current
     muzzle.current = Math.max(0, muzzle.current - dt)
 
     if (deadFor.current >= 0) {
@@ -409,7 +416,9 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     look.current.speed = moved
     // while side-stepping in a fight the body turns toward the step so the walk cycle matches the motion
     look.current.turn = engaging && moved > 0.5 ? -strafe.current.dir * (Math.PI / 2) : 0
-    look.current.anim = engaging ? (moved > 0.5 ? 'walk' : 'shoot') : moved > 3.2 ? 'run' : moved > 0.5 ? 'walk' : 'idle'
+    // in a fight: gun up in the shooting pose while a burst is on, side-step walk only between bursts
+    const bursting = burst.current.pauseLeft <= 0 && brain.current.wantsFire
+    look.current.anim = engaging ? (bursting || moved < 0.5 ? 'shoot' : 'walk') : moved > 3.2 ? 'run' : moved > 0.5 ? 'walk' : 'idle'
     g.position.copy(pos.current)
     g.rotation.set(0, yaw.current, 0)
   })

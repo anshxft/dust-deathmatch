@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MOVE } from '../player/movement'
 import { reloadPose } from './reloadPose'
+import { registerTracer } from './fxBus'
 import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
 import { sfx } from '../audio/sfx'
@@ -329,6 +330,9 @@ export function Weapon({ player }: Props) {
     pos.needsUpdate = true
     t.life = TRACER_SEC
   }
+  const tracerRef = useRef(spawnTracer)
+  tracerRef.current = spawnTracer
+  useEffect(() => registerTracer((a, b) => tracerRef.current(a, b)), [])
 
   useFrame((_, rawDt) => {
     const pl = player.current
