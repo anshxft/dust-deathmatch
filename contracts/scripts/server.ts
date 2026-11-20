@@ -18,8 +18,15 @@
  *   GET  /crate/:matchId/:index                -> { status, roll?, tier?, openTx?, revealTx?, error? }
  *   POST /match/end   {matchId}                -> { status: "pending" }
  *   GET  /match/:matchId/result                -> { status, players?, endTx?, revealTx?, error? }
+ *   GET  /vault/:player                        -> { exists, streak, lastDay, today, canClaim, coins }
+ *   POST /vault/daily {player}                 -> { status: "pending" }   (then poll GET /vault/daily/:player)
+ *   GET  /vault/daily/:player                  -> { status, amount?, streak?, coins?, tx?, error? }
+ *   POST /vault/crate {player}                 -> { status: "pending", key }   (then poll GET /vault/crate/:key)
+ *   GET  /vault/crate/:key                     -> { status, result?, tier?, coins?, openTx?, revealTx?, error? }
+ *  `player` is an opaque 0x-prefixed 32-byte id the browser derives from a local secret.
  */
 import http from "node:http";
+import { FhevmType } from "@fhevm/hardhat-plugin";
 import { deployments, ethers, fhevm, network } from "hardhat";
 
 const env = process.env;
@@ -36,10 +43,30 @@ const MAX_MATCHES_PER_HOUR = Number(env.MAX_MATCHES_PER_HOUR ?? 20);
 const MAX_CRATES_PER_MATCH = Number(env.MAX_CRATES_PER_MATCH ?? 16);
 const RATE_LIMIT_PER_MIN = Number(env.RATE_LIMIT_PER_MIN ?? 30);
 const DECRYPT_RETRIES = 8;
+const MAX_VAULT_CRATES_PER_HOUR = Number(env.MAX_VAULT_CRATES_PER_HOUR ?? 10);
+const PLAYER_ID = /^0x[0-9a-fA-F]{64}$/;
 const DECRYPT_RETRY_MS = 3000;
 
 type Job = { status: "pending" | "done" | "error"; [k: string]: unknown };
 const crateJobs = new Map<string, Job>();
+const dailyJobs = new Map<string, Job>();
+const vaultCrateJobs = new Map<string, Job>();
+const vaultCrateTimes = new Map<string, number[]>();
+
+function playerId(v: unknown): string {
+  if (typeof v !== "string" || !PLAYER_ID.test(v)) throw new Error("player must be a 0x-prefixed 32-byte hex id");
+  return v.toLowerCase();
+}
+
+/** Per-player cap on lobby crates so one browser can't burn the sponsor wallet. */
+function takeVaultCrateSlot(player: string): boolean {
+  const now = Date.now();
+  const recent = (vaultCrateTimes.get(player) ?? []).filter((t) => now - t < 3_600_000);
+  if (recent.length >= MAX_VAULT_CRATES_PER_HOUR) return false;
+  recent.push(now);
+  vaultCrateTimes.set(player, recent);
+  return true;
+}
 const matchJobs = new Map<string, Job>();
 /** Matches this server started -> crate count. Only these can have crates opened or be ended. */
 const ownMatches = new Map<number, number>();
@@ -113,6 +140,15 @@ async function main() {
   const d = { address };
   const loot = await ethers.getContractAt("DustLoot", address);
   const [signer] = await ethers.getSigners();
+  // the lobby vault is optional: without a deployment the /vault endpoints answer 503
+  const vaultAddress = env.DUSTVAULT_ADDRESS?.trim() || (await deployments.getOrNull("DustVault"))?.address || null;
+  const vault = vaultAddress ? await ethers.getContractAt("DustVault", vaultAddress) : null;
+  const coinsOf = async (player: string): Promise<number | null> => {
+    if (!vault || !vaultAddress) return null;
+    const handle = await vault.getBalanceHandle(player);
+    if (BigInt(handle) === 0n) return 0;
+    return Number(await fhevm.userDecryptEuint(FhevmType.euint32, handle, vaultAddress, signer));
+  };
 
   const eventArgs = (receipt: Awaited<ReturnType<Awaited<ReturnType<typeof loot.openCrate>>["wait"]>>, name: string) => {
     for (const log of receipt?.logs ?? []) {
@@ -166,6 +202,63 @@ async function main() {
         const ev = eventArgs(reveal.receipt, "BountiesRevealed");
         job.players = ev ? [...(ev.players as bigint[])].map(Number) : (await loot.getBountyPlayers(matchId)).map(Number);
       }
+      job.status = "done";
+    } catch (e) {
+      job.status = "error";
+      job.error = errorText(e);
+    }
+  };
+
+  const runDaily = async (player: string, job: Job) => {
+    if (!vault) return;
+    try {
+      const receipt = await serial(async () => {
+        const tx = await vault.claimDaily(player);
+        job.tx = tx.hash;
+        return tx.wait();
+      });
+      for (const log of receipt?.logs ?? []) {
+        const parsed = vault.interface.parseLog(log);
+        if (parsed?.name === "DailyClaimed") job.streak = Number(parsed.args.streak);
+      }
+      const handle = await vault.getLastDailyHandle(player);
+      const dec = await publicDecryptWithRetry([handle]);
+      job.amount = Number(dec.clearValues[handle]);
+      job.coins = await coinsOf(player);
+      job.status = "done";
+    } catch (e) {
+      job.status = "error";
+      job.error = errorText(e);
+    }
+  };
+
+  const runVaultCrate = async (player: string, job: Job) => {
+    if (!vault) return;
+    try {
+      const opened = await serial(async () => {
+        const tx = await vault.openCrate(player);
+        return { hash: tx.hash, receipt: await tx.wait() };
+      });
+      job.openTx = opened.hash;
+      let id: bigint | null = null;
+      for (const log of opened.receipt?.logs ?? []) {
+        const parsed = vault.interface.parseLog(log);
+        if (parsed?.name === "CrateRequested") id = parsed.args.requestId as bigint;
+      }
+      if (id === null) throw new Error("crate request event missing");
+      const requestId = id;
+      job.id = requestId.toString();
+      const handle = await vault.getCrateHandle(requestId);
+      const dec = await publicDecryptWithRetry([handle]);
+      const result = Number(dec.clearValues[handle]);
+      job.result = result;
+      const reveal = await serial(async () => {
+        const tx = await vault.revealCrate(requestId, dec.abiEncodedClearValues, dec.decryptionProof);
+        return { hash: tx.hash, receipt: await tx.wait() };
+      });
+      job.revealTx = reveal.hash;
+      job.tier = Number(await vault.tierOf(result));
+      job.coins = await coinsOf(player);
       job.status = "done";
     } catch (e) {
       job.status = "error";
@@ -246,6 +339,55 @@ async function main() {
         return send(200, matchJobs.get(parts[1]) ?? { status: "unknown" });
       }
 
+      if (parts[0] === "vault") {
+        if (!vault) return send(503, { error: "vault contract not deployed" });
+
+        if (req.method === "POST" && url.pathname === "/vault/daily") {
+          const player = playerId((await readBody(req)).player);
+          const existing = dailyJobs.get(player);
+          if (existing?.status === "pending") return send(200, existing);
+          const p = await vault.players(player);
+          if (p.exists && Number(p.lastDay) === Number(await vault.today())) return send(409, { error: "already claimed today" });
+          const job: Job = { status: "pending" };
+          dailyJobs.set(player, job);
+          void runDaily(player, job);
+          return send(200, job);
+        }
+
+        if (req.method === "GET" && parts[1] === "daily" && parts.length === 3) {
+          return send(200, dailyJobs.get(playerId(parts[2])) ?? { status: "unknown" });
+        }
+
+        if (req.method === "POST" && url.pathname === "/vault/crate") {
+          const player = playerId((await readBody(req)).player);
+          if (!(await vault.players(player)).exists) return send(404, { error: "claim a daily reward first" });
+          if (!takeVaultCrateSlot(player)) return send(429, { error: "crate limit reached for this hour" });
+          const key = `${player.slice(2, 10)}-${Date.now()}`;
+          const job: Job = { status: "pending", key };
+          vaultCrateJobs.set(key, job);
+          void runVaultCrate(player, job);
+          return send(200, job);
+        }
+
+        if (req.method === "GET" && parts[1] === "crate" && parts.length === 3) {
+          return send(200, vaultCrateJobs.get(parts[2]) ?? { status: "unknown" });
+        }
+
+        if (req.method === "GET" && parts.length === 2) {
+          const player = playerId(parts[1]);
+          const p = await vault.players(player);
+          const today = Number(await vault.today());
+          return send(200, {
+            exists: p.exists,
+            streak: Number(p.streak),
+            lastDay: Number(p.lastDay),
+            today,
+            canClaim: !p.exists || Number(p.lastDay) !== today,
+            coins: p.exists ? await coinsOf(player) : 0,
+          });
+        }
+      }
+
       return send(404, { error: "not found" });
     } catch (e) {
       return send(400, { error: errorText(e) });
@@ -254,6 +396,7 @@ async function main() {
 
   server.listen(PORT, HOST, () => {
     console.log(`DustLoot chain server on http://${HOST}:${PORT} (${network.name}, contract ${d.address})`);
+    console.log(vaultAddress ? `DustVault (lobby rewards) at ${vaultAddress}` : "DustVault not deployed: /vault endpoints disabled");
   });
   await new Promise(() => undefined); // keep `hardhat run` alive
 }

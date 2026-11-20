@@ -4,6 +4,7 @@ import { hasStarted, matchTick, useMatch } from '../game/matchStore'
 import { BOT_COUNTS, lobbyFrom, MODES, type ModeId } from '../game/lobbyConfig'
 import { ranking, type MatchState } from '../game/match'
 import { SettingsMenu } from './SettingsMenu'
+import { VaultPanel } from './VaultPanel'
 import { ChainResult } from './ChainHud'
 
 const PLAYER_ID = 'player'
@@ -326,6 +327,8 @@ export function StartMenu() {
           </div>
           <LockHint />
         </div>
+        <div>
+          <VaultPanel />
         <div className="rounded-lg border border-white/10 bg-black/45 p-5">
           <div className="mb-3 text-xs uppercase tracking-[0.3em] text-[#c9b48f]">Controls</div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-base">
@@ -337,6 +340,7 @@ export function StartMenu() {
             ))}
           </dl>
           <div className="mt-5 border-t border-white/10 pt-3 text-sm text-[#f4ead8]/60">Walk over medkits, bandages, inhalers, armor and helmets to use them.</div>
+        </div>
         </div>
       </div>
     </div>

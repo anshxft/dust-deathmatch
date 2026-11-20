@@ -12,7 +12,9 @@ import { getHud, setHud } from '../ui/hudStore'
 import { registerTarget } from '../weapons/targets'
 import { TAG_SEC, tagSpeedMult } from '../weapons/wallbang'
 import { markStarted } from '../game/matchStore'
-import { HELMET_HEAD_MULT, hasHelmet, registerHeal, setHelmet, speedBoost } from '../game/effects'
+import { HELMET_HEAD_MULT, hasHelmet, registerHeal, setDamageBuff, setHelmet, speedBoost } from '../game/effects'
+import { consumePerk } from '../chain/vault'
+import { perkEffect, startingHp } from '../game/perks'
 import { beginChainMatch } from '../chain/chainStore'
 import { farthestSpawn, livingActors, registerActor } from '../bots/actors'
 import type { Vec3 } from '../map/building'
@@ -104,6 +106,15 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
         setHud({ protectedUntil: protectedUntil.current })
         markStarted()
         beginChainMatch()
+        // a perk won from a lobby vault crate applies once, at the start of this match
+        const tier = consumePerk()
+        const fx = tier ? perkEffect(tier) : null
+        if (fx) {
+          hp.current = startingHp(tier)
+          if (fx.helmet) setHelmet(true)
+          if (fx.damage) setDamageBuff(fx.damage.mult, fx.damage.sec)
+          setHud({ hp: hp.current, helmet: fx.helmet || hasHelmet(), pickup: { label: `Vault perk: ${['', 'Common', 'Rare', 'Epic', 'Legendary'][tier ?? 0]}`, at: performance.now() } })
+        }
       }
     }
     document.addEventListener('pointerlockchange', onLock)
