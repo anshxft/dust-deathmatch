@@ -19,6 +19,7 @@ import { SpatialAudio } from './audio/SpatialAudio'
 import { Radar } from './ui/Radar'
 import { Weapon } from './weapons/Weapon'
 import { Loader } from './ui/Loader'
+import { TouchControls } from './ui/TouchControls'
 import { WorldWarmup } from './game/WorldWarmup'
 import { isWorldReady } from './game/worldReady'
 import { Grenades } from './weapons/Grenades'
@@ -96,6 +97,7 @@ export default function App() {
     <LiveBoard />
     <KillFeed />
     <Scoreboard />
+    <TouchControls />
     <StartMenu />
     <MatchOver />
     <Loader />

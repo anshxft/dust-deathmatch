@@ -10,11 +10,11 @@ export const BOT_COUNTS = [5, 9, 13] as const
 
 export type LobbyConfig = { mode: ModeId; bots: number }
 
-export function lobbyFrom(search: string): LobbyConfig {
+export function lobbyFrom(search: string, defaultBots = 9): LobbyConfig {
   const p = new URLSearchParams(search)
   const m = p.get('mode')
   const mode: ModeId = m === 'quick' || m === 'marathon' ? m : 'classic'
   const n = Number(p.get('count'))
-  const bots = (BOT_COUNTS as readonly number[]).includes(n) ? n : 9
+  const bots = (BOT_COUNTS as readonly number[]).includes(n) ? n : defaultBots
   return { mode, bots }
 }

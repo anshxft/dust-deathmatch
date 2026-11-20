@@ -6,6 +6,7 @@ import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@re
 import * as THREE from 'three'
 import { sfx } from '../audio/sfx'
 import { useInput } from '../input/useInput'
+import { isPlaying } from '../input/touch'
 import type { MoveInput } from '../input/input'
 import { MOVE, nextVelocity } from './movement'
 import { getHud, setHud } from '../ui/hudStore'
@@ -100,8 +101,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     setHud({ hp: MAX_HP, dead: false, respawnIn: 0 })
     const onLock = () => {
       // every lock (re)starts the clock: harmless if already running, and recovers if the match store was reset
-      if (document.pointerLockElement) markStarted()
-      if (document.pointerLockElement && protectedUntil.current === Infinity) {
+      if (isPlaying()) markStarted()
+      if (isPlaying() && protectedUntil.current === Infinity) {
         protectedUntil.current = performance.now() + SPAWN_PROTECT_MS
         setHud({ protectedUntil: protectedUntil.current })
         markStarted()

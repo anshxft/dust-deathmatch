@@ -27,7 +27,7 @@ export function Loader() {
       aria-valuemax={100}
       aria-label="Loading"
     >
-      <div className="mb-6 text-4xl font-bold uppercase tracking-[0.3em] text-[#e0a75a]">Dust Deathmatch</div>
+      <div className="mb-6 px-4 text-center text-2xl font-bold uppercase tracking-[0.2em] sm:text-4xl sm:tracking-[0.3em] text-[#e0a75a]">Dust Deathmatch</div>
       <div className="h-2 w-72 overflow-hidden rounded bg-white/10">
         <div className="h-full bg-[#c98a3e] transition-[width] duration-200" style={{ width: `${pct}%` }} />
       </div>

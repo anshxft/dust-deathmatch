@@ -14,3 +14,6 @@ body,
   --font-display: 'Rye', Georgia, serif;
   --font-ui: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
 }
+
+/* phones: no pull-to-refresh, tap flash or long-press text selection while playing */
+html, body, #root { overflow-x: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }

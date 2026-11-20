@@ -4,6 +4,7 @@ import { hasStarted, matchTick, useMatch } from '../game/matchStore'
 import { BOT_COUNTS, lobbyFrom, MODES, type ModeId } from '../game/lobbyConfig'
 import { ranking, type MatchState } from '../game/match'
 import { SettingsMenu } from './SettingsMenu'
+import { isPlaying, isTouchDevice, setTouchPlaying } from '../input/touch'
 import { useWorldReady } from '../game/worldReady'
 import { VaultPanel } from './VaultPanel'
 import { ChainResult } from './ChainHud'
@@ -204,6 +205,11 @@ let lockFailed: ((failed: boolean) => void) | null = null
 
 /** Grab the mouse on the game canvas. Chrome refuses for ~1 s after Esc, so retry once, then ask for another click. */
 function lockPointer() {
+  // phones have no pointer lock: the on-screen controls take over instead
+  if (isTouchDevice()) {
+    setTouchPlaying(true)
+    return
+  }
   const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-engine], canvas')
   if (!canvas) return
   lockFailed?.(false)
@@ -275,10 +281,10 @@ export function StartMenu() {
   const [showSettings, setShowSettings] = useState(false)
   const over = useMatch((m) => m.over)
   const level = (new URLSearchParams(window.location.search).get('bots') ?? 'normal') as (typeof LEVELS)[number]
-  const lobby = lobbyFrom(window.location.search)
+  const lobby = lobbyFrom(window.location.search, isTouchDevice() ? 5 : 9)
   const worldReady = useWorldReady()
   useEffect(() => {
-    const onChange = () => setIsLocked(document.pointerLockElement !== null)
+    const onChange = () => setIsLocked(isPlaying())
     document.addEventListener('pointerlockchange', onChange)
     return () => document.removeEventListener('pointerlockchange', onChange)
   }, [])
@@ -295,7 +301,7 @@ export function StartMenu() {
       <div className="mx-auto grid min-h-full max-w-6xl items-center gap-10 px-6 py-10 md:grid-cols-[1.15fr_0.85fr] md:px-12">
         <div>
           <div className="text-sm uppercase tracking-[0.5em] text-[#d4913f]">Bots · on-chain loot</div>
-          <h1 className="mt-2 font-display text-5xl leading-none text-[#f1d6a6] [text-shadow:0_4px_24px_rgba(0,0,0,0.6)] md:text-7xl">Dust Deathmatch</h1>
+          <h1 className="mt-2 font-display text-4xl leading-none sm:text-5xl text-[#f1d6a6] [text-shadow:0_4px_24px_rgba(0,0,0,0.6)] md:text-7xl">Dust Deathmatch</h1>
           <p className="mt-3 max-w-md text-lg text-[#f4ead8]/75">A dusty frontier town, hired guns on every corner and a sealed loot crate in every square. Most kills at sundown wins.</p>
           <div className="mt-8 text-xs uppercase tracking-[0.3em] text-[#c9b48f]">Mode</div>
           <div className="mt-1.5 grid gap-2 sm:grid-cols-3">

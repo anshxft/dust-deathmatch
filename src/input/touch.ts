@@ -1,0 +1,84 @@
+/**
+ * Touch-screen play: on phones there is no pointer lock, so "playing" is a flag the on-screen controls own.
+ * Changes are announced as a `pointerlockchange` event so every existing listener re-checks `isPlaying()`.
+ */
+export type TouchButtons = {
+  forward: number
+  right: number
+  fire: boolean
+  aim: boolean
+  jump: boolean
+  crouch: boolean
+  reload: boolean
+  interact: boolean
+  slot: number | null
+  cycleNade: boolean
+}
+
+export const NO_TOUCH: TouchButtons = { forward: 0, right: 0, fire: false, aim: false, jump: false, crouch: false, reload: false, interact: false, slot: null, cycleNade: false }
+
+let playing = false
+let buttons: TouchButtons = NO_TOUCH
+const changeListeners = new Set<() => void>()
+const lookListeners = new Set<(dx: number, dy: number) => void>()
+
+export function isTouchDevice(): boolean {
+  return typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window)
+}
+
+export function isTouchPlaying(): boolean {
+  return playing
+}
+
+/** Mouse-locked on desktop, or the touch controls are live on a phone. */
+export function isPlaying(): boolean {
+  return playing || (typeof document !== 'undefined' && document.pointerLockElement !== null)
+}
+
+export function setTouchPlaying(on: boolean): void {
+  if (playing === on) return
+  playing = on
+  if (!on) setTouchButtons(NO_TOUCH)
+  document.dispatchEvent(new Event('pointerlockchange'))
+}
+
+export function getTouchButtons(): TouchButtons {
+  return buttons
+}
+
+export function setTouchButtons(patch: Partial<TouchButtons>): void {
+  buttons = { ...buttons, ...patch }
+  changeListeners.forEach((l) => l())
+}
+
+export function onTouchChange(fn: () => void): () => void {
+  changeListeners.add(fn)
+  return () => changeListeners.delete(fn)
+}
+
+/** Finger-drag look deltas, in mouse-pixel units. */
+export function addTouchLook(dx: number, dy: number): void {
+  lookListeners.forEach((l) => l(dx, dy))
+}
+
+export function onTouchLook(fn: (dx: number, dy: number) => void): () => void {
+  lookListeners.add(fn)
+  return () => lookListeners.delete(fn)
+}
+
+/** Keyboard/mouse input merged with the on-screen controls (either can drive each action). */
+export function mergeTouch<T extends TouchButtons>(base: T, t: TouchButtons): T {
+  return {
+    ...base,
+    forward: Math.max(-1, Math.min(1, base.forward + t.forward)),
+    right: Math.max(-1, Math.min(1, base.right + t.right)),
+    fire: base.fire || t.fire,
+    aim: base.aim || t.aim,
+    jump: base.jump || t.jump,
+    crouch: base.crouch || t.crouch,
+    reload: base.reload || t.reload,
+    interact: base.interact || t.interact,
+    slot: t.slot ?? base.slot,
+    cycleNade: base.cycleNade || t.cycleNade,
+  }
+}

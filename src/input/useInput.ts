@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { inputFromState, type MoveInput } from './input'
+import { getTouchButtons, isPlaying, mergeTouch, onTouchChange, onTouchLook } from './touch'
 
 export type LookDelta = { dx: number; dy: number }
 
@@ -15,7 +16,7 @@ export function useInput(target: HTMLElement | null) {
   useEffect(() => {
     if (!target) return
     const sync = () => {
-      input.current = inputFromState(keys.current, mouseDown.current, aimDown.current)
+      input.current = mergeTouch(inputFromState(keys.current, mouseDown.current, aimDown.current), getTouchButtons())
     }
     const clear = () => {
       keys.current.clear()
@@ -24,7 +25,7 @@ export function useInput(target: HTMLElement | null) {
       look.current = { dx: 0, dy: 0 }
       sync()
     }
-    const locked = () => document.pointerLockElement === target
+    const locked = () => document.pointerLockElement === target || isPlaying()
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (!locked()) return
@@ -37,7 +38,7 @@ export function useInput(target: HTMLElement | null) {
       sync()
     }
     const onMouseDown = (e: MouseEvent) => {
-      if (!locked()) {
+      if (document.pointerLockElement !== target && !isPlaying()) {
         // raw mouse input (no OS acceleration) where supported, plain lock otherwise
         Promise.resolve(target.requestPointerLock({ unadjustedMovement: true } as PointerLockOptions)).catch(() => {
           void Promise.resolve(target.requestPointerLock()).catch(() => undefined)
@@ -74,7 +75,13 @@ export function useInput(target: HTMLElement | null) {
     target.addEventListener('contextmenu', onContextMenu)
     window.addEventListener('wheel', onWheel, { passive: true })
     document.addEventListener('pointerlockchange', onLockChange)
+    const offTouch = onTouchChange(sync)
+    const offTouchLook = onTouchLook((dx, dy) => {
+      look.current = { dx: look.current.dx + dx, dy: look.current.dy + dy }
+    })
     return () => {
+      offTouch()
+      offTouchLook()
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
       target.removeEventListener('mousedown', onMouseDown)

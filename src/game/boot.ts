@@ -3,12 +3,14 @@ import { initChain } from '../chain/chainStore'
 import { CRATE_SPOTS } from './crateSpots'
 import { lobbyFrom, MODES } from './lobbyConfig'
 import { startMatch } from './matchStore'
+import { isTouchDevice } from '../input/touch'
 
 /**
  * Creates the match once per page load. Kept out of App.tsx on purpose: a hot reload of App re-runs its
  * top-level code, which used to restart the match mid-game and freeze every bot.
  */
-export const LOBBY = lobbyFrom(window.location.search)
+// phones default to fewer bots so the match stays smooth
+export const LOBBY = lobbyFrom(window.location.search, isTouchDevice() ? 5 : 9)
 export const BOT_COUNT = LOBBY.bots
 
 startMatch(
