@@ -14,7 +14,7 @@ import { smokes, throwGrenade } from '../weapons/grenadeStore'
 import { GRENADE_KINDS } from '../weapons/loadout'
 import { isMatchLive } from '../game/matchStore'
 import { emitShot, farthestSpawn, livingActors, recentShotNear, registerActor, type Actor } from './actors'
-import { aimErrorRad, burstStep, decide, initialBrain, initialBurst, stepAim, type BrainState, type Difficulty } from './brain'
+import { aimErrorRad, burstStep, decide, initialBrain, initialBurst, stepAim, type BrainState, type Difficulty, botBulletDamage } from './brain'
 import { BotModel, type BotLook } from './BotModel'
 import { findPath, isOpen, randomOpenPoint, smoothPath, type NavGrid, type Point2 } from './navGrid'
 
@@ -228,7 +228,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     if (!hit?.targetId) return
     // confirm against wall meshes before any damage lands
     if (!meshClear(eye, eye.clone().addScaledVector(dir, hit.distance))) return
-    damageTarget(hit.targetId, damageFor(RIFLE, hit.distance, hit.isHead), hit.isHead, id)
+    damageTarget(hit.targetId, botBulletDamage(damageFor(RIFLE, hit.distance, false), hit.isHead, difficulty), hit.isHead, id)
   }
 
   const turnTowards = (desiredYaw: number, dt: number) => {

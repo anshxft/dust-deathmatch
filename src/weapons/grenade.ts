@@ -12,10 +12,10 @@ export const FLASH_RANGE = 25
 export const FLASH_MAX_SEC = 3.5
 export const BOT_BLIND_SEC = 2
 export const HE_RADIUS = 6
-export const HE_MAX_DAMAGE = 100
+export const HE_MAX_DAMAGE = 80
 export const FIRE_RADIUS = 3
 export const FIRE_SEC = 7
-export const FIRE_DPS = 30
+export const FIRE_DPS = 20
 
 /** True if the segment a→b passes through any smoke sphere. */
 export function smokeBlocks(a: V3, b: V3, smokes: ReadonlyArray<{ pos: V3; r: number }>): boolean {

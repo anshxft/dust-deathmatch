@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aimErrorRad, decide, DIFFICULTY, initialBrain, type Perception } from './brain'
+import { aimErrorRad, decide, DIFFICULTY, initialBrain, type Perception, botBulletDamage } from './brain'
 
 const normal = DIFFICULTY.normal
 const see = (over: Partial<Perception> = {}): Perception => ({ targetVisible: true, targetDist: 20, hp: 100, underFire: false, heardShotAt: null, ...over })
@@ -84,5 +84,14 @@ describe('human-like aim', () => {
   it('easy aims much worse than pro', () => {
     expect(DIFFICULTY.easy.sway).toBeGreaterThan(DIFFICULTY.pro.sway * 2)
     expect(DIFFICULTY.easy.trackRate).toBeLessThan(DIFFICULTY.pro.trackRate)
+  })
+})
+
+describe('botBulletDamage', () => {
+  it('bots need many hits to kill a 150 HP player, even on pro', () => {
+    for (const d of [DIFFICULTY.easy, DIFFICULTY.normal, DIFFICULTY.pro]) {
+      expect(Math.ceil(150 / botBulletDamage(17, false, d))).toBeGreaterThanOrEqual(11)
+      expect(Math.ceil(150 / botBulletDamage(17, true, d))).toBeGreaterThanOrEqual(6)
+    }
   })
 })

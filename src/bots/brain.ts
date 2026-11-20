@@ -21,14 +21,16 @@ export type Difficulty = {
   burstPause: number
   /** extra error per shot inside a burst (spray drift), rad */
   sprayDrift: number
+  /** share of normal rifle damage a bot's bullet does (bots fire fast bursts, so they hit softer than you) */
+  damageMult: number
 }
 
 export type DifficultyName = 'easy' | 'normal' | 'pro'
 
 export const DIFFICULTY: Record<DifficultyName, Difficulty> = {
-  easy: { reaction: 0.6, aimSettle: 1.3, baseError: 0.12, headChance: 0.04, range: 26, throwsNades: false, trackRate: 1.5, sway: 0.07, burstShots: 3, burstPause: 1.1, sprayDrift: 0.025 },
-  normal: { reaction: 0.42, aimSettle: 0.9, baseError: 0.08, headChance: 0.12, range: 36, throwsNades: true, trackRate: 2.5, sway: 0.04, burstShots: 4, burstPause: 0.7, sprayDrift: 0.016 },
-  pro: { reaction: 0.28, aimSettle: 0.6, baseError: 0.05, headChance: 0.25, range: 48, throwsNades: true, trackRate: 4, sway: 0.02, burstShots: 6, burstPause: 0.4, sprayDrift: 0.01 },
+  easy: { reaction: 0.6, aimSettle: 1.3, baseError: 0.12, headChance: 0.04, range: 26, throwsNades: false, trackRate: 1.5, sway: 0.07, burstShots: 3, burstPause: 1.1, sprayDrift: 0.025, damageMult: 0.5 },
+  normal: { reaction: 0.42, aimSettle: 0.9, baseError: 0.08, headChance: 0.12, range: 36, throwsNades: true, trackRate: 2.5, sway: 0.04, burstShots: 4, burstPause: 0.7, sprayDrift: 0.016, damageMult: 0.6 },
+  pro: { reaction: 0.28, aimSettle: 0.6, baseError: 0.05, headChance: 0.25, range: 48, throwsNades: true, trackRate: 4, sway: 0.02, burstShots: 6, burstPause: 0.4, sprayDrift: 0.01, damageMult: 0.75 },
 }
 
 export type BotMode = 'roam' | 'investigate' | 'engage' | 'cover' | 'flee'
@@ -46,6 +48,14 @@ export type BrainState = {
   /** seconds the current target has been continuously visible */
   seenFor: number
   wantsFire: boolean
+}
+
+/** Bot headshots multiply body damage by this instead of the rifle's 3x. */
+export const BOT_HEAD_MULT = 2
+
+/** Damage one bot bullet does: softened by difficulty, and a gentler headshot multiplier than the player's rifle. */
+export function botBulletDamage(body: number, isHead: boolean, d: Difficulty): number {
+  return Math.max(1, Math.round(body * d.damageMult * (isHead ? BOT_HEAD_MULT : 1)))
 }
 
 export function initialBrain(): BrainState {

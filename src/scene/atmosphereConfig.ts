@@ -22,12 +22,12 @@ export function detectQuality(): Quality {
 }
 
 export const QUALITY = {
-  high: { dust: 900, tumbleweeds: 5, shadowMap: 4096, postFx: true, dpr: [1, 1.25] as [number, number] },
-  low: { dust: 250, tumbleweeds: 2, shadowMap: 2048, postFx: false, dpr: [0.7, 0.9] as [number, number] },
+  high: { dust: 1400, tumbleweeds: 5, shadowMap: 4096, postFx: true, dpr: [1, 1.25] as [number, number] },
+  low: { dust: 400, tumbleweeds: 2, shadowMap: 2048, postFx: false, dpr: [0.7, 0.9] as [number, number] },
 } as const
 
 /** Fog density for a camera `edgeDist` metres inside the map edge: base far away, much thicker in the storm's reach. */
-export function stormFogDensity(edgeDist: number, base = 0.0055, extra = 0.045, reach = 30): number {
+export function stormFogDensity(edgeDist: number, base = 0.0075, extra = 0.045, reach = 30): number {
   const k = Math.min(1, Math.max(0, 1 - edgeDist / reach))
   return base + extra * k * k
 }

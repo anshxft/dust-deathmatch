@@ -103,12 +103,12 @@ function makeSoftDot(): THREE.Texture {
   return new THREE.CanvasTexture(c)
 }
 
-const CLOUDS = 14
-const CLOUD_HALF = 45
+const CLOUDS = 22
+const CLOUD_HALF = 25
 
 /** Big, faint dust clouds rolling along the ground with the wind. */
 const GUST_PUFFS = 12
-const GUST_EVERY: [number, number] = [14, 24]
+const GUST_EVERY: [number, number] = [8, 14]
 const GUST_LIFE = 7
 const GUST_SPEED = 9
 
@@ -145,7 +145,7 @@ function DustGust() {
       const p = puffs[i]
       const s = c as THREE.Sprite
       s.position.copy(st.origin).addScaledVector(st.dir, (st.age * GUST_SPEED) - p.lag).addScaledVector(across, p.side).setY(p.h)
-      s.material.opacity = 0.16 * Math.max(0, fade)
+      s.material.opacity = 0.24 * Math.max(0, fade)
     })
     if (st.age >= GUST_LIFE) {
       st.age = -1
@@ -170,7 +170,8 @@ function DustClouds() {
   const seeds = useMemo(() => Array.from({ length: CLOUDS }, () => ({
     x: (Math.random() - 0.5) * CLOUD_HALF * 2,
     z: (Math.random() - 0.5) * CLOUD_HALF * 2,
-    size: 8 + Math.random() * 10,
+    size: 5 + Math.random() * 7,
+    h: 0.4 + Math.random() * 1.1,
     k: 0.6 + Math.random() * 0.6,
   })), [])
   useFrame((_, rawDt) => {
@@ -179,14 +180,14 @@ function DustClouds() {
       c.x = wrapAround(c.x + WIND.x * c.k * dt, camera.position.x, CLOUD_HALF)
       c.z = wrapAround(c.z + WIND.z * c.k * dt, camera.position.z, CLOUD_HALF)
       const s = sprites.current[i]
-      if (s) s.position.set(c.x, c.size * 0.22, c.z)
+      if (s) s.position.set(c.x, c.h, c.z)
     })
   })
   return (
     <group onUpdate={(o) => o.traverse((c) => c.layers.set(FX_LAYER))}>
       {seeds.map((c, i) => (
-        <sprite key={i} ref={(s) => { sprites.current[i] = s }} scale={[c.size * 1.8, c.size * 0.6, 1]}>
-          <spriteMaterial map={dot} color="#e6c08e" transparent opacity={0.07} depthWrite={false} />
+        <sprite key={i} ref={(s) => { sprites.current[i] = s }} scale={[c.size * 2.2, c.size * 0.45, 1]}>
+          <spriteMaterial map={dot} color="#e6c08e" transparent opacity={0.2} depthWrite={false} />
         </sprite>
       ))}
     </group>
@@ -233,7 +234,7 @@ function Dust({ count }: { count: number }) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
-      <pointsMaterial map={dot} alphaTest={0.01} size={0.07} color="#e9c995" transparent opacity={0.3} depthWrite={false} sizeAttenuation />
+      <pointsMaterial map={dot} alphaTest={0.01} size={0.1} color="#e9c995" transparent opacity={0.45} depthWrite={false} sizeAttenuation />
     </points>
   )
 }
@@ -433,7 +434,7 @@ export function Atmosphere({ quality, shadowQuality = quality }: { quality: Qual
   return (
     <>
       <color attach="background" args={[HAZE]} />
-      <fogExp2 attach="fog" args={[HAZE, 0.0055]} />
+      <fogExp2 attach="fog" args={[HAZE, 0.0075]} />
       <SkyDome />
       {/* real desert sky light for ambient + reflections (Poly Haven 'Goegap', CC0); not shown as background */}
       <Environment files="/hdri/goegap_1k.hdr" environmentIntensity={0.45} />
@@ -441,7 +442,7 @@ export function Atmosphere({ quality, shadowQuality = quality }: { quality: Qual
       <StaticShadows />
       <DustStorm />
       <Dust count={q.dust} />
-      {q.postFx && <DustClouds />}
+      <DustClouds />
       <DustGust />
       <Tumbleweeds count={q.tumbleweeds} />
       {q.postFx && <PostFx />}
