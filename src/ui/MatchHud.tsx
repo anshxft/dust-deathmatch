@@ -5,6 +5,7 @@ import { BOT_COUNTS, lobbyFrom, MODES, type ModeId } from '../game/lobbyConfig'
 import { ranking, type MatchState } from '../game/match'
 import { SettingsMenu } from './SettingsMenu'
 import { isPlaying, isTouchDevice, setTouchPlaying } from '../input/touch'
+import { setEditingLayout, useTouchLayout } from '../input/touchLayout'
 import { useWorldReady } from '../game/worldReady'
 import { VaultPanel } from './VaultPanel'
 import { ChainResult } from './ChainHud'
@@ -265,6 +266,11 @@ function PauseMenu({ onSettings }: { onSettings: () => void }) {
           <button type="button" onClick={onSettings} className="rounded bg-white/10 py-2 text-base font-semibold uppercase tracking-widest hover:bg-white/15">
             Settings
           </button>
+          {isTouchDevice() && (
+            <button type="button" onClick={() => setEditingLayout(true)} className="rounded bg-white/10 py-2 text-base font-semibold uppercase tracking-widest hover:bg-white/15">
+              Edit controls
+            </button>
+          )}
           <button type="button" onClick={() => window.location.reload()} className="rounded py-2 text-base font-semibold uppercase tracking-widest text-[#f4ead8]/70 hover:bg-white/10 hover:text-[#f4ead8]">
             Leave to lobby
           </button>
@@ -283,12 +289,14 @@ export function StartMenu() {
   const level = (new URLSearchParams(window.location.search).get('bots') ?? 'normal') as (typeof LEVELS)[number]
   const lobby = lobbyFrom(window.location.search, isTouchDevice() ? 5 : 9)
   const worldReady = useWorldReady()
+  const editingControls = useTouchLayout().editing
   useEffect(() => {
     const onChange = () => setIsLocked(isPlaying())
     document.addEventListener('pointerlockchange', onChange)
     return () => document.removeEventListener('pointerlockchange', onChange)
   }, [])
-  if (isLocked || over) return null
+  // the control editor needs the whole screen; the menu comes back when it is closed
+  if (isLocked || over || editingControls) return null
   if (showSettings)
     return (
       <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
@@ -333,6 +341,11 @@ export function StartMenu() {
             <button type="button" onClick={() => setShowSettings(true)} className="rounded-md border border-white/15 px-5 py-3.5 text-lg font-semibold uppercase tracking-widest hover:bg-white/10">
               Settings
             </button>
+            {isTouchDevice() && (
+              <button type="button" onClick={() => setEditingLayout(true)} className="rounded-md border border-white/15 px-5 py-3.5 text-lg font-semibold uppercase tracking-widest hover:bg-white/10">
+                Edit controls
+              </button>
+            )}
           </div>
           <LockHint />
         </div>

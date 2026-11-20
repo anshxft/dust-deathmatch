@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { addTouchLook, isTouchDevice, isTouchPlaying, setTouchButtons, setTouchPlaying, type TouchButtons } from '../input/touch'
+import { placeControl, resetLayout, setEditingLayout, SIZE_RANGE, useTouchLayout, type ControlId } from '../input/touchLayout'
 import { useHud } from './hudStore'
 
 const STICK_RADIUS = 50
 /** finger pixels -> mouse pixels for look drags (phones need a stronger look) */
 const LOOK_GAIN = 2.2
 const TAP_MS = 120
-/** where the move stick rests until a thumb lands somewhere else on the left */
-const STICK_HOME = { left: 56, bottom: 52 }
+const SIZE_STEP = 0.1
 
 type Stick = { id: number; ox: number; oy: number; x: number; y: number }
 
@@ -46,14 +46,20 @@ const ICONS = {
 
 const SLOT_SHORT = ['Rifle', 'Pistol', 'Sniper', 'Nade', 'Knife']
 
-/** On-screen controls for phones: floating move stick, drag-to-look, edge buttons and a weapon hotbar. */
+const round =
+  'flex select-none items-center justify-center rounded-full border border-white/35 bg-white/10 text-white/90 shadow-[0_2px_10px_rgba(0,0,0,0.35)] backdrop-blur-[2px] active:scale-95 active:bg-white/30'
+
+/** On-screen controls for phones: move stick, drag-to-look, edge buttons and a weapon hotbar — all movable in edit mode. */
 export function TouchControls() {
   const [playing, setPlaying] = useState(isTouchPlaying())
   const [stick, setStick] = useState<Stick | null>(null)
   const [, setOrientation] = useState(0)
+  const [selected, setSelected] = useState<ControlId>('fire')
+  const { layout, editing } = useTouchLayout()
   const slot = useHud((s) => s.slot)
   const lookId = useRef<number | null>(null)
   const last = useRef<{ x: number; y: number } | null>(null)
+  const dragging = useRef<{ id: ControlId; pointer: number } | null>(null)
 
   useEffect(() => {
     const on = () => setPlaying(isTouchPlaying())
@@ -66,9 +72,89 @@ export function TouchControls() {
     }
   }, [])
 
-  if (!isTouchDevice() || !playing) return null
+  if (!isTouchDevice() || (!playing && !editing)) return null
   const portrait = window.innerHeight > window.innerWidth
 
+  /** absolute placement of a control from the saved layout (centre point + scale) */
+  const at = (id: ControlId): CSSProperties => ({
+    position: 'absolute',
+    left: `${layout[id].x}%`,
+    top: `${layout[id].y}%`,
+    transform: `translate(-50%, -50%) scale(${layout[id].s})`,
+  })
+
+  // ---- edit mode: drag controls around, resize the selected one ----
+  if (editing) {
+    const startDrag = (id: ControlId) => (e: RPointerEvent<HTMLDivElement>) => {
+      e.stopPropagation()
+      e.currentTarget.setPointerCapture(e.pointerId)
+      dragging.current = { id, pointer: e.pointerId }
+      setSelected(id)
+    }
+    const drag = (e: RPointerEvent<HTMLDivElement>) => {
+      const d = dragging.current
+      if (!d || d.pointer !== e.pointerId) return
+      placeControl(d.id, { x: (e.clientX / window.innerWidth) * 100, y: (e.clientY / window.innerHeight) * 100 })
+    }
+    const endDrag = () => {
+      dragging.current = null
+    }
+    const resize = (step: number) => placeControl(selected, { s: layout[selected].s + step })
+    const editable = (id: ControlId, body: ReactNode) => (
+      <div
+        key={id}
+        style={at(id)}
+        onPointerDown={startDrag(id)}
+        onPointerMove={drag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        className={`pointer-events-auto rounded-full outline-dashed outline-2 outline-offset-4 ${selected === id ? 'outline-[#ffd27a]' : 'outline-white/30'}`}
+      >
+        <div className="pointer-events-none">{body}</div>
+      </div>
+    )
+    const tool = 'rounded bg-black/70 px-3 py-1.5 font-ui text-sm font-bold uppercase tracking-wider text-[#f4ead8] active:bg-[#d4913f]/70'
+    return (
+      <div className="absolute inset-0 z-[60] touch-none select-none bg-black/35" style={{ touchAction: 'none' }}>
+        {editable('stick', <div className="h-[100px] w-[100px] rounded-full border-2 border-white/40 bg-white/10" />)}
+        {editable('leftFire', <div className={`${round} h-14 w-14`}>{ICONS.fire}</div>)}
+        {editable('fire', <div className={`${round} h-[76px] w-[76px]`}>{ICONS.fire}</div>)}
+        {editable('aim', <div className={`${round} h-12 w-12`}>{ICONS.aim}</div>)}
+        {editable('jump', <div className={`${round} h-12 w-12`}>{ICONS.jump}</div>)}
+        {editable('crouch', <div className={`${round} h-12 w-12`}>{ICONS.crouch}</div>)}
+        {editable('reload', <div className={`${round} h-11 w-11`}>{ICONS.reload}</div>)}
+        {editable('use', <div className={`${round} h-10 w-10`}>{ICONS.use}</div>)}
+        {editable('pause', <div className={`${round} h-10 w-10`}>{ICONS.pause}</div>)}
+        {editable(
+          'hotbar',
+          <div className="flex gap-1">
+            {SLOT_SHORT.map((n) => (
+              <div key={n} className="h-11 w-12 rounded-md border border-white/30 bg-black/40" />
+            ))}
+          </div>,
+        )}
+        <div className="absolute left-1/2 top-[38%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
+          <div className="rounded bg-black/60 px-3 py-1 text-center font-ui text-sm text-[#f1d6a6]">Drag any control · selected: {selected}</div>
+          <div className="flex gap-2">
+            <button type="button" className={tool} disabled={layout[selected].s <= SIZE_RANGE[0]} onClick={() => resize(-SIZE_STEP)}>
+              − Size
+            </button>
+            <button type="button" className={tool} disabled={layout[selected].s >= SIZE_RANGE[1]} onClick={() => resize(SIZE_STEP)}>
+              + Size
+            </button>
+            <button type="button" className={tool} onClick={resetLayout}>
+              Reset
+            </button>
+            <button type="button" className={`${tool} bg-[#d4913f] text-[#1b120a]`} onClick={() => setEditingLayout(false)}>
+              Done
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ---- play mode ----
   const moveStick = (s: Stick) => {
     const dx = s.x - s.ox
     const dy = s.y - s.oy
@@ -124,12 +210,16 @@ export function TouchControls() {
     setTouchButtons({ slot: n })
     setTimeout(() => setTouchButtons({ slot: null }), TAP_MS)
   }
+  const btn = (id: ControlId, size: string, label: string, body: ReactNode, handlers: object) => (
+    <button key={id} type="button" aria-label={label} style={at(id)} className={`pointer-events-auto ${round} ${size}`} {...handlers}>
+      {body}
+    </button>
+  )
 
-  const round =
-    'pointer-events-auto absolute flex select-none items-center justify-center rounded-full border border-white/35 bg-white/10 text-white/90 shadow-[0_2px_10px_rgba(0,0,0,0.35)] backdrop-blur-[2px] active:scale-95 active:bg-white/30'
-  const stickPos = stick
-    ? { left: stick.ox - STICK_RADIUS, top: stick.oy - STICK_RADIUS }
-    : { left: STICK_HOME.left, bottom: STICK_HOME.bottom }
+  const home = layout.stick
+  const stickStyle: CSSProperties = stick
+    ? { position: 'fixed', left: stick.ox - STICK_RADIUS, top: stick.oy - STICK_RADIUS }
+    : { ...at('stick'), transform: `translate(-50%, -50%) scale(${home.s})` }
   return (
     <div className="absolute inset-0 z-20 touch-none select-none" style={{ touchAction: 'none' }}>
       {portrait && (
@@ -142,58 +232,33 @@ export function TouchControls() {
       <div className="absolute bottom-0 right-0 top-0 w-[60%]" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookUp} onPointerCancel={lookUp} />
 
       {/* left side: the move stick follows the thumb */}
-      <div className="absolute bottom-0 left-0 top-[30%] w-[40%]" onPointerDown={onStickDown} onPointerMove={onStickMove} onPointerUp={onStickUp} onPointerCancel={onStickUp}>
-        <div className="pointer-events-none absolute rounded-full border-2 border-white/30 bg-white/10" style={{ ...stickPos, width: STICK_RADIUS * 2, height: STICK_RADIUS * 2 }}>
-          <div
-            className="absolute h-12 w-12 rounded-full bg-white/45 shadow-[0_2px_8px_rgba(0,0,0,0.4)]"
-            style={{
-              left: STICK_RADIUS - 24 + (stick ? clampStick(stick.x - stick.ox) : 0),
-              top: STICK_RADIUS - 24 + (stick ? clampStick(stick.y - stick.oy) : 0),
-            }}
-          />
-        </div>
+      <div className="absolute bottom-0 left-0 top-[30%] w-[40%]" onPointerDown={onStickDown} onPointerMove={onStickMove} onPointerUp={onStickUp} onPointerCancel={onStickUp} />
+      <div className="pointer-events-none rounded-full border-2 border-white/30 bg-white/10" style={{ ...stickStyle, width: STICK_RADIUS * 2, height: STICK_RADIUS * 2 }}>
+        <div
+          className="absolute h-12 w-12 rounded-full bg-white/45 shadow-[0_2px_8px_rgba(0,0,0,0.4)]"
+          style={{
+            left: STICK_RADIUS - 24 + (stick ? clampStick(stick.x - stick.ox) : 0),
+            top: STICK_RADIUS - 24 + (stick ? clampStick(stick.y - stick.oy) : 0),
+          }}
+        />
       </div>
 
-      {/* left-thumb fire, for shooting while strafing */}
-      <button type="button" aria-label="Fire" className={`${round} left-5 top-[38%] h-14 w-14`} {...hold('fire', true)}>
-        {ICONS.fire}
-      </button>
-
-      {/* right-thumb cluster */}
-      <button type="button" aria-label="Fire" className={`${round} bottom-8 right-8 h-[76px] w-[76px] border-white/50 bg-white/15`} {...hold('fire', true)}>
-        {ICONS.fire}
-      </button>
-      <button type="button" aria-label="Aim" className={`${round} bottom-[118px] right-[104px] h-12 w-12`} {...hold('aim')}>
-        {ICONS.aim}
-      </button>
-      <button type="button" aria-label="Jump" className={`${round} bottom-[124px] right-5 h-12 w-12`} {...hold('jump')}>
-        {ICONS.jump}
-      </button>
-      <button type="button" aria-label="Crouch" className={`${round} bottom-6 right-[120px] h-12 w-12`} {...hold('crouch')}>
-        {ICONS.crouch}
-      </button>
-      <button type="button" aria-label="Reload" className={`${round} bottom-[68px] right-[176px] h-11 w-11`} {...hold('reload')}>
-        {ICONS.reload}
-      </button>
-
-      {/* top-right utilities */}
-      <button type="button" aria-label="Open crate" className={`${round} right-[188px] top-3 h-10 w-10`} {...hold('interact')}>
-        {ICONS.use}
-      </button>
-      <button
-        type="button"
-        aria-label="Pause"
-        className={`${round} right-[140px] top-3 h-10 w-10`}
-        onPointerDown={(e) => {
+      {btn('leftFire', 'h-14 w-14', 'Fire', ICONS.fire, hold('fire', true))}
+      {btn('fire', 'h-[76px] w-[76px] border-white/50 bg-white/15', 'Fire', ICONS.fire, hold('fire', true))}
+      {btn('aim', 'h-12 w-12', 'Aim', ICONS.aim, hold('aim'))}
+      {btn('jump', 'h-12 w-12', 'Jump', ICONS.jump, hold('jump'))}
+      {btn('crouch', 'h-12 w-12', 'Crouch', ICONS.crouch, hold('crouch'))}
+      {btn('reload', 'h-11 w-11', 'Reload', ICONS.reload, hold('reload'))}
+      {btn('use', 'h-10 w-10', 'Open crate', ICONS.use, hold('interact'))}
+      {btn('pause', 'h-10 w-10', 'Pause', ICONS.pause, {
+        onPointerDown: (e: RPointerEvent<HTMLButtonElement>) => {
           e.stopPropagation()
           setTouchPlaying(false)
-        }}
-      >
-        {ICONS.pause}
-      </button>
+        },
+      })}
 
       {/* weapon hotbar */}
-      <div className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1">
+      <div className="pointer-events-none flex gap-1" style={at('hotbar')}>
         {SLOT_SHORT.map((name, i) => (
           <button
             key={name}
