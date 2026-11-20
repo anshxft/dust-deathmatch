@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MOVE } from '../player/movement'
+import { reloadPose } from './reloadPose'
 import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
 import { sfx } from '../audio/sfx'
@@ -62,10 +63,14 @@ function GunModel({ url, len }: { url: string; len: number }) {
 }
 
 type V3 = [number, number, number]
+
+
 const SLEEVE = new THREE.MeshStandardMaterial({ color: '#6b4a32', roughness: 0.95 })
 const GLOVE = new THREE.MeshStandardMaterial({ color: '#4a3424', roughness: 0.8 })
 const ARM_GEO = new THREE.CylinderGeometry(0.038, 0.045, 1, 10)
 const HAND_GEO = new THREE.BoxGeometry(0.07, 0.06, 0.11)
+const MAG_GEO = new THREE.BoxGeometry(0.035, 0.12, 0.07)
+const MAG_MAT = new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.5, metalness: 0.4 })
 
 /** Hand positions on each gun (viewmodel space, barrel along -Z) and the off-screen shoulders the arms run back to. */
 function handPoses(key: ModelKey, len: number): Array<{ hand: V3; shoulder: V3 }> {
@@ -109,9 +114,11 @@ function Hands({ modelKey, len }: { modelKey: ModelKey; len: number }) {
   return (
     <group ref={setLayer}>
       {parts.map((p, i) => (
-        <group key={i}>
+        // the support (second) hand is animated during reloads and carries the spare magazine
+        <group key={i} name={i === 1 ? 'supportHand' : undefined}>
           <mesh geometry={ARM_GEO} material={SLEEVE} position={p.armPos} quaternion={p.armQuat} scale={[1, p.armLen, 1]} />
           <mesh geometry={HAND_GEO} material={GLOVE} position={p.hand} quaternion={p.handQuat} />
+          {i === 1 && <mesh name="spareMag" geometry={MAG_GEO} material={MAG_MAT} position={[p.hand[0], p.hand[1] + 0.07, p.hand[2]]} visible={false} />}
         </group>
       ))}
     </group>
@@ -469,6 +476,8 @@ export function Weapon({ player }: Props) {
       }
     }
     reloadT.current = reloading ? Math.min(1, reloadT.current + dt * 6) : Math.max(0, reloadT.current - dt * 6)
+    const rp = gunId && reloading ? 1 - guns.current[gunId].reloadLeft / GUNS[gunId].spec.reloadSec : 0
+    const pose = reloadPose(rp)
     kick.current = Math.max(0, kick.current - dt * 14)
 
     const vm = viewmodel.current
@@ -493,8 +502,16 @@ export function Weapon({ player }: Props) {
       // ADS: push the gun forward and keep it low so the receiver doesn't fill the screen
       vm.translateZ(-0.45 - 0.25 * a + kick.current * 0.04)
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
-      vm.rotateX(kick.current * 0.12 + reloadT.current * 0.35)
-      vm.rotateZ(reloadT.current * 0.6)
+      vm.rotateX(kick.current * 0.12 + reloadT.current * 0.3 + pose.slap * 0.08)
+      vm.rotateZ(reloadT.current * 0.55)
+      vm.translateY(pose.slap * 0.015)
+      const model = modelKey ? models.current[modelKey] : null
+      const hand = model?.getObjectByName('supportHand')
+      if (hand) {
+        hand.position.set(-pose.handOut * 0.05, -pose.handOut * 0.2, pose.handOut * 0.12)
+        const mag = hand.getObjectByName('spareMag')
+        if (mag) mag.visible = pose.magInHand
+      }
     }
   })
 

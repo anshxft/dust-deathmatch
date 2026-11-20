@@ -14,12 +14,13 @@ const link = 'underline decoration-dotted underline-offset-2 hover:text-[#ffcf7a
 export function ChainBadge() {
   const mode = useChain((s) => s.mode)
   const matchId = useChain((s) => s.matchId)
+  const reason = useChain((s) => s.offlineReason)
   const label =
     mode === 'online'
       ? `Zama FHE · Sepolia${matchId ? ` · match #${matchId}` : ''}`
       : mode === 'checking'
         ? 'Connecting to chain…'
-        : 'Offline practice (not verified)'
+        : `Offline practice${reason ? ` · ${reason}` : ' (not verified)'}`
   const color = mode === 'online' ? '#7fd17a' : mode === 'checking' ? '#ffd34d' : '#ffb35a'
   return (
     <div className="pointer-events-none absolute left-3 top-3 rounded bg-black/45 px-2 py-1 font-mono text-xs" style={{ color }}>

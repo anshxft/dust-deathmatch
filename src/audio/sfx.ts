@@ -1,7 +1,7 @@
 import { getSettings } from '../ui/settings'
 
 /** Procedural placeholder sounds (WebAudio). Self-made, no asset files. Replace with recorded CC0 sounds in polish. */
-export type SfxName = 'shot' | 'shot_pistol' | 'shot_heavy' | 'shot_sniper' | 'shot_smg' | 'shot_shotgun' | 'tail' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch' | 'boom' | 'pop'
+export type SfxName = 'shot' | 'shot_pistol' | 'shot_heavy' | 'shot_sniper' | 'shot_smg' | 'shot_shotgun' | 'tail' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch' | 'boom' | 'pop' | 'wind'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
@@ -147,6 +147,11 @@ function render(a: AudioContext, out: AudioNode, name: SfxName): void {
       case 'boom':
         burst(a, out, t, 0.9, 500, 0.9)
         tone(a, out, t, 0.6, 90, 30, 0.8, 'triangle')
+        break
+      case 'wind':
+        // a rising-then-falling hiss: two long filtered noise swells
+        burst(a, out, t, 2.6, 500, 0.18)
+        burst(a, out, t + 0.6, 3.2, 1400, 0.1, 'bandpass')
         break
       case 'pop':
         burst(a, out, t, 0.08, 1500, 0.4)

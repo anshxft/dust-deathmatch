@@ -19,6 +19,8 @@ import { SpatialAudio } from './audio/SpatialAudio'
 import { Radar } from './ui/Radar'
 import { Weapon } from './weapons/Weapon'
 import { Loader } from './ui/Loader'
+import { WorldWarmup } from './game/WorldWarmup'
+import { isWorldReady } from './game/worldReady'
 import { Grenades } from './weapons/Grenades'
 
 const PLAYER_SPAWN_INDEX = 1
@@ -36,7 +38,7 @@ function FrameRateGuard({ onSlow }: { onSlow: () => void }) {
   const t = useRef({ age: 0, frames: 0, time: 0, fired: false })
   useFrame((_, dt) => {
     const s = t.current
-    if (s.fired) return
+    if (s.fired || !isWorldReady()) return
     s.age += dt
     if (s.age < WARMUP_SEC || dt > 0.5) return // skip loading hitches and backgrounded tabs
     s.frames += 1
@@ -79,6 +81,7 @@ export default function App() {
         <SpatialAudio />
         <Crates player={player} />
         <Pickups player={player} />
+        <WorldWarmup />
       </Suspense>
     </Canvas>
     <Hud />

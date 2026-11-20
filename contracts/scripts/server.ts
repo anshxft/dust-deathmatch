@@ -12,7 +12,7 @@
  * MAX_CRATES_PER_MATCH (default 16), RATE_LIMIT_PER_MIN (POSTs per IP per minute, default 30).
  *
  * Endpoints (JSON, CORS for the local game):
- *   GET  /health                               -> { ok, network, contract, operator }
+ *   GET  /health                               -> { ok, network, contract, vault, operator, balanceEth }
  *   POST /match/start {crates,players,rounds}  -> { matchId, tx }
  *   POST /crate/open  {matchId,index}          -> { status: "pending" }   (work continues in the background)
  *   GET  /crate/:matchId/:index                -> { status, roll?, tier?, openTx?, revealTx?, error? }
@@ -286,7 +286,15 @@ async function main() {
       const parts = url.pathname.split("/").filter(Boolean);
 
       if (req.method === "GET" && url.pathname === "/health") {
-        return send(200, { ok: true, network: network.name, contract: d.address, operator: signer.address });
+        const balance = await ethers.provider.getBalance(signer.address).catch(() => null);
+        return send(200, {
+          ok: true,
+          network: network.name,
+          contract: d.address,
+          vault: vaultAddress,
+          operator: signer.address,
+          balanceEth: balance === null ? null : Number(ethers.formatEther(balance)),
+        });
       }
 
       if (req.method === "POST" && url.pathname === "/match/start") {

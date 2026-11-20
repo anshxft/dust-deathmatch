@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useProgress } from '@react-three/drei'
+import { useWorldReady } from '../game/worldReady'
 
 /** Full-screen loading card with real asset progress; fades out once everything has loaded. */
 export function Loader() {
   const { active, progress, item } = useProgress()
   const [gone, setGone] = useState(false)
-  const done = !active && progress >= 100
+  const worldReady = useWorldReady()
+  // files can finish before the world is built: wait for both
+  const done = worldReady && !active
   useEffect(() => {
     if (!done) return
     const id = setTimeout(() => setGone(true), 600)
@@ -29,7 +32,7 @@ export function Loader() {
         <div className="h-full bg-[#c98a3e] transition-[width] duration-200" style={{ width: `${pct}%` }} />
       </div>
       <div className="mt-3 text-sm opacity-70">
-        Loading {pct}% {file && <span className="opacity-60">· {file}</span>}
+        {pct >= 100 && !worldReady ? 'Building the town…' : <>Loading {pct}% {file && <span className="opacity-60">· {file}</span>}</>}
       </div>
     </div>
   )

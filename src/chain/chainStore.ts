@@ -25,6 +25,8 @@ export type EndState = {
 
 export type ChainState = {
   mode: 'checking' | 'online' | 'offline'
+  /** why the chain is offline, shown on the badge */
+  offlineReason?: string
   contract?: string
   matchId?: string
   startTx?: string
@@ -59,6 +61,8 @@ export function setNearCrate(index: number | null): void {
 
 let matchIdPromise: Promise<string | null> = Promise.resolve(null)
 let playerCount = 2
+/** Below this the operator cannot pay for a match's transactions. */
+const MIN_SPONSOR_ETH = 0.005
 
 /** Check whether the chain server is reachable; the game works offline either way. */
 export async function initChain(crateCount: number, players: number): Promise<void> {
@@ -66,9 +70,11 @@ export async function initChain(crateCount: number, players: number): Promise<vo
   set({ crates: Array.from({ length: crateCount }, () => ({ status: 'closed', verified: false })) })
   try {
     const h = await api.health()
-    set({ mode: h.ok ? 'online' : 'offline', contract: h.contract })
+    // the sponsor pays every transaction: with almost no test ETH left, matches cannot be recorded
+    const broke = typeof h.balanceEth === 'number' && h.balanceEth < MIN_SPONSOR_ETH
+    set({ mode: h.ok && !broke ? 'online' : 'offline', contract: h.contract, offlineReason: broke ? 'sponsor wallet needs Sepolia ETH' : undefined })
   } catch {
-    set({ mode: 'offline' })
+    set({ mode: 'offline', offlineReason: 'chain server not running' })
   }
 }
 
@@ -81,9 +87,11 @@ export function beginChainMatch(): void {
       set({ matchId: r.matchId, startTx: r.tx })
       return r.matchId
     })
-    .catch(() => {
-      set({ mode: 'offline' })
-      toast('Chain unreachable — practice mode (not verified)', '#ffb35a')
+    .catch((e: unknown) => {
+      const msg = String((e as Error)?.message ?? e)
+      const reason = /insufficient funds/i.test(msg) ? 'sponsor wallet needs Sepolia ETH' : 'chain server busy or unreachable'
+      set({ mode: 'offline', offlineReason: reason })
+      toast(`Practice mode: ${reason}`, '#ffb35a')
       return null
     })
 }

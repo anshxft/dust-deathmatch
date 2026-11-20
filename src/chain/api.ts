@@ -3,7 +3,7 @@
 export const CHAIN_API: string = ((import.meta.env.VITE_CHAIN_API as string | undefined) ?? 'http://127.0.0.1:8787').replace(/\/$/, '')
 export const EXPLORER = 'https://sepolia.etherscan.io'
 
-export type Health = { ok: boolean; network: string; contract: string; operator: string }
+export type Health = { ok: boolean; network: string; contract: string; operator: string; balanceEth?: number | null }
 export type CrateJob = { status: 'pending' | 'done' | 'error' | 'unknown'; roll?: string; tier?: number; openTx?: string; revealTx?: string; error?: string }
 export type EndJob = { status: 'pending' | 'done' | 'error' | 'unknown'; players?: number[]; endTx?: string; revealTx?: string; error?: string }
 
@@ -27,7 +27,7 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 15000): Pro
 const post = <T>(path: string, body: unknown, timeoutMs?: number) => call<T>(path, { method: 'POST', body: JSON.stringify(body) }, timeoutMs)
 
 export const api = {
-  health: () => call<Health>('/health', undefined, 2500),
+  health: () => call<Health>('/health', undefined, 6000),
   startMatch: (crates: number, players: number, rounds: number) =>
     post<{ matchId: string; tx: string }>('/match/start', { crates, players, rounds }, 90000),
   openCrate: (matchId: string, index: number) => post<CrateJob>('/crate/open', { matchId: Number(matchId), index }),

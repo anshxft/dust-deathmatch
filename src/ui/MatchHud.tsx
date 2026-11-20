@@ -4,6 +4,7 @@ import { hasStarted, matchTick, useMatch } from '../game/matchStore'
 import { BOT_COUNTS, lobbyFrom, MODES, type ModeId } from '../game/lobbyConfig'
 import { ranking, type MatchState } from '../game/match'
 import { SettingsMenu } from './SettingsMenu'
+import { useWorldReady } from '../game/worldReady'
 import { VaultPanel } from './VaultPanel'
 import { ChainResult } from './ChainHud'
 
@@ -275,6 +276,7 @@ export function StartMenu() {
   const over = useMatch((m) => m.over)
   const level = (new URLSearchParams(window.location.search).get('bots') ?? 'normal') as (typeof LEVELS)[number]
   const lobby = lobbyFrom(window.location.search)
+  const worldReady = useWorldReady()
   useEffect(() => {
     const onChange = () => setIsLocked(document.pointerLockElement !== null)
     document.addEventListener('pointerlockchange', onChange)
@@ -317,9 +319,10 @@ export function StartMenu() {
             <button
               type="button"
               onClick={lockPointer}
-              className="rounded-md bg-[#d4913f] px-10 py-3.5 text-2xl font-bold uppercase tracking-[0.2em] text-[#1b120a] shadow-[0_8px_30px_rgba(212,145,63,0.35)] transition-transform hover:-translate-y-0.5 hover:bg-[#e6a453] active:translate-y-0"
+              disabled={!worldReady}
+              className="rounded-md bg-[#d4913f] px-10 disabled:cursor-wait disabled:opacity-60 py-3.5 text-2xl font-bold uppercase tracking-[0.2em] text-[#1b120a] shadow-[0_8px_30px_rgba(212,145,63,0.35)] transition-transform hover:-translate-y-0.5 hover:bg-[#e6a453] active:translate-y-0"
             >
-              Start match
+              {worldReady ? 'Start match' : 'Loading…'}
             </button>
             <button type="button" onClick={() => setShowSettings(true)} className="rounded-md border border-white/15 px-5 py-3.5 text-lg font-semibold uppercase tracking-widest hover:bg-white/10">
               Settings

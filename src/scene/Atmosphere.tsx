@@ -5,6 +5,7 @@ import { Environment } from '@react-three/drei'
 import { BlendFunction } from 'postprocessing'
 import * as THREE from 'three'
 import { FX_LAYER } from '../weapons/hitscan'
+import { sfx } from '../audio/sfx'
 import { TOWN_BOUNDS } from '../map/town'
 import { QUALITY, stormFogDensity, stormVisibility, wrapAround, type Quality } from './atmosphereConfig'
 
@@ -110,6 +111,62 @@ const CLOUDS = 14
 const CLOUD_HALF = 45
 
 /** Big, faint dust clouds rolling along the ground with the wind. */
+const GUST_PUFFS = 12
+const GUST_EVERY: [number, number] = [14, 24]
+const GUST_LIFE = 7
+const GUST_SPEED = 9
+
+/** Every so often a wall of dust rolls down the street with the wind, with a whistle of wind. */
+function DustGust() {
+  const dot = useMemo(makeSoftDot, [])
+  const camera = useThree((s) => s.camera)
+  const group = useRef<THREE.Group>(null)
+  const gust = useRef({ next: 6, age: -1, origin: new THREE.Vector3(), dir: new THREE.Vector3() })
+  const puffs = useMemo(
+    () => Array.from({ length: GUST_PUFFS }, () => ({ side: (Math.random() - 0.5) * 30, lag: Math.random() * 8, h: 1 + Math.random() * 4, size: 6 + Math.random() * 8 })),
+    [],
+  )
+  useFrame((state, rawDt) => {
+    const g = group.current
+    if (!g) return
+    const dt = Math.min(rawDt, 1 / 20)
+    const t = state.clock.elapsedTime
+    const st = gust.current
+    if (st.age < 0) {
+      g.visible = false
+      if (t < st.next) return
+      // start upwind of the player so the wall sweeps past them
+      st.dir.set(WIND.x, 0, WIND.z).normalize()
+      st.origin.copy(camera.position).addScaledVector(st.dir, -40).setY(0)
+      st.age = 0
+      sfx.play('wind', 0.9)
+    }
+    st.age += dt
+    g.visible = true
+    const fade = Math.min(1, st.age / 1.5) * Math.min(1, (GUST_LIFE - st.age) / 2)
+    const across = new THREE.Vector3(-st.dir.z, 0, st.dir.x)
+    g.children.forEach((c, i) => {
+      const p = puffs[i]
+      const s = c as THREE.Sprite
+      s.position.copy(st.origin).addScaledVector(st.dir, (st.age * GUST_SPEED) - p.lag).addScaledVector(across, p.side).setY(p.h)
+      s.material.opacity = 0.16 * Math.max(0, fade)
+    })
+    if (st.age >= GUST_LIFE) {
+      st.age = -1
+      st.next = t + GUST_EVERY[0] + Math.random() * (GUST_EVERY[1] - GUST_EVERY[0])
+    }
+  })
+  return (
+    <group ref={group} visible={false} onUpdate={(o) => o.traverse((c) => c.layers.set(FX_LAYER))}>
+      {puffs.map((p, i) => (
+        <sprite key={i} scale={[p.size * 1.6, p.size * 0.7, 1]}>
+          <spriteMaterial map={dot} color="#dcb07c" transparent opacity={0} depthWrite={false} />
+        </sprite>
+      ))}
+    </group>
+  )
+}
+
 function DustClouds() {
   const dot = useMemo(makeSoftDot, [])
   const camera = useThree((s) => s.camera)
@@ -390,6 +447,7 @@ export function Atmosphere({ quality, shadowQuality = quality }: { quality: Qual
       <DustStorm />
       <Dust count={q.dust} />
       {q.postFx && <DustClouds />}
+      <DustGust />
       <Tumbleweeds count={q.tumbleweeds} />
       {q.postFx && <PostFx />}
     </>
