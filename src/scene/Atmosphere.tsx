@@ -13,6 +13,8 @@ import { QUALITY, stormFogDensity, stormVisibility, wrapAround, type Quality } f
 const SUN_DIR = new THREE.Vector3(-0.8, 0.17, 0.42).normalize()
 const WIND = new THREE.Vector3(3.2, 0.15, 1.1) // m/s, blowing east-south-east
 const HAZE = '#e2b47f'
+/** Well inside the camera's 500 m far plane from any viewpoint, since the dome follows the camera. */
+const SKY_RADIUS = 400
 const DUST_HALF = 30
 
 const skyVertex = `
@@ -49,8 +51,12 @@ function SkyDome() {
     }),
     [],
   )
+  // the dome rides with the camera: fixed at the town centre, its far side went past the 500 m far plane near the
+  // map edge and was clipped, showing a flat polygon of fog colour where you aimed
+  const dome = useRef<THREE.Mesh>(null)
+  useFrame(({ camera }) => dome.current?.position.copy(camera.position))
   return (
-    <mesh scale={450} frustumCulled={false} onUpdate={(o) => o.layers.set(FX_LAYER)}>
+    <mesh ref={dome} scale={SKY_RADIUS} frustumCulled={false} renderOrder={-1} onUpdate={(o) => o.layers.set(FX_LAYER)}>
       <sphereGeometry args={[1, 32, 16]} />
       <shaderMaterial side={THREE.BackSide} depthWrite={false} fog={false} uniforms={uniforms} vertexShader={skyVertex} fragmentShader={skyFragment} />
     </mesh>
