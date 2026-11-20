@@ -27,8 +27,6 @@ uniform vec3 mid;
 uniform vec3 zenith;
 uniform vec3 sunDir;
 uniform vec3 sunColor;
-uniform vec3 mountainFar;
-uniform vec3 mountainNear;
 varying vec3 vDir;
 void main() {
   float h = max(vDir.y, 0.0);
@@ -36,12 +34,6 @@ void main() {
   col = mix(col, zenith, smoothstep(0.18, 0.7, h));
   float sun = max(dot(normalize(vDir), sunDir), 0.0);
   col += sunColor * (pow(sun, 8.0) * 0.35 + pow(sun, 400.0) * 1.5);
-  // two hazy mountain ridges on the horizon, the far one paler
-  float a = atan(vDir.z, vDir.x);
-  float far = 0.07 + 0.028 * sin(a * 2.0 + 0.7) + 0.012 * sin(a * 5.3 + 2.1) + 0.005 * sin(a * 13.0);
-  float near = 0.035 + 0.02 * sin(a * 3.0 + 4.0) + 0.008 * sin(a * 7.7 + 1.0) + 0.004 * sin(a * 19.0 + 3.0);
-  if (vDir.y < far) col = mix(col, mountainFar, 0.75);
-  if (vDir.y < near) col = mix(col, mountainNear, 0.9);
   gl_FragColor = vec4(col, 1.0);
 }`
 
@@ -54,8 +46,6 @@ function SkyDome() {
       zenith: { value: new THREE.Color('#9aa6a8') },
       sunDir: { value: SUN_DIR.clone() },
       sunColor: { value: new THREE.Color('#ffd09a') },
-      mountainFar: { value: new THREE.Color('#b98760') },
-      mountainNear: { value: new THREE.Color('#93654a') },
     }),
     [],
   )
@@ -315,7 +305,7 @@ float fbm(vec2 p) {
 }
 void main() {
   float along = vWorld.x + vWorld.z;
-  vec2 p = vec2(along * 0.045 - time * 0.35, vWorld.y * 0.09 - time * 0.12);
+  vec2 p = vec2(along * 0.03 - time * 0.25, vWorld.y * 0.035 - time * 0.08);
   float n = fbm(p + fbm(p * 0.7 + time * 0.05));
   float a = clamp(density * (0.55 + n), 0.0, 1.0) * vis;
   // thick near the ground, thinning into the sky (every layer, so no hard top edge)
@@ -329,10 +319,9 @@ void main() {
 
 /** Layers of rolling dust just past the map edge; the outermost one is opaque so nothing beyond shows. */
 const STORM_LAYERS = [
-  { out: 1.5, density: 0.35 },
-  { out: 5, density: 0.5 },
-  { out: 10, density: 0.7 },
-  { out: 18, density: 1.0 },
+  { out: 4, density: 0.25 },
+  { out: 12, density: 0.4 },
+  { out: 24, density: 0.6 },
 ]
 const STORM_H = 70
 

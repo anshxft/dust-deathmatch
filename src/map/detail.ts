@@ -43,6 +43,7 @@ function doorLeaves(def: BuildingDef): DoorLeaf[] {
 }
 
 const FURN = '#8a6a44'
+const FLOOR = '#9a8670'
 const FURN_DARK = '#7a6248'
 
 /** Ground-floor furniture: a table with two chairs in the room, and a tall shelf against a wall with no door (west is left to the stairs). */
@@ -50,9 +51,12 @@ function furniture(def: BuildingDef): Solid[] {
   const innerW = def.w - WALL_T * 2
   const innerD = def.d - WALL_T * 2
   if (innerW < 3 || innerD < 3) return []
+  // plank floor so the inside reads as a room, not the desert outside
+  const floor: Solid = { pos: [def.x, 0.015, def.z], size: [innerW + WALL_T, 0.03, innerD + WALL_T], color: FLOOR }
   const tx = def.x + innerW * 0.12
   const tz = def.z + innerD * 0.08
   const out: Solid[] = [
+    floor,
     { pos: [tx, 0.75, tz], size: [1.4, 0.08, 0.8], color: FURN },
     ...[-0.6, 0.6].flatMap((dx) => [-0.3, 0.3].map((dz): Solid => ({ pos: [tx + dx, 0.36, tz + dz], size: [0.07, 0.72, 0.07], color: FURN_DARK }))),
     ...[-0.75, 0.75].map((dz): Solid => ({ pos: [tx, 0.45, tz + dz], size: [0.45, 0.06, 0.45], color: FURN_DARK })),

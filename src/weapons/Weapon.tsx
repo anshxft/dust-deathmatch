@@ -65,17 +65,20 @@ function GunModel({ url, len }: { url: string; len: number }) {
 type V3 = [number, number, number]
 
 
-const SLEEVE = new THREE.MeshStandardMaterial({ color: '#6b4a32', roughness: 0.95 })
+const SLEEVE_2S = new THREE.MeshStandardMaterial({ color: '#6b4a32', roughness: 0.95, side: THREE.DoubleSide })
 const GLOVE = new THREE.MeshStandardMaterial({ color: '#4a3424', roughness: 0.8 })
-const ARM_GEO = new THREE.CylinderGeometry(0.038, 0.045, 1, 10)
+// open-ended: a capped cylinder's end disc used to fill the screen as a flat polygon when it reached the lens
+const ARM_GEO = new THREE.CylinderGeometry(0.038, 0.045, 1, 10, 1, true)
 const HAND_GEO = new THREE.BoxGeometry(0.07, 0.06, 0.11)
 const MAG_GEO = new THREE.BoxGeometry(0.035, 0.12, 0.07)
 const MAG_MAT = new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.5, metalness: 0.4 })
 
 /** Hand positions on each gun (viewmodel space, barrel along -Z) and the off-screen shoulders the arms run back to. */
 function handPoses(key: ModelKey, len: number): Array<{ hand: V3; shoulder: V3 }> {
-  const right: V3 = [0.22, -0.38, 0.55]
-  const left: V3 = [-0.26, -0.38, 0.4]
+  // shoulders sit below the view and in front of the camera (viewmodel space starts ~0.45 m ahead of it),
+  // so no part of an arm can ever reach the lens
+  const right: V3 = [0.2, -0.55, 0.28]
+  const left: V3 = [-0.24, -0.55, 0.22]
   if (key === 'knife') return [{ hand: [0, -0.03, 0.12], shoulder: right }]
   if (key === 'pistol' || key === 'heavy') {
     return [
@@ -116,7 +119,7 @@ function Hands({ modelKey, len }: { modelKey: ModelKey; len: number }) {
       {parts.map((p, i) => (
         // the support (second) hand is animated during reloads and carries the spare magazine
         <group key={i} name={i === 1 ? 'supportHand' : undefined}>
-          <mesh geometry={ARM_GEO} material={SLEEVE} position={p.armPos} quaternion={p.armQuat} scale={[1, p.armLen, 1]} />
+          <mesh geometry={ARM_GEO} material={SLEEVE_2S} position={p.armPos} quaternion={p.armQuat} scale={[1, p.armLen, 1]} />
           <mesh geometry={HAND_GEO} material={GLOVE} position={p.hand} quaternion={p.handQuat} />
           {i === 1 && <mesh name="spareMag" geometry={MAG_GEO} material={MAG_MAT} position={[p.hand[0], p.hand[1] + 0.07, p.hand[2]]} visible={false} />}
         </group>
@@ -484,7 +487,7 @@ export function Weapon({ player }: Props) {
     if (vm) {
       vm.position.copy(camera.position)
       vm.quaternion.copy(camera.quaternion)
-      const reloadDip = (modelKey ? 0 : 0.5) + reloadT.current * 0.1 + (sprinting ? 0.08 : drawLeft.current * 0.5)
+      const reloadDip = (modelKey ? 0 : 0.5) + reloadT.current * 0.03 + (sprinting ? 0.08 : drawLeft.current * 0.5)
       for (const k of MODEL_KEYS) {
         const m = models.current[k]
         if (m) m.visible = k === modelKey && !scoped && !dead
@@ -502,8 +505,8 @@ export function Weapon({ player }: Props) {
       // ADS: push the gun forward and keep it low so the receiver doesn't fill the screen
       vm.translateZ(-0.45 - 0.25 * a + kick.current * 0.04)
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
-      vm.rotateX(kick.current * 0.12 + reloadT.current * 0.3 + pose.slap * 0.08)
-      vm.rotateZ(reloadT.current * 0.55)
+      vm.rotateX(kick.current * 0.12 + reloadT.current * 0.05 + pose.slap * 0.06)
+      vm.rotateZ(reloadT.current * 0.08) // gun stays upright: the support hand does the work
       vm.translateY(pose.slap * 0.015)
       const model = modelKey ? models.current[modelKey] : null
       const hand = model?.getObjectByName('supportHand')

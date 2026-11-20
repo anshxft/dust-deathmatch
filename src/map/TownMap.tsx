@@ -6,6 +6,10 @@ import { CACTUS, TOWN_BARRIERS, TOWN_BOUNDS, TOWN_SOLIDS } from './town'
 import { TownDetail, BARREL, isWagon } from './TownDetail'
 import { surfaceFor, useSurfaceMaterial } from './materials'
 import { isPenetrable } from '../weapons/wallbang'
+import { terrainHeight } from './terrain'
+
+const GROUND_SIZE = 900
+const GROUND_SEGS = 150
 
 const unitBox = new THREE.BoxGeometry(1, 1, 1)
 
@@ -52,6 +56,14 @@ export function TownMap() {
   // ground runs well into the dust storm so its floor never ends in view
   const spanX = TOWN_BOUNDS.maxX - TOWN_BOUNDS.minX + 600
   const spanZ = TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ + 600
+  // one ground mesh: flat town, dunes past the edge, hills on the horizon (the collider stays a flat box)
+  const groundGeo = useMemo(() => {
+    const g = new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE, GROUND_SEGS, GROUND_SEGS).rotateX(-Math.PI / 2)
+    const pos = g.attributes.position
+    for (let i = 0; i < pos.count; i += 1) pos.setY(i, terrainHeight(pos.getX(i), pos.getZ(i)))
+    g.computeVertexNormals()
+    return g
+  }, [])
 
   return (
     <group name="world">
@@ -64,8 +76,7 @@ export function TownMap() {
           <CuboidCollider key={`b${i}`} args={[s.size[0] / 2, s.size[1] / 2, s.size[2] / 2]} position={s.pos} />
         ))}
       </RigidBody>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow name="ground">
-        <planeGeometry args={[spanX, spanZ]} />
+      <mesh geometry={groundGeo} receiveShadow name="ground">
         <primitive object={sand} attach="material" />
       </mesh>
       {/* street strip, slightly darker */}
