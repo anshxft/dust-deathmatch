@@ -62,6 +62,8 @@ export function TownMap() {
     const pos = g.attributes.position
     for (let i = 0; i < pos.count; i += 1) pos.setY(i, terrainHeight(pos.getX(i), pos.getZ(i)))
     g.computeVertexNormals()
+    // every bullet and bot sight line raycasts the ground: a BVH makes that ~log(n) instead of 45k triangle tests
+    g.computeBoundsTree()
     return g
   }, [])
 

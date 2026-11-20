@@ -9,9 +9,25 @@ import { CRATE_SIZE, CRATE_SPOTS } from './crateSpots'
 
 const REACH = 2.3
 
+const GLOW_TEX = (() => {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')
+  if (g) {
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+    grad.addColorStop(0, 'rgba(255,255,255,0.9)')
+    grad.addColorStop(0.35, 'rgba(255,255,255,0.35)')
+    grad.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, 64, 64)
+  }
+  return new THREE.CanvasTexture(c)
+})()
+
 function Crate({ index, state }: { index: number; state: CrateState }) {
   const lid = useRef<THREE.Mesh>(null)
-  const glow = useRef<THREE.PointLight>(null)
+  // a glowing billboard, not a point light: 12 real lights made every lit pixel in town pay for each crate
+  const glow = useRef<THREE.Sprite>(null)
   const [x, y, z] = CRATE_SPOTS[index]
   const color = state.tier ? LOOT[state.tier].color : '#ffd27a'
 
@@ -28,7 +44,8 @@ function Crate({ index, state }: { index: number; state: CrateState }) {
     }
     if (glow.current) {
       const base = state.status === 'closed' ? 0.6 + Math.sin(t * 2.5 + index) * 0.25 : state.status === 'opening' ? 2 + Math.sin(t * 20) : 3
-      glow.current.intensity = base
+      glow.current.material.opacity = Math.min(1, 0.25 + base * 0.2)
+      glow.current.scale.setScalar(1.1 + base * 0.35)
     }
   })
 
@@ -57,7 +74,9 @@ function Crate({ index, state }: { index: number; state: CrateState }) {
           <meshBasicMaterial color={color} />
         </mesh>
       )}
-      <pointLight ref={glow} position={[0, CRATE_SIZE + 0.5, 0]} color={color} distance={6} intensity={0.6} />
+      <sprite ref={glow} position={[0, CRATE_SIZE + 0.4, 0]}>
+        <spriteMaterial map={GLOW_TEX} color={color} transparent blending={THREE.AdditiveBlending} depthWrite={false} />
+      </sprite>
     </group>
   )
 }

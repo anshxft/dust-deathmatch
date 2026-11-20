@@ -22,7 +22,7 @@ export function detectQuality(): Quality {
 }
 
 export const QUALITY = {
-  high: { dust: 1400, tumbleweeds: 5, shadowMap: 4096, postFx: true, dpr: [1, 1.25] as [number, number] },
+  high: { dust: 1400, tumbleweeds: 5, shadowMap: 2048, postFx: true, dpr: [1, 1] as [number, number] },
   low: { dust: 400, tumbleweeds: 2, shadowMap: 2048, postFx: false, dpr: [0.7, 0.9] as [number, number] },
 } as const
 

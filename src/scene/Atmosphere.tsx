@@ -103,7 +103,7 @@ function makeSoftDot(): THREE.Texture {
   return new THREE.CanvasTexture(c)
 }
 
-const CLOUDS = 22
+const CLOUDS = 12
 const CLOUD_HALF = 25
 
 /** Big, faint dust clouds rolling along the ground with the wind. */
@@ -170,7 +170,7 @@ function DustClouds() {
   const seeds = useMemo(() => Array.from({ length: CLOUDS }, () => ({
     x: (Math.random() - 0.5) * CLOUD_HALF * 2,
     z: (Math.random() - 0.5) * CLOUD_HALF * 2,
-    size: 5 + Math.random() * 7,
+    size: 4 + Math.random() * 4,
     h: 0.4 + Math.random() * 1.1,
     k: 0.6 + Math.random() * 0.6,
   })), [])
@@ -418,7 +418,7 @@ function PostFx() {
   return (
     <EffectComposer multisampling={0}>
       {/* contact shadows in corners and where walls meet the ground */}
-      <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#2a1c10" halfRes quality="performance" />
+      <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#2a1c10" halfRes quality="performance" aoSamples={6} denoiseSamples={4} />
       <Sepia intensity={0.18} />
       <HueSaturation saturation={-0.08} hue={0.02} />
       <BrightnessContrast brightness={0.02} contrast={0.08} />
