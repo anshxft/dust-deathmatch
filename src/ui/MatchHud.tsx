@@ -28,7 +28,7 @@ export function TopBar() {
   const leaderKills = useMatch((m) => ranking(m)[0]?.kills ?? 0)
   const limit = useMatch((m) => m.killLimit)
   return (
-    <div className={`${panel} absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-4 rounded bg-black/45 px-4 py-1 text-sm`}>
+    <div data-hud="topbar" className={`${panel} absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-4 rounded bg-black/45 px-4 py-1 text-sm`}>
       <span className="text-lg font-bold">{fmt(timeLeft)}</span>
       <span>
         K {kills} · D {deaths}
@@ -48,7 +48,7 @@ export function LiveBoard() {
   const meIndex = rows.findIndex((r) => r.id === PLAYER_ID)
   const shown = meIndex >= 5 ? [...top, rows[meIndex]] : top
   return (
-    <div className="pointer-events-none absolute right-3 top-3 w-48 select-none overflow-hidden rounded-md border border-white/10 bg-black/45 font-ui text-[#f4ead8] backdrop-blur-sm">
+    <div data-hud="board" className="pointer-events-none absolute right-3 top-3 w-48 select-none overflow-hidden rounded-md border border-white/10 bg-black/45 font-ui text-[#f4ead8] backdrop-blur-sm">
       <div className="flex justify-between bg-white/5 px-2.5 py-1 text-[11px] uppercase tracking-[0.25em] text-[#c9b48f]">
         <span>Leaderboard</span>
         <span>K</span>
@@ -78,7 +78,7 @@ export function KillFeed() {
   }, [])
   const name = (id: string) => scores[id]?.name ?? id
   return (
-    <div className={`${panel} absolute right-3 top-48 flex flex-col items-end gap-1 text-xs`}>
+    <div data-hud="feed" className={`${panel} absolute right-3 top-48 flex flex-col items-end gap-1 text-xs`}>
       {feed
         .filter((f) => Math.max(now, f.at) - f.at < FEED_SHOW_MS)
         .map((f) => (

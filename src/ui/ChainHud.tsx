@@ -23,7 +23,7 @@ export function ChainBadge() {
         : `Offline practice${reason ? ` · ${reason}` : ' (not verified)'}`
   const color = mode === 'online' ? '#7fd17a' : mode === 'checking' ? '#ffd34d' : '#ffb35a'
   return (
-    <div className="pointer-events-none absolute left-3 top-3 rounded bg-black/45 px-2 py-1 font-mono text-xs" style={{ color }}>
+    <div data-hud="badge" className="pointer-events-none absolute left-3 top-3 rounded bg-black/45 px-2 py-1 font-mono text-xs" style={{ color }}>
       ● {label}
     </div>
   )
@@ -66,7 +66,7 @@ export function BountyBanner() {
   const round = bountyRound(elapsed, duration)
   const buff = buffSecondsLeft()
   return (
-    <div className="pointer-events-none absolute left-1/2 top-12 -translate-x-1/2 text-center font-mono text-xs text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
+    <div data-hud="bounty" className="pointer-events-none absolute left-1/2 top-12 -translate-x-1/2 text-center font-mono text-xs text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
       <div className="opacity-80">
         Bounty round {round + 1}/{BOUNTY_ROUNDS} · one of you is marked — nobody knows who
       </div>

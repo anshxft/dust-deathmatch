@@ -17,3 +17,15 @@ body,
 
 /* phones: no pull-to-refresh, tap flash or long-press text selection while playing */
 html, body, #root { overflow-x: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+
+/* phones: shrink the desktop HUD and pin it to the edges so the middle of the screen stays clear */
+html.touch [data-hud='weaponbar'],
+html.touch [data-hud='badge'],
+html.touch [data-hud='bounty'] { display: none; }
+html.touch [data-hud='radar'] { top: 8px; left: 8px; transform: scale(0.55); transform-origin: top left; opacity: 0.85; }
+html.touch [data-hud='health'] { top: 96px; left: 10px; bottom: auto; transform: scale(0.6); transform-origin: top left; }
+html.touch [data-hud='topbar'] { top: 4px; transform: translateX(-50%) scale(0.78); transform-origin: top center; }
+html.touch [data-hud='board'] { top: 6px; right: 6px; transform: scale(0.62); transform-origin: top right; }
+html.touch [data-hud='feed'] { top: 104px; right: 6px; transform: scale(0.7); transform-origin: top right; }
+html.touch [data-hud='ammo'] { top: 150px; right: 10px; bottom: auto; transform: scale(0.5); transform-origin: top right; }
+html.touch [data-hud='toast'] { top: 42px; left: 50%; bottom: auto; transform: translateX(-50%) scale(0.8); }

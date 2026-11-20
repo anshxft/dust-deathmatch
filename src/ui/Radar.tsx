@@ -69,5 +69,5 @@ export function Radar() {
     id = requestAnimationFrame(draw)
     return () => cancelAnimationFrame(id)
   }, [])
-  return <canvas ref={ref} width={SIZE} height={SIZE} className="pointer-events-none absolute left-3 top-11" />
+  return <canvas data-hud="radar" ref={ref} width={SIZE} height={SIZE} className="pointer-events-none absolute left-3 top-11" />
 }

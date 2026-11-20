@@ -41,7 +41,7 @@ export function ScopeOverlay() {
 
 export function WeaponBar({ active, name, slots }: { active: number; name: string; slots: string[] }) {
   return (
-    <div className="pointer-events-none absolute bottom-6 left-8 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
+    <div data-hud="weaponbar" className="pointer-events-none absolute bottom-6 left-8 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
       <div className="mb-1 text-2xl font-bold uppercase tracking-wider">{name}</div>
       <div className="flex gap-2 text-xs">
         {slots.map((label, i) => (
@@ -82,7 +82,7 @@ export function HitMarker({ kind, at }: { kind: HitKind | null; at: number }) {
 
 export function AmmoCounter({ ammo, mag, isReloading }: { ammo: number; mag: number; isReloading: boolean }) {
   return (
-    <div className="pointer-events-none absolute bottom-6 right-8 select-none text-right font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
+    <div data-hud="ammo" className="pointer-events-none absolute bottom-6 right-8 select-none text-right font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
       <span className="text-5xl font-bold">{isReloading ? '--' : ammo}</span>
       <span className="ml-2 text-xl opacity-70">/ {mag}</span>
       {isReloading && <div className="text-sm uppercase tracking-widest opacity-80">reloading</div>}
@@ -100,7 +100,7 @@ function PickupToast({ pickup }: { pickup: { label: string; at: number } | null 
   }, [pickup])
   if (!on || !pickup) return null
   return (
-    <div className="pointer-events-none absolute bottom-44 left-8 rounded-sm border-l-2 border-[#7fd17a] bg-black/55 px-3 py-1.5 font-mono text-sm text-[#f4ead8]">
+    <div data-hud="toast" className="pointer-events-none absolute bottom-44 left-8 rounded-sm border-l-2 border-[#7fd17a] bg-black/55 px-3 py-1.5 font-mono text-sm text-[#f4ead8]">
       + {pickup.label}
     </div>
   )
@@ -109,7 +109,7 @@ function PickupToast({ pickup }: { pickup: { label: string; at: number } | null 
 function HealthBar({ hp, helmet }: { hp: number; helmet: boolean }) {
   const color = hp > MAX_HP / 2 ? '#7fd17a' : hp > MAX_HP / 4 ? '#ffd34d' : '#ff5a4a'
   return (
-    <div className="pointer-events-none absolute bottom-24 left-8 w-48 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
+    <div data-hud="health" className="pointer-events-none absolute bottom-24 left-8 w-48 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
       <div className="mb-1 flex items-baseline gap-3 text-3xl font-bold">
         {hp}
         {hp > MAX_HP && <span className="text-xs font-normal tracking-widest text-[#6fb3ff]">ARMOR</span>}
