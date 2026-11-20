@@ -22,6 +22,7 @@ The private key goes **only** in the host's secret environment settings. Never c
    | `SEPOLIA_RPC_URL` | optional, e.g. an Infura/Alchemy Sepolia URL |
    | `HOST` | `0.0.0.0` |
    | `DUSTLOOT_ADDRESS` | `0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219` |
+   | `DUSTVAULT_ADDRESS` | `0x5eb0C83Ad703da94885B7875f0AE2DaAbCAbB1a4` (lobby vault; omit to disable `/vault`) |
    | `ALLOWED_ORIGINS` | your Vercel URL, e.g. `https://dust-deathmatch.vercel.app` (fill after step 2, then redeploy) |
    | `MAX_MATCHES_PER_HOUR` | optional, default 20 |
    | `MAX_CRATES_PER_MATCH` | optional, default 16 |
