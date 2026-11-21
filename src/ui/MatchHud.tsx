@@ -206,10 +206,25 @@ function setParam(key: string, value: string) {
 const LOCK_RETRY_MS = 1200
 let lockFailed: ((failed: boolean) => void) | null = null
 
+/**
+ * Phones: take the whole screen and hold landscape. Must run inside the tap that starts play.
+ * iPhone Safari has no element fullscreen; there the home-screen app (manifest) gives the full screen.
+ */
+function goFullscreen() {
+  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
+  if (document.fullscreenElement) return
+  const req = el.requestFullscreen?.bind(el) ?? el.webkitRequestFullscreen?.bind(el)
+  if (!req) return
+  Promise.resolve(req({ navigationUI: 'hide' } as FullscreenOptions))
+    .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+    .catch(() => {}) // refused (e.g. no gesture): keep playing in the browser frame
+}
+
 /** Grab the mouse on the game canvas. Chrome refuses for ~1 s after Esc, so retry once, then ask for another click. */
 function lockPointer() {
   // phones have no pointer lock: the on-screen controls take over instead
   if (isTouchDevice()) {
+    goFullscreen()
     setTouchPlaying(true)
     return
   }

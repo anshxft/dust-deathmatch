@@ -12,7 +12,7 @@ import { CAMO } from '../bots/BotModel'
  * `frame` is the gun's world rotation so the hands tilt, recoil and bob with it;
  * `reach` (0..1) is how far the support hand has left the gun to work the magazine.
  */
-export type ArmTargets = { right: THREE.Vector3 | null; left: THREE.Vector3 | null; frame: THREE.Quaternion | null; reach: number }
+export type ArmTargets = { right: THREE.Vector3 | null; left: THREE.Vector3 | null; frame: THREE.Quaternion | null; reach: number; scale: number }
 export type ArmsUpdate = (camera: THREE.Camera, targets: ArmTargets, visible: boolean) => void
 
 /** Shoulders sit just below the eye, slightly ahead, in camera space. */
@@ -23,19 +23,19 @@ const ARM_SCALE = 1.35
 const GRIP_FRAME = {
   // right hand: palm against the right of the pistol grip, fingers forward and down, curling round its front
   R: { fingers: new THREE.Vector3(-0.15, -0.45, -1), palm: new THREE.Vector3(-1, 0, 0) },
-  L: { fingers: new THREE.Vector3(0.9, 0.1, -0.4), palm: new THREE.Vector3(0.1, 1, 0) },
+  L: { fingers: new THREE.Vector3(0.4, 0.1, -0.9), palm: new THREE.Vector3(0.1, 1, 0) },
 }
 /** Support hand while it works the magazine and bolt: turned in toward the gun, fingers up. */
 const REACH_FRAME = { fingers: new THREE.Vector3(0.3, 0.8, -0.5), palm: new THREE.Vector3(1, 0.1, 0.2) }
 /** Finger curl per joint (radians) around the grip, and a lighter thumb. */
 const TUNE = {
-  curl: 0.8,
+  curl: 0.7,
   thumb: 0.4,
   palmLen: 0.06,
   palmDepth: 0.03,
   /** nudge each hand from its anchor onto the gun, camera space */
   shoulder: SHOULDER_OFFSET,
-  off: { R: new THREE.Vector3(0.05, 0.02, 0), L: new THREE.Vector3(0, 0, 0) } as Record<'R' | 'L', THREE.Vector3>,
+  off: { R: new THREE.Vector3(0.05, 0.02, 0), L: new THREE.Vector3(-0.015, 0, 0) } as Record<'R' | 'L', THREE.Vector3>,
 }
 const FINGERS = ['index', 'middle', 'ring', 'pinky']
 /** Elbows bend down and outward. */
@@ -220,7 +220,9 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
       const { root, arms } = rig
       root.visible = visible
       if (!visible) return
-      root.position.copy(TUNE.shoulder).applyQuaternion(camera.quaternion).add(camera.position)
+      // the arms scale with the viewmodel so they stay the same size on screen while zoomed
+      root.scale.setScalar(ARM_SCALE * targets.scale)
+      root.position.copy(TUNE.shoulder).multiplyScalar(targets.scale).applyQuaternion(camera.quaternion).add(camera.position)
       root.quaternion.copy(camera.quaternion)
       root.updateMatrixWorld(true)
       // hands live in the gun's frame, so they roll, kick and sway with it
@@ -234,7 +236,7 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
         const palm = GRIP_FRAME[s].palm.clone().lerp(REACH_FRAME.palm, reach)
         const n = palm.sub(f.clone().multiplyScalar(palm.dot(f))).normalize()
         // the palm (not the wrist) sits on the anchor: wrist sits back along the fingers and out behind the palm
-        const local = TUNE.off[s].clone().multiplyScalar(1 - reach).addScaledVector(f, -TUNE.palmLen).addScaledVector(n, -TUNE.palmDepth)
+        const local = TUNE.off[s].clone().multiplyScalar(1 - reach).addScaledVector(f, -TUNE.palmLen).addScaledVector(n, -TUNE.palmDepth).multiplyScalar(targets.scale)
         const target = anchor.clone().add(local.applyQuaternion(frameQ))
         arm.ctrl.position.copy(arm.ctrl.parent ? arm.ctrl.parent.worldToLocal(target.clone()) : target)
         const want = basis(f, n).premultiply(new THREE.Matrix4().makeRotationFromQuaternion(frameQ))
@@ -255,12 +257,14 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
         // two-bone IK: shoulder -> elbow -> wrist, elbow bent toward the pole
         const S = arm.up.getWorldPosition(new THREE.Vector3())
         const toT = target.clone().sub(S)
-        const d = THREE.MathUtils.clamp(toT.length(), Math.abs(arm.a - arm.b) + 1e-3, arm.a + arm.b - 1e-3)
+        const a = arm.a * targets.scale
+        const b = arm.b * targets.scale
+        const d = THREE.MathUtils.clamp(toT.length(), Math.abs(a - b) + 1e-3, a + b - 1e-3)
         const dir = toT.normalize()
-        const cosA = (arm.a * arm.a + d * d - arm.b * arm.b) / (2 * arm.a * d)
+        const cosA = (a * a + d * d - b * b) / (2 * a * d)
         const pole = POLE[s].clone().applyQuaternion(camera.quaternion)
         const perp = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize()
-        const elbow = S.clone().addScaledVector(dir, arm.a * cosA).addScaledVector(perp, arm.a * Math.sqrt(Math.max(0, 1 - cosA * cosA)))
+        const elbow = S.clone().addScaledVector(dir, a * cosA).addScaledVector(perp, a * Math.sqrt(Math.max(0, 1 - cosA * cosA)))
         aimBone(arm.up, arm.fore, elbow)
         aimBone(arm.fore, arm.foreEnd, target)
         if (import.meta.env.DEV) (arm as unknown as { lastTarget?: THREE.Vector3 }).lastTarget = target.clone()

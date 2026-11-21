@@ -23,6 +23,10 @@ import { MAX_PIERCES, WALLBANG_MULT } from './wallbang'
 
 type Props = { player: RefObject<PlayerHandle | null> }
 
+/** Field of view the gun and arms are drawn for, whatever the world camera is doing. */
+const VIEWMODEL_FOV = 75
+const VM_TAN = Math.tan((VIEWMODEL_FOV * Math.PI) / 360)
+
 const DECALS = 64
 const PUFFS = 24
 const MUZZLE_SEC = 0.05
@@ -612,6 +616,11 @@ export function Weapon({ player }: Props) {
         const mag = hand.getObjectByName('spareMag')
         if (mag) mag.visible = pose.magInHand
       }
+      // viewmodel FOV: zooming (aim) or widening (sprint) the world camera must not blow the gun up or
+      // shrink it. Scaling the whole viewmodel about the eye keeps its on-screen size fixed at VIEWMODEL_FOV.
+      const vmScale = camera instanceof THREE.PerspectiveCamera ? Math.tan((camera.fov * Math.PI) / 360) / VM_TAN : 1
+      vm.position.sub(camera.position).multiplyScalar(vmScale).add(camera.position)
+      vm.scale.setScalar(vmScale)
       // realistic arms: both hands follow the (invisible) anchors, so reloads move the real hand too
       const update = armsApi.current
       if (update) {
@@ -625,6 +634,7 @@ export function Weapon({ player }: Props) {
             left: support ? support.getWorldPosition(new THREE.Vector3()) : null,
             frame: vm.getWorldQuaternion(new THREE.Quaternion()),
             reach: Math.min(1, pose.handOut + pose.bolt),
+            scale: vmScale,
           },
           !!model && !scoped && !dead,
         )
