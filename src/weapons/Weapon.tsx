@@ -5,6 +5,7 @@ import { MOVE } from '../player/movement'
 import { RELOAD_CUES, reloadPose } from './reloadPose'
 import { registerTracer } from './fxBus'
 import { ViewArms, type ArmsUpdate } from './ViewArms'
+import { dressGun, makeRail } from './gunLook'
 import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
 import { sfx } from '../audio/sfx'
@@ -70,7 +71,18 @@ function makeRedDot(): THREE.Group {
   return g
 }
 
-function GunModel({ url, len, sightKey }: { url: string; len: number; sightKey?: ModelKey }) {
+/** The pack guns are drawn pencil-thin; first-person guns read chunkier (width, height) so they hold the screen. */
+const BULK: Record<ModelKey, [number, number]> = {
+  rifle: [1.5, 1.12],
+  smg: [1.45, 1.1],
+  sniper: [1.4, 1.08],
+  shotgun: [1.45, 1.1],
+  pistol: [1.3, 1.05],
+  heavy: [1.3, 1.05],
+  knife: [1, 1],
+}
+
+function GunModel({ url, len, modelKey, sightKey }: { url: string; len: number; modelKey: ModelKey; sightKey?: ModelKey }) {
   const { scene } = useGLTF(url)
   const obj = useMemo(() => {
     const g = scene.clone()
@@ -81,22 +93,28 @@ function GunModel({ url, len, sightKey }: { url: string; len: number; sightKey?:
     const size = box.getSize(new THREE.Vector3())
     g.position.sub(box.getCenter(new THREE.Vector3()))
     const scale = len / Math.max(size.x, size.y, size.z)
-    holder.scale.setScalar(scale)
+    dressGun(g, scale)
+    const [bx, by] = BULK[modelKey]
+    holder.scale.set(scale * bx, scale * by, scale)
     if (sightKey) {
-      // sight sits on top of the receiver, a little behind the middle
-      const top = (size.y * scale) / 2
+      // sight sits on a short rail on top of the receiver, a little behind the middle
+      const top = (size.y * scale * by) / 2
+      const mount = new THREE.Group()
+      mount.scale.set(1 / (scale * bx), 1 / (scale * by), 1 / scale) // undo the bulk so the sight stays true
+      mount.position.set(0, size.y / 2, (len * 0.08) / scale)
+      const rail = makeRail(Math.min(0.12, len * 0.35))
       const sight = makeRedDot()
-      sight.scale.setScalar(1 / scale)
-      sight.position.set(0, top / scale, (len * 0.08) / scale)
-      holder.add(sight)
-      DOT_HEIGHT[sightKey] = top + 0.019
+      sight.position.y = 0.007
+      mount.add(rail, sight)
+      holder.add(mount)
+      DOT_HEIGHT[sightKey] = top + 0.007 + 0.019
     }
     holder.traverse((o) => {
       o.layers.set(VIEWMODEL_LAYER)
       ;(o as THREE.Mesh).raycast = () => {}
     })
     return holder
-  }, [scene, len, sightKey])
+  }, [scene, len, modelKey, sightKey])
   return <primitive object={obj} />
 }
 
@@ -574,10 +592,10 @@ export function Weapon({ player }: Props) {
       vm.translateX(Math.sin(bobT.current) * bob)
       vm.translateY(-Math.abs(Math.cos(bobT.current)) * bob * 0.8)
       vm.rotateZ(Math.sin(bobT.current) * bob * 1.4)
-      vm.translateX(0.17 * (1 - a))
+      vm.translateX(0.14 * (1 - a))
       // aiming lowers the gun so the red dot (or the iron sights) lands on the screen centre
       const aimY = modelKey && DOT_HEIGHT[modelKey] !== undefined ? -(DOT_HEIGHT[modelKey] as number) : -0.112
-      vm.translateY(THREE.MathUtils.lerp(-0.175, aimY, a) - reloadDip)
+      vm.translateY(THREE.MathUtils.lerp(-0.165, aimY, a) - reloadDip)
       // ADS: push the gun forward and keep it low so the receiver doesn't fill the screen
       vm.translateZ(-0.45 - 0.25 * a + kick.current * 0.04)
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
@@ -620,7 +638,7 @@ export function Weapon({ player }: Props) {
     <group ref={viewmodel}>
       {MODEL_KEYS.map((k) => (
         <group key={k} ref={(o) => { models.current[k] = o }} visible={k === 'rifle'}>
-          <GunModel url={GUN_MODELS[k].url} len={GUN_MODELS[k].len} sightKey={RED_DOT.includes(k) ? k : undefined} />
+          <GunModel url={GUN_MODELS[k].url} len={GUN_MODELS[k].len} modelKey={k} sightKey={RED_DOT.includes(k) ? k : undefined} />
           <Hands modelKey={k} len={GUN_MODELS[k].len} />
         </group>
       ))}
