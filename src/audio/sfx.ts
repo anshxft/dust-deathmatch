@@ -1,7 +1,7 @@
 import { getSettings } from '../ui/settings'
 
 /** Procedural placeholder sounds (WebAudio). Self-made, no asset files. Replace with recorded CC0 sounds in polish. */
-export type SfxName = 'shot' | 'shot_pistol' | 'shot_heavy' | 'shot_sniper' | 'shot_smg' | 'shot_shotgun' | 'tail' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch' | 'boom' | 'pop' | 'wind'
+export type SfxName = 'shot' | 'shot_pistol' | 'shot_heavy' | 'shot_sniper' | 'shot_smg' | 'shot_shotgun' | 'tail' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch' | 'boom' | 'pop' | 'wind' | 'mag_out' | 'mag_in' | 'bolt' | 'clip' | 'pump'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
@@ -56,6 +56,11 @@ const SAMPLE: Partial<Record<SfxName, [file: string, rate: number]>> = {
   shot_heavy: ['heavy', 1],
   shot_sniper: ['sniper', 1],
   shot_shotgun: ['shotgun', 1],
+  mag_out: ['reload_magout', 1],
+  mag_in: ['reload_magin', 1],
+  bolt: ['reload_bolt', 1],
+  clip: ['reload_clip', 1],
+  pump: ['reload_pump', 1],
 }
 const buffers = new Map<string, AudioBuffer>()
 let loading = false

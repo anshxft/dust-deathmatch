@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MOVE } from '../player/movement'
-import { reloadPose } from './reloadPose'
+import { RELOAD_CUES, reloadPose } from './reloadPose'
 import { registerTracer } from './fxBus'
 import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
@@ -102,11 +102,18 @@ function GunModel({ url, len, sightKey }: { url: string; len: number; sightKey?:
 type V3 = [number, number, number]
 
 
-const SLEEVE_2S = new THREE.MeshStandardMaterial({ color: '#6b4a32', roughness: 0.95, side: THREE.DoubleSide })
-const GLOVE = new THREE.MeshStandardMaterial({ color: '#4a3424', roughness: 0.8 })
+const SLEEVE_2S = new THREE.MeshStandardMaterial({ color: '#4a4d3a', roughness: 0.95, side: THREE.DoubleSide })
+const SKIN_2S = new THREE.MeshStandardMaterial({ color: '#c08a64', roughness: 0.7, side: THREE.DoubleSide })
+const GLOVE = new THREE.MeshStandardMaterial({ color: '#232322', roughness: 0.75 })
+const GLOVE_PAD = new THREE.MeshStandardMaterial({ color: '#3a3936', roughness: 0.6 })
+/** share of the arm from the wrist that is bare forearm; the rest is sleeve */
+const FOREARM_SHARE = 0.55
+const PALM_GEO = new THREE.BoxGeometry(0.075, 0.03, 0.08)
+const FINGER_GEO = new THREE.BoxGeometry(0.016, 0.017, 0.05)
+const THUMB_GEO = new THREE.BoxGeometry(0.018, 0.018, 0.045)
+const CUFF_GEO = new THREE.CylinderGeometry(0.043, 0.043, 0.03, 10, 1, true)
 // open-ended: a capped cylinder's end disc used to fill the screen as a flat polygon when it reached the lens
 const ARM_GEO = new THREE.CylinderGeometry(0.038, 0.045, 1, 10, 1, true)
-const HAND_GEO = new THREE.BoxGeometry(0.07, 0.06, 0.11)
 const MAG_GEO = new THREE.BoxGeometry(0.035, 0.12, 0.07)
 const MAG_MAT = new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.5, metalness: 0.4 })
 
@@ -138,10 +145,14 @@ function Hands({ modelKey, len }: { modelKey: ModelKey; len: number }) {
       const sh = new THREE.Vector3(...shoulder)
       const wrist = h.clone().add(sh.clone().sub(h).normalize().multiplyScalar(0.06))
       const dir = sh.clone().sub(wrist)
+      const elbow = wrist.clone().addScaledVector(dir, FOREARM_SHARE)
       return {
-        armPos: wrist.clone().add(sh).multiplyScalar(0.5).toArray() as V3,
+        forePos: wrist.clone().add(elbow).multiplyScalar(0.5).toArray() as V3,
+        sleevePos: elbow.clone().add(sh).multiplyScalar(0.5).toArray() as V3,
+        cuffPos: wrist.clone().addScaledVector(dir.clone().normalize(), 0.015).toArray() as V3,
         armQuat: new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize()),
-        armLen: dir.length(),
+        foreLen: dir.length() * FOREARM_SHARE,
+        sleeveLen: dir.length() * (1 - FOREARM_SHARE),
         hand,
         handQuat: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), sh.clone().sub(h).normalize()),
       }
@@ -156,8 +167,18 @@ function Hands({ modelKey, len }: { modelKey: ModelKey; len: number }) {
       {parts.map((p, i) => (
         // the support (second) hand is animated during reloads and carries the spare magazine
         <group key={i} name={i === 1 ? 'supportHand' : undefined}>
-          <mesh geometry={ARM_GEO} material={SLEEVE_2S} position={p.armPos} quaternion={p.armQuat} scale={[1, p.armLen, 1]} />
-          <mesh geometry={HAND_GEO} material={GLOVE} position={p.hand} quaternion={p.handQuat} />
+          {/* bare forearm, sleeve toward the elbow, glove cuff at the wrist */}
+          <mesh geometry={ARM_GEO} material={SKIN_2S} position={p.forePos} quaternion={p.armQuat} scale={[0.9, p.foreLen, 0.9]} />
+          <mesh geometry={ARM_GEO} material={SLEEVE_2S} position={p.sleevePos} quaternion={p.armQuat} scale={[1.15, p.sleeveLen, 1.15]} />
+          <mesh geometry={CUFF_GEO} material={GLOVE} position={p.cuffPos} quaternion={p.armQuat} />
+          {/* gloved hand: palm, four curled fingers wrapping the grip, thumb along the side */}
+          <group position={p.hand} quaternion={p.handQuat}>
+            <mesh geometry={PALM_GEO} material={GLOVE} />
+            {[-0.027, -0.009, 0.009, 0.027].map((x) => (
+              <mesh key={x} geometry={FINGER_GEO} material={GLOVE_PAD} position={[x, -0.02, -0.05]} rotation={[-1.0, 0, 0]} />
+            ))}
+            <mesh geometry={THUMB_GEO} material={GLOVE} position={[0.045, 0.004, -0.02]} rotation={[0, -0.6, 0]} />
+          </group>
           {i === 1 && <mesh name="spareMag" geometry={MAG_GEO} material={MAG_MAT} position={[p.hand[0], p.hand[1] + 0.07, p.hand[2]]} visible={false} />}
         </group>
       ))}
@@ -216,6 +237,7 @@ export function Weapon({ player }: Props) {
   const aimBlend = useRef(0)
   const punch = useRef({ y: 0, p: 0 })
   const bobT = useRef(0)
+  const lastRp = useRef(0)
   const muzzle = useRef(0)
   const viewmodel = useRef<THREE.Group>(null)
   const flash = useRef<THREE.Sprite>(null)
@@ -421,7 +443,6 @@ export function Weapon({ player }: Props) {
       const { state, shots } = tickGun(before, spec, gunDt(rawDt), inp.fire && ready && !sprinting, inp.reload)
       guns.current[gunId] = state
       reloading = state.reloadLeft > 0
-      if (reloading && before.reloadLeft === 0) sfx.play('reload')
       spread = spreadFor(spec, pl.getSpeed(), pl.isOnGround(), pl.isCrouching() || pl.isProne(), pl.isWalking()) * (aiming ? spec.aimSpreadMult : 1)
       scoped = gunId === 'sniper' && aimBlend.current > 0.7
       for (let s = 0; s < shots; s += 1) {
@@ -523,6 +544,15 @@ export function Weapon({ player }: Props) {
     reloadT.current = reloading ? Math.min(1, reloadT.current + dt * 6) : Math.max(0, reloadT.current - dt * 6)
     const rp = gunId && reloading ? 1 - guns.current[gunId].reloadLeft / GUNS[gunId].spec.reloadSec : 0
     const pose = reloadPose(rp)
+    // reload sounds land on the motion: magazine out, magazine in, bolt / slide / pump
+    if (gunId && reloading) {
+      const cue = (at: number) => lastRp.current < at && rp >= at
+      const pistol = gunId === 'pistol' || gunId === 'heavy'
+      if (cue(RELOAD_CUES.magOut) && gunId !== 'shotgun') sfx.play('mag_out', 0.9)
+      if (cue(RELOAD_CUES.magIn)) sfx.play(gunId === 'shotgun' ? 'clip' : pistol ? 'clip' : 'mag_in', 0.9)
+      if (cue(RELOAD_CUES.bolt)) sfx.play(gunId === 'shotgun' ? 'pump' : 'bolt', 0.9)
+    }
+    lastRp.current = reloading ? rp : 0
     kick.current = Math.max(0, kick.current - dt * 14)
 
     const vm = viewmodel.current
@@ -549,13 +579,16 @@ export function Weapon({ player }: Props) {
       // ADS: push the gun forward and keep it low so the receiver doesn't fill the screen
       vm.translateZ(-0.45 - 0.25 * a + kick.current * 0.04)
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
-      vm.rotateX(kick.current * 0.12 + reloadT.current * 0.05 + pose.slap * 0.06)
-      vm.rotateZ(reloadT.current * 0.08) // gun stays upright: the support hand does the work
+      // reload: cant the gun toward you, the support hand does the work, a jolt on the slap and the bolt
+      vm.rotateX(kick.current * 0.12 + pose.tilt * 0.12 + pose.slap * 0.06 - pose.bolt * 0.03)
+      vm.rotateZ(pose.tilt * 0.38)
+      vm.rotateY(pose.tilt * 0.18)
       vm.translateY(pose.slap * 0.015)
       const model = modelKey ? models.current[modelKey] : null
       const hand = model?.getObjectByName('supportHand')
       if (hand) {
-        hand.position.set(-pose.handOut * 0.05, -pose.handOut * 0.2, pose.handOut * 0.12)
+        // drop to the mag well, then up to the bolt (rifles) or over the slide (pistols) and pull back
+        hand.position.set(-pose.handOut * 0.05 + pose.bolt * 0.07, -pose.handOut * 0.2 + pose.bolt * 0.09, pose.handOut * 0.12 + pose.bolt * 0.16)
         const mag = hand.getObjectByName('spareMag')
         if (mag) mag.visible = pose.magInHand
       }

@@ -28,3 +28,9 @@
 
 ## Props (public/models/props)
 - Cacti and wagons cut from "CC0 ASSET PACK - OLD WEST TOWN" by NaiveGoblin, CC0 — https://naivegoblin.itch.io/old-west-asset-pack (extracted with scripts/extract-props.mjs)
+
+## Reload sounds (public/sounds/reload_*.ogg)
+- `reload_magout`, `reload_magin`: cut from "assaultriflereload1.wav" in "Gun Reload Sounds" (OpenGameArt, CC0) — https://opengameart.org/content/gun-reload-sounds
+- `reload_bolt`: cut from "gunreload1.wav", same pack, CC0
+- `reload_pump`: "shotguncock.wav", same pack, CC0
+- `reload_clip`: "clipload1.wav" from "Gun Reload Sound Effects" (OpenGameArt, CC0) — https://opengameart.org/content/gun-reload-sound-effects
