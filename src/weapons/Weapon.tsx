@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { MOVE } from '../player/movement'
 import { RELOAD_CUES, reloadPose } from './reloadPose'
 import { registerTracer } from './fxBus'
+import { ViewArms, type ArmsUpdate } from './ViewArms'
 import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
 import { sfx } from '../audio/sfx'
@@ -168,11 +169,11 @@ function Hands({ modelKey, len }: { modelKey: ModelKey; len: number }) {
         // the support (second) hand is animated during reloads and carries the spare magazine
         <group key={i} name={i === 1 ? 'supportHand' : undefined}>
           {/* bare forearm, sleeve toward the elbow, glove cuff at the wrist */}
-          <mesh geometry={ARM_GEO} material={SKIN_2S} position={p.forePos} quaternion={p.armQuat} scale={[0.9, p.foreLen, 0.9]} />
-          <mesh geometry={ARM_GEO} material={SLEEVE_2S} position={p.sleevePos} quaternion={p.armQuat} scale={[1.15, p.sleeveLen, 1.15]} />
-          <mesh geometry={CUFF_GEO} material={GLOVE} position={p.cuffPos} quaternion={p.armQuat} />
+          <mesh visible={false} geometry={ARM_GEO} material={SKIN_2S} position={p.forePos} quaternion={p.armQuat} scale={[0.9, p.foreLen, 0.9]} />
+          <mesh visible={false} geometry={ARM_GEO} material={SLEEVE_2S} position={p.sleevePos} quaternion={p.armQuat} scale={[1.15, p.sleeveLen, 1.15]} />
+          <mesh visible={false} geometry={CUFF_GEO} material={GLOVE} position={p.cuffPos} quaternion={p.armQuat} />
           {/* gloved hand: palm, four curled fingers wrapping the grip, thumb along the side */}
-          <group position={p.hand} quaternion={p.handQuat}>
+          <group name={i === 0 ? 'gripAnchor' : 'supportAnchor'} position={p.hand} quaternion={p.handQuat} visible={false}>
             <mesh geometry={PALM_GEO} material={GLOVE} />
             {[-0.027, -0.009, 0.009, 0.027].map((x) => (
               <mesh key={x} geometry={FINGER_GEO} material={GLOVE_PAD} position={[x, -0.02, -0.05]} rotation={[-1.0, 0, 0]} />
@@ -238,6 +239,7 @@ export function Weapon({ player }: Props) {
   const punch = useRef({ y: 0, p: 0 })
   const bobT = useRef(0)
   const lastRp = useRef(0)
+  const armsApi = useRef<ArmsUpdate | null>(null)
   const muzzle = useRef(0)
   const viewmodel = useRef<THREE.Group>(null)
   const flash = useRef<THREE.Sprite>(null)
@@ -592,10 +594,24 @@ export function Weapon({ player }: Props) {
         const mag = hand.getObjectByName('spareMag')
         if (mag) mag.visible = pose.magInHand
       }
+      // realistic arms: both hands follow the (invisible) anchors, so reloads move the real hand too
+      const update = armsApi.current
+      if (update) {
+        vm.updateMatrixWorld(true)
+        const grip = model?.getObjectByName('gripAnchor')
+        const support = model?.getObjectByName('supportAnchor')
+        update(
+          camera,
+          { right: grip ? grip.getWorldPosition(new THREE.Vector3()) : null, left: support ? support.getWorldPosition(new THREE.Vector3()) : null },
+          !!model && !scoped && !dead,
+        )
+      }
     }
   })
 
   return (
+    <>
+    <ViewArms api={armsApi} />
     <group ref={viewmodel}>
       {MODEL_KEYS.map((k) => (
         <group key={k} ref={(o) => { models.current[k] = o }} visible={k === 'rifle'}>
@@ -607,6 +623,7 @@ export function Weapon({ player }: Props) {
         <spriteMaterial map={flashMap} blending={THREE.AdditiveBlending} depthWrite={false} transparent />
       </sprite>
     </group>
+    </>
   )
 }
 

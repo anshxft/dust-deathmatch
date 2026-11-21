@@ -34,3 +34,6 @@
 - `reload_bolt`: cut from "gunreload1.wav", same pack, CC0
 - `reload_pump`: "shotguncock.wav", same pack, CC0
 - `reload_clip`: "clipload1.wav" from "Gun Reload Sound Effects" (OpenGameArt, CC0) — https://opengameart.org/content/gun-reload-sound-effects
+
+## First-person arms
+- "FPS arms (rigged only)" by para — CC0 — https://opengameart.org/content/fps-arms-rigged-only (FBX + skin texture; resized to 512px JPG)
