@@ -3,6 +3,7 @@ import { addTouchLook, isTouchDevice, isTouchPlaying, setTouchButtons, setTouchP
 import { placeControl, resetLayout, setEditingLayout, SIZE_RANGE, useTouchLayout, type ControlId } from '../input/touchLayout'
 import { useHud } from './hudStore'
 import { useBackpack } from '../game/backpack'
+import { useChain } from '../chain/chainStore'
 
 const STICK_RADIUS = 50
 /** finger pixels -> mouse pixels for look drags (phones need a stronger look) */
@@ -65,6 +66,8 @@ const round =
 /** On-screen controls for phones: move stick, drag-to-look, edge buttons and a weapon hotbar — all movable in edit mode. */
 export function TouchControls() {
   const [playing, setPlaying] = useState(isTouchPlaying())
+  // the open-crate hand only shows when a crate is in reach
+  const nearCrate = useChain((s) => s.nearCrate) !== null
   const [stick, setStick] = useState<Stick | null>(null)
   const [, setOrientation] = useState(0)
   const [selected, setSelected] = useState<ControlId>('fire')
@@ -334,7 +337,7 @@ export function TouchControls() {
         </div>
       )}
       {btn('reload', 'h-11 w-11', 'Reload', ICONS.reload, hold('reload'))}
-      {btn('use', 'h-10 w-10', 'Open crate', ICONS.use, hold('interact'))}
+      {nearCrate && btn('use', 'h-14 w-14 animate-pulse border-[#ffd27a] bg-[#d4913f]/45', 'Open crate', ICONS.use, hold('interact'))}
       {btn('pause', 'h-10 w-10', 'Pause', ICONS.pause, {
         onPointerDown: (e: RPointerEvent<HTMLButtonElement>) => {
           e.stopPropagation()

@@ -273,11 +273,12 @@ function Segment<T extends string | number>({ label, options, value, onPick }: {
 
 function PauseMenu({ onSettings }: { onSettings: () => void }) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-black/55 font-ui text-[#f4ead8] backdrop-blur-sm">
-      <div className="w-72 rounded-lg border border-white/10 bg-[#1b140e]/90 p-6 shadow-2xl">
-        <div className="mb-5 text-center font-display text-3xl text-[#e7c38f]">Paused</div>
-        <div className="flex flex-col gap-2">
-          <button type="button" onClick={lockPointer} className="rounded bg-[#d4913f] py-2.5 text-lg font-bold uppercase tracking-widest text-[#1b120a] hover:bg-[#e6a453]">
+    // landscape phones are short: the menu goes two-across and scrolls rather than losing its bottom buttons
+    <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-black/55 py-3 font-ui text-[#f4ead8] backdrop-blur-sm">
+      <div className="m-auto w-72 rounded-lg border border-white/10 bg-[#1b140e]/90 p-6 shadow-2xl [@media(max-height:520px)]:w-[26rem] [@media(max-height:520px)]:p-4">
+        <div className="mb-5 text-center font-display text-3xl text-[#e7c38f] [@media(max-height:520px)]:mb-3 [@media(max-height:520px)]:text-2xl">Paused</div>
+        <div className="grid grid-cols-1 gap-2 [@media(max-height:520px)]:grid-cols-2">
+          <button type="button" onClick={lockPointer} className="rounded bg-[#d4913f] py-2.5 text-lg [@media(max-height:520px)]:col-span-2 font-bold uppercase tracking-widest text-[#1b120a] hover:bg-[#e6a453]">
             Resume
           </button>
           <button type="button" onClick={onSettings} className="rounded bg-white/10 py-2 text-base font-semibold uppercase tracking-widest hover:bg-white/15">
@@ -288,7 +289,7 @@ function PauseMenu({ onSettings }: { onSettings: () => void }) {
               Edit controls
             </button>
           )}
-          <button type="button" onClick={() => window.location.reload()} className="rounded py-2 text-base font-semibold uppercase tracking-widest text-[#f4ead8]/70 hover:bg-white/10 hover:text-[#f4ead8]">
+          <button type="button" onClick={() => window.location.reload()} className="rounded border border-white/15 py-2 text-base font-semibold uppercase tracking-widest text-[#f4ead8]/80 hover:bg-white/10 hover:text-[#f4ead8]">
             Leave to lobby
           </button>
         </div>
@@ -316,7 +317,7 @@ export function StartMenu() {
   if (isLocked || over || editingControls) return null
   if (showSettings)
     return (
-      <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+      <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-black/60 py-3 backdrop-blur-sm">
         <SettingsMenu onClose={() => setShowSettings(false)} />
       </div>
     )

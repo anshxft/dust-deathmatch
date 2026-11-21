@@ -23,7 +23,7 @@ const ARM_SCALE = 1.35
 const GRIP_FRAME = {
   // right hand: palm against the right of the pistol grip, fingers forward and down, curling round its front
   R: { fingers: new THREE.Vector3(-0.15, -0.45, -1), palm: new THREE.Vector3(-1, 0, 0) },
-  L: { fingers: new THREE.Vector3(0.4, 0.1, -0.9), palm: new THREE.Vector3(0.1, 1, 0) },
+  L: { fingers: new THREE.Vector3(0.9, 0.1, -0.4), palm: new THREE.Vector3(0.1, 1, 0) },
 }
 /** Support hand while it works the magazine and bolt: turned in toward the gun, fingers up. */
 const REACH_FRAME = { fingers: new THREE.Vector3(0.3, 0.8, -0.5), palm: new THREE.Vector3(1, 0.1, 0.2) }
@@ -35,7 +35,7 @@ const TUNE = {
   palmDepth: 0.03,
   /** nudge each hand from its anchor onto the gun, camera space */
   shoulder: SHOULDER_OFFSET,
-  off: { R: new THREE.Vector3(0.05, 0.02, 0), L: new THREE.Vector3(-0.015, 0, 0) } as Record<'R' | 'L', THREE.Vector3>,
+  off: { R: new THREE.Vector3(0.05, 0.02, 0), L: new THREE.Vector3(0, 0.02, 0) } as Record<'R' | 'L', THREE.Vector3>,
 }
 const FINGERS = ['index', 'middle', 'ring', 'pinky']
 /** Elbows bend down and outward. */
@@ -194,8 +194,10 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
       const wrist = at(`hand${s}`)
       const restFingers = at(`f_middle01${s}`).sub(wrist).normalize()
       const across = at(`f_index01${s}`).sub(at(`f_pinky01${s}`))
-      let restPalm = across.clone().cross(restFingers).normalize()
-      if (restPalm.y < 0) restPalm.negate() // this rig's cross product comes out on the back of the hand
+      // left and right hands are mirror images: the same cross product lands on the palm of the right hand
+      // and on the back of the left one
+      const restPalm = across.clone().cross(restFingers).normalize()
+      if (s === 'L') restPalm.negate()
       void hand
       return {
         up,

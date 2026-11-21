@@ -9,6 +9,13 @@ body,
   overflow: hidden;
   background: #000;
 }
+/* pin the app to the visible screen: tracks fullscreen, rotation and the phone's URL bar */
+#root {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+}
 
 @theme {
   --font-display: 'Rye', Georgia, serif;

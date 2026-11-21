@@ -5,6 +5,7 @@ import { BOUNTY_ROUNDS, bountyRound, bountySummary, LOOT } from '../chain/rules'
 import { buffSecondsLeft } from '../game/effects'
 import { useMatch } from '../game/matchStore'
 import { revealRows } from './crateReveal'
+import { isTouchDevice } from '../input/touch'
 
 const TOAST_MS = 3500
 const REVEAL_HOLD_MS = 6000
@@ -54,7 +55,11 @@ export function CratePrompt() {
   if (near === null) return null
   return (
     <div className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#f4ead8]">
-      Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">F</span> to open mystery crate
+      {isTouchDevice() ? 'Tap the glowing hand to open the mystery crate' : (
+        <>
+          Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">F</span> to open mystery crate
+        </>
+      )}
     </div>
   )
 }
