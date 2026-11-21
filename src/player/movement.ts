@@ -4,6 +4,7 @@ export const MOVE = {
   aimSpeed: 4.2,
   walkSpeed: 3.6,
   crouchSpeed: 2.7,
+  proneSpeed: 1.1,
   accel: 40,
   airAccel: 6,
   friction: 60,
@@ -12,6 +13,7 @@ export const MOVE = {
   gravity: 20,
   eyeStand: 1.65,
   eyeCrouch: 1.1,
+  eyeProne: 0.45,
 }
 
 /** Horizontal velocity step. `wish` is a world-space direction with length 0..1. */

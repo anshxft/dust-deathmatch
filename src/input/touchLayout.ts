@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 /** On-screen control ids the player can move and resize. */
-export const CONTROL_IDS = ['stick', 'leftFire', 'fire', 'aim', 'jump', 'crouch', 'reload', 'use', 'pause', 'hotbar'] as const
+export const CONTROL_IDS = ['stick', 'leftFire', 'fire', 'aim', 'jump', 'crouch', 'reload', 'use', 'pause', 'hotbar', 'prone', 'sprint', 'leanL', 'leanR', 'bag'] as const
 export type ControlId = (typeof CONTROL_IDS)[number]
 
 /** Centre of each control in % of the screen, plus a size multiplier. */
@@ -19,6 +19,11 @@ export const DEFAULT_LAYOUT: TouchLayout = {
   use: { x: 74.5, y: 8.5, s: 1 },
   pause: { x: 80.5, y: 8.5, s: 1 },
   hotbar: { x: 50, y: 92, s: 1 },
+  prone: { x: 94.5, y: 87, s: 1 },
+  sprint: { x: 13, y: 47, s: 1 },
+  leanL: { x: 69, y: 45, s: 1 },
+  leanR: { x: 76.5, y: 45, s: 1 },
+  bag: { x: 6, y: 26, s: 1 },
 }
 
 export const SIZE_RANGE: [number, number] = [0.6, 1.8]

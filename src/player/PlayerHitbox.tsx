@@ -15,7 +15,7 @@ export function PlayerHitbox({ player }: { player: RefObject<PlayerHandle | null
       return
     }
     g.position.copy(pl.getFeet())
-    g.scale.y = pl.isCrouching() ? 0.72 : 1
+    g.scale.y = pl.isProne() ? 0.3 : pl.isCrouching() ? 0.72 : 1
   })
   return (
     <group ref={group}>

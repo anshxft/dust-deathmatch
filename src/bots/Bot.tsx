@@ -273,7 +273,8 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       dir = [dx, dz]
       budget -= step
     }
-    if (dir && !target.current) turnTowards(Math.atan2(-dir[0], -dir[1]), dt)
+    // always face where we run: nobody sprints backwards (fights use the engage branch, not walk())
+    if (dir) turnTowards(Math.atan2(-dir[0], -dir[1]), dt)
     return pathIdx.current < path.current.length
   }
 

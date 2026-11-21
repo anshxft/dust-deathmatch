@@ -7,6 +7,7 @@ import { getHud, setHud } from '../ui/hudStore'
 import { heal, setHelmet, startBoost, hasHelmet } from './effects'
 import { PICKUP_INFO, PICKUP_REACH, PICKUP_RESPAWN_SEC, PICKUP_SPOTS, pickupEffect, type PickupKind } from './pickupRules'
 import { FX_LAYER } from '../weapons/hitscan'
+import { stowItem } from './backpack'
 
 const noRay = () => {}
 
@@ -96,6 +97,14 @@ export function Pickups({ player }: { player: RefObject<PlayerHandle | null> }) 
       model.position.y = 0.35 + Math.sin(t * 2 + i) * 0.06
       model.rotation.y = t * 0.8 + i
       if (!feet || Math.hypot(feet.x - spot.pos[0], feet.z - spot.pos[2]) > PICKUP_REACH) return
+      // medkits, bandages and inhalers go in the backpack; armor and helmets apply at once
+      if (spot.kind === 'medkit' || spot.kind === 'bandage' || spot.kind === 'inhaler') {
+        if (!stowItem(spot.kind)) return
+        backAt.current[i] = t + PICKUP_RESPAWN_SEC
+        sfx.play('switch')
+        setHud({ pickup: { label: `${PICKUP_INFO[spot.kind].label.split(' ')[0]} → backpack`, at: performance.now() } })
+        return
+      }
       const fx = pickupEffect(spot.kind, getHud().hp, hasHelmet())
       if (!fx) return
       if (fx.heal > 0) heal(fx.heal, fx.cap)

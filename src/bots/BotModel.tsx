@@ -42,11 +42,13 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
       m.material = Array.isArray(m.material) ? list : list[0]
     })
     const head = root.getObjectByName('Head')
-    if (head) head.add(makeHat(color), makeBandana(seed))
+    if (head) head.add(makeHelmet(color))
     const pelvis = root.getObjectByName('pelvis')
     if (pelvis) pelvis.add(makeGunBelt())
     const chest = root.getObjectByName('spine_03')
-    if (chest) chest.add(makeBandolier())
+    if (chest) chest.add(makePlateCarrier())
+    const arm = root.getObjectByName('upperarm_l')
+    if (arm) arm.add(makeArmband(color))
     const hand = root.getObjectByName('hand_r')
     const gun = makeGun(revolver.scene)
     if (hand) hand.add(gun)
@@ -118,8 +120,6 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   )
 }
 
-const SHIRTS = ['#8a7a62', '#6f6a5a', '#7d5d45', '#5e6b74', '#8c6f52', '#6b5d4a']
-const BANDANAS = ['#7a2420', '#2f3e5c', '#5a4a2a', '#3a3a3a']
 
 /** Woven-cloth look from a tiny canvas: fine threads plus soft wear, so clothes stop reading as flat plastic. */
 const FABRIC = (() => {
@@ -149,49 +149,114 @@ const FABRIC = (() => {
 })()
 
 /** Western working clothes: dusty shirt per bot, team-coloured vest, worn denim, leather boots. */
-function dressMaterial(m: THREE.MeshStandardMaterial, team: string, seed: number): void {
+/** Army kit, fully covered: camo shirt and trousers, balaclava and gloves over every bit of skin, black boots. */
+function dressMaterial(m: THREE.MeshStandardMaterial, _team: string, seed: number): void {
   switch (m.name) {
     case 'Shirt':
-      m.color.set(SHIRTS[seed % SHIRTS.length])
-      m.map = FABRIC
+      m.color.set(seed % 2 ? '#c9c2a8' : '#bdb79c')
+      m.map = CAMO
+      m.roughness = 0.95
+      break
+    case 'Pants':
+      m.color.set('#b8b29a')
+      m.map = CAMO
       m.roughness = 0.95
       break
     case 'Vest':
-      m.color.set(team).multiplyScalar(0.8)
+      m.color.set('#4a5034')
       m.map = FABRIC
-      m.roughness = 0.8
-      break
-    case 'Pants':
-      m.color.set('#3c4a5e')
-      m.map = FABRIC
-      m.roughness = 0.9
+      m.roughness = 0.85
       break
     case 'Boots':
-      m.color.set('#3b2616')
-      m.roughness = 0.55
-      m.metalness = 0.05
+      m.color.set('#1c1a17')
+      m.roughness = 0.5
       break
     case 'Skin':
-      m.roughness = 0.7
+      // balaclava and gloves: no bare skin anywhere
+      m.color.set('#2c2f24')
+      m.map = FABRIC
+      m.roughness = 0.95
       break
   }
   m.needsUpdate = true
 }
 
-const leather = new THREE.MeshStandardMaterial({ color: '#3a2717', roughness: 0.6 })
+/** Woodland-desert camouflage blotches on a tileable canvas. */
+const CAMO = (() => {
+  if (typeof document === 'undefined') return null
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const g = c.getContext('2d')
+  if (!g) return null
+  g.fillStyle = '#7d7652'
+  g.fillRect(0, 0, 128, 128)
+  const blot = (col: string, n: number, r: number) => {
+    g.fillStyle = col
+    for (let i = 0; i < n; i += 1) {
+      const x = Math.random() * 128
+      const y = Math.random() * 128
+      for (const [dx, dy] of [[0, 0], [128, 0], [-128, 0], [0, 128], [0, -128]]) {
+        g.beginPath()
+        g.ellipse(x + dx, y + dy, r * (0.6 + Math.random()), r * (0.4 + Math.random() * 0.6), Math.random() * Math.PI, 0, Math.PI * 2)
+        g.fill()
+      }
+    }
+  }
+  blot('#5b5a3a', 14, 12)
+  blot('#9b8f66', 12, 10)
+  blot('#3e3a2a', 10, 7)
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(3, 3)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+})()
+
+const olive = new THREE.MeshStandardMaterial({ color: '#4a5034', roughness: 0.75 })
+
+/** Combat helmet with a team-coloured band (head bone space, tuned like the old hat). */
+function makeHelmet(team: string): THREE.Object3D {
+  const g = new THREE.Group()
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), olive)
+  shell.scale.set(1, 0.85, 1.1)
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.137, 0.137, 0.02, 16, 1, true), new THREE.MeshStandardMaterial({ color: team, side: THREE.DoubleSide }))
+  band.position.y = 0.015
+  g.add(shell, band)
+  g.position.set(0, 0.09, 0)
+  g.traverse((o) => {
+    ;(o as THREE.Mesh).raycast = noRay
+    o.castShadow = true
+  })
+  return g
+}
+
+/** Plate carrier with mag pouches over the chest (upper spine bone space). */
+function makePlateCarrier(): THREE.Object3D {
+  const g = new THREE.Group()
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.06), olive)
+  plate.position.set(0, -0.05, 0.12)
+  g.add(plate)
+  for (const x of [-0.09, 0, 0.09]) {
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.05), olive)
+    pouch.position.set(x, -0.14, 0.16)
+    g.add(pouch)
+  }
+  g.traverse((o) => ((o as THREE.Mesh).raycast = noRay))
+  return g
+}
+
+/** Team-coloured armband so squads stay readable under the camo. */
+function makeArmband(team: string): THREE.Object3D {
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 10, 1, true), new THREE.MeshStandardMaterial({ color: team, side: THREE.DoubleSide }))
+  band.rotation.z = Math.PI / 2
+  band.position.set(0.12, 0, 0)
+  band.raycast = noRay
+  return band
+}
+
+const leather = new THREE.MeshStandardMaterial({ color: '#3a3d2a', roughness: 0.7 })
 const brass = new THREE.MeshStandardMaterial({ color: '#b48a3c', roughness: 0.35, metalness: 0.8 })
 
-/** Cloth over nose and mouth, outlaw style (head bone space, tuned like the hat). */
-function makeBandana(seed: number): THREE.Object3D {
-  const cloth = new THREE.Mesh(
-    new THREE.ConeGeometry(0.13, 0.12, 10, 1, true, -Math.PI / 2, Math.PI),
-    new THREE.MeshStandardMaterial({ color: BANDANAS[seed % BANDANAS.length], roughness: 0.95, side: THREE.DoubleSide, map: FABRIC }),
-  )
-  cloth.rotation.x = Math.PI
-  cloth.position.set(0, 0.02, 0.02)
-  cloth.raycast = noRay
-  return cloth
-}
 
 /** Leather gun belt with a brass buckle and a holster round the hips (pelvis bone space). */
 function makeGunBelt(): THREE.Object3D {
@@ -208,21 +273,6 @@ function makeGunBelt(): THREE.Object3D {
   return g
 }
 
-/** Ammo bandolier slung across the chest (upper spine bone space). */
-function makeBandolier(): THREE.Object3D {
-  const g = new THREE.Group()
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.02), leather))
-  for (let i = -4; i <= 4; i += 1) {
-    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.035, 6), brass)
-    shell.position.set(0, i * 0.05, 0.015)
-    shell.rotation.z = Math.PI / 2
-    g.add(shell)
-  }
-  g.rotation.z = 0.7
-  g.position.set(0, 0.02, 0.13)
-  g.traverse((o) => ((o as THREE.Mesh).raycast = noRay))
-  return g
-}
 
 const FLASH_TEX = (() => {
   if (typeof document === 'undefined') return null
@@ -245,23 +295,6 @@ const FLASH_TEX = (() => {
   return new THREE.CanvasTexture(c)
 })()
 
-function makeHat(color: string): THREE.Group {
-  const hat = new THREE.Group()
-  const felt = new THREE.MeshStandardMaterial({ color: '#4a3220', roughness: 0.9 })
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 16), felt)
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.13, 12), felt)
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.121, 0.121, 0.03, 12), new THREE.MeshStandardMaterial({ color }))
-  crown.position.y = 0.07
-  band.position.y = 0.02
-  hat.add(brim, crown, band)
-  // bone space is in centimetres-ish on this rig; tuned visually
-  hat.position.set(0, 0.17, 0.01)
-  hat.traverse((o) => {
-    ;(o as THREE.Mesh).raycast = noRay
-    o.castShadow = true
-  })
-  return hat
-}
 
 function makeGun(src: THREE.Object3D): THREE.Object3D {
   const g = src.clone()

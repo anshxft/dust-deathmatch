@@ -13,9 +13,14 @@ export type TouchButtons = {
   interact: boolean
   slot: number | null
   cycleNade: boolean
+  crouchToggle: boolean
+  prone: boolean
+  sprint: boolean
+  lean: number
+  useItem: 'medkit' | 'bandage' | 'inhaler' | null
 }
 
-export const NO_TOUCH: TouchButtons = { forward: 0, right: 0, fire: false, aim: false, jump: false, crouch: false, reload: false, interact: false, slot: null, cycleNade: false }
+export const NO_TOUCH: TouchButtons = { forward: 0, right: 0, fire: false, aim: false, jump: false, crouch: false, reload: false, interact: false, slot: null, cycleNade: false, crouchToggle: false, prone: false, sprint: false, lean: 0, useItem: null }
 
 let playing = false
 let buttons: TouchButtons = NO_TOUCH
@@ -67,7 +72,7 @@ export function onTouchLook(fn: (dx: number, dy: number) => void): () => void {
 }
 
 /** Keyboard/mouse input merged with the on-screen controls (either can drive each action). */
-export function mergeTouch<T extends TouchButtons>(base: T, t: TouchButtons): T {
+export function mergeTouch<T extends TouchButtons & { lean: number; sprint: boolean }>(base: T, t: TouchButtons): T {
   return {
     ...base,
     forward: Math.max(-1, Math.min(1, base.forward + t.forward)),
@@ -80,5 +85,10 @@ export function mergeTouch<T extends TouchButtons>(base: T, t: TouchButtons): T 
     interact: base.interact || t.interact,
     slot: t.slot ?? base.slot,
     cycleNade: base.cycleNade || t.cycleNade,
+    crouchToggle: base.crouchToggle || t.crouchToggle,
+    prone: base.prone || t.prone,
+    sprint: base.sprint || t.sprint,
+    lean: t.lean || base.lean,
+    useItem: t.useItem ?? base.useItem,
   }
 }

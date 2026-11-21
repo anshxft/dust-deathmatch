@@ -13,7 +13,9 @@ import { getHud, setHud } from '../ui/hudStore'
 import { registerTarget } from '../weapons/targets'
 import { TAG_SEC, tagSpeedMult } from '../weapons/wallbang'
 import { markStarted } from '../game/matchStore'
-import { HELMET_HEAD_MULT, hasHelmet, registerHeal, setDamageBuff, setHelmet, speedBoost } from '../game/effects'
+import { HELMET_HEAD_MULT, hasHelmet, heal, registerHeal, setDamageBuff, setHelmet, speedBoost, startBoost } from '../game/effects'
+import { resetBackpack, spendItem, type Consumable } from '../game/backpack'
+import { PICKUP_INFO, pickupEffect } from '../game/pickupRules'
 import { consumePerk } from '../chain/vault'
 import { perkEffect, startingHp } from '../game/perks'
 import { beginChainMatch } from '../chain/chainStore'
@@ -26,6 +28,7 @@ export type PlayerHandle = {
   getSpeed: () => number
   isOnGround: () => boolean
   isCrouching: () => boolean
+  isProne: () => boolean
   isWalking: () => boolean
   isSprinting: () => boolean
   isAiming: () => boolean
@@ -55,7 +58,7 @@ const BASE_FOV = 75
 const SPRINT_FOV = 83
 const RESPAWN_SEC = 5
 const SPAWN_PROTECT_MS = 4000
-const NEUTRAL: MoveInput = { forward: 0, right: 0, lean: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null, cycleNade: false }
+const NEUTRAL: MoveInput = { forward: 0, right: 0, lean: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null, cycleNade: false, crouchToggle: false, prone: false, useItem: null }
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 
 export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }: Props) {
@@ -72,6 +75,10 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
   const grounded = useRef(false)
   const eyeHeight = useRef<number>(MOVE.eyeStand)
   const jumpHeld = useRef(false)
+  /** toggled stance (C crouch, Z prone); holding Ctrl still crouches on top of it */
+  const stance = useRef<'stand' | 'crouch' | 'prone'>('stand')
+  const crouching = useRef(false)
+  const prevPress = useRef<{ c: boolean; z: boolean; item: string | null }>({ c: false, z: false, item: null })
   const vault = useRef<{ from: THREE.Vector3; to: THREE.Vector3; t: number } | null>(null)
   const lean = useRef(0)
   const stepDist = useRef(0)
@@ -157,6 +164,19 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     }
   }, [camera])
 
+  /** Medkit / bandage / inhaler from the backpack: same effects as the floor pickups, never wasted at full health. */
+  const useCarriedItem = (item: Consumable) => {
+    if (deadFor.current >= 0) return
+    const fx = pickupEffect(item, hp.current, hasHelmet())
+    if (!fx || (fx.heal === 0 && !fx.boost) || !spendItem(item)) {
+      setHud({ pickup: { label: fx ? 'Nothing to use it for' : `Health full`, at: performance.now() } })
+      return
+    }
+    if (fx.heal > 0) heal(fx.heal, fx.cap)
+    if (fx.boost) startBoost(fx.boost)
+    setHud({ pickup: { label: `Used ${PICKUP_INFO[item].label}`, at: performance.now() } })
+  }
+
   useImperativeHandle(ref, () => ({
     getEye: () => ({
       position: camera.position.clone(),
@@ -164,7 +184,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     }),
     getSpeed: () => Math.hypot(velH.current[0], velH.current[1]),
     isOnGround: () => grounded.current,
-    isCrouching: () => input.current.crouch,
+    isCrouching: () => crouching.current,
+    isProne: () => stance.current === 'prone',
     isWalking: () => input.current.walk,
     isSprinting: () => sprinting.current,
     isAiming: () => input.current.aim,
@@ -198,6 +219,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
         const s = spawns?.length ? farthestSpawn(spawns, enemies).pos : spawn
         pendingTeleport.current = new THREE.Vector3(s[0], s[1], s[2])
         deadFor.current = -1
+        resetBackpack()
+        stance.current = 'stand'
         hp.current = MAX_HP
         velH.current = [0, 0]
         velY.current = 0
@@ -224,8 +247,19 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       wish[0] /= len
       wish[1] /= len
     }
-    sprinting.current = inp.sprint && inp.forward > 0 && !inp.crouch && !inp.walk && !inp.fire && !inp.aim
-    const maxSpeed = inp.crouch
+    // stance toggles and backpack items fire once per key press
+    if (inp.crouchToggle && !prevPress.current.c) stance.current = stance.current === 'crouch' ? 'stand' : 'crouch'
+    if (inp.prone && !prevPress.current.z) stance.current = stance.current === 'prone' ? 'stand' : 'prone'
+    if (inp.useItem && inp.useItem !== prevPress.current.item) useCarriedItem(inp.useItem)
+    prevPress.current = { c: inp.crouchToggle, z: inp.prone, item: inp.useItem }
+    const standingUp = inp.jump && !jumpHeld.current && stance.current !== 'stand'
+    if (standingUp) stance.current = 'stand'
+    const prone = stance.current === 'prone' && !inp.crouch
+    crouching.current = !prone && (inp.crouch || stance.current === 'crouch')
+    sprinting.current = inp.sprint && inp.forward > 0 && !crouching.current && !prone && !inp.walk && !inp.fire && !inp.aim
+    const maxSpeed = prone
+      ? MOVE.proneSpeed
+      : crouching.current
       ? MOVE.crouchSpeed
       : inp.walk
         ? MOVE.walkSpeed
@@ -265,7 +299,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       if (vt.t >= 1) vault.current = null
       return
     }
-    if (grounded.current && jumpPressed) velY.current = MOVE.jumpSpeed
+    if (grounded.current && jumpPressed && !standingUp) velY.current = MOVE.jumpSpeed
     velY.current -= MOVE.gravity * dt
 
     const controller = controllerRef.current
@@ -297,7 +331,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     feet.current.set(next.x, next.y - FOOT_TO_CENTER, next.z)
 
     const horizSpeed = Math.hypot(velH.current[0], velH.current[1])
-    if (grounded.current && !inp.walk && !inp.crouch && horizSpeed > MOVE.walkSpeed + 0.5) {
+    if (grounded.current && !inp.walk && !crouching.current && !prone && horizSpeed > MOVE.walkSpeed + 0.5) {
       stepDist.current += horizSpeed * dt
       if (stepDist.current >= (sprinting.current ? STEP_DISTANCE * 1.3 : STEP_DISTANCE)) {
         stepDist.current = 0
@@ -305,7 +339,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       }
     }
 
-    const targetEye = deadFor.current >= 0 ? 0.35 : inp.crouch ? MOVE.eyeCrouch : MOVE.eyeStand
+    const targetEye = deadFor.current >= 0 ? 0.35 : prone ? MOVE.eyeProne : crouching.current ? MOVE.eyeCrouch : MOVE.eyeStand
     eyeHeight.current += (targetEye - eyeHeight.current) * Math.min(1, dt * 12)
     // lean (Q/E): shift the eye sideways and roll a little, stopping short of walls
     const leanWant = inp.lean && !sprinting.current ? inp.lean : 0

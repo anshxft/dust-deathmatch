@@ -182,8 +182,10 @@ const LEVELS = ['easy', 'normal', 'pro'] as const
 
 const CONTROLS: Array<[string, string]> = [
   ['WASD', 'Move'],
-  ['Shift / C', 'Sprint / walk'],
-  ['Ctrl', 'Crouch'],
+  ['Shift / Alt', 'Sprint / walk'],
+  ['C · Ctrl', 'Crouch (toggle · hold)'],
+  ['Z', 'Lie prone (toggle)'],
+  ['6 / 7 / 8', 'Medkit / bandage / inhaler'],
   ['Space', 'Jump · climb through a window'],
   ['Q / E', 'Lean to peek'],
   ['Mouse 1 / 2', 'Shoot / aim'],
@@ -361,7 +363,7 @@ export function StartMenu() {
               </Fragment>
             ))}
           </dl>
-          <div className="mt-5 border-t border-white/10 pt-3 text-sm text-[#f4ead8]/60">Walk over medkits, bandages, inhalers, armor and helmets to use them.</div>
+          <div className="mt-5 border-t border-white/10 pt-3 text-sm text-[#f4ead8]/60">Medkits, bandages and inhalers go in your backpack (you start with 2 medkits and 2 inhalers); armor and helmets apply on pickup.</div>
         </div>
         </div>
       </div>

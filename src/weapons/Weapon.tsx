@@ -43,7 +43,33 @@ const MODEL_KEYS = Object.keys(GUN_MODELS) as ModelKey[]
 const allGuns = () => Object.fromEntries(Object.values(GUNS).map((g) => [g.id, initGun(g.spec)])) as Record<GunId, GunState>
 
 /** Gun-pack model scaled to `len`, centred, barrel along -Z. Cosmetic only. */
-function GunModel({ url, len }: { url: string; len: number }) {
+/** Height of each gun's red dot above the model centre, measured when the model loads (used to centre it when aiming). */
+const DOT_HEIGHT: Partial<Record<ModelKey, number>> = {}
+/** Guns that wear a reflex sight (the sniper keeps its scope, the knife has nothing). */
+const RED_DOT: ModelKey[] = ['rifle', 'pistol', 'smg', 'shotgun', 'heavy']
+const SIGHT_MAT = new THREE.MeshStandardMaterial({ color: '#1d1d1f', roughness: 0.45, metalness: 0.6 })
+const GLASS_MAT = new THREE.MeshBasicMaterial({ color: '#7fb8a8', transparent: true, opacity: 0.18, depthWrite: false })
+const DOT_MAT = new THREE.MeshBasicMaterial({ color: '#ff2a1a' })
+
+/** Small open reflex sight: base, two posts, a top bar, tinted glass and the red dot. */
+function makeRedDot(): THREE.Group {
+  const g = new THREE.Group()
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.008, 0.045), SIGHT_MAT)
+  const postL = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.03, 0.006), SIGHT_MAT)
+  const postR = postL.clone()
+  const top = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.004, 0.006), SIGHT_MAT)
+  postL.position.set(-0.013, 0.019, -0.012)
+  postR.position.set(0.013, 0.019, -0.012)
+  top.position.set(0, 0.034, -0.012)
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.022, 0.026), GLASS_MAT)
+  glass.position.set(0, 0.019, -0.012)
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0016, 8, 6), DOT_MAT)
+  dot.position.set(0, 0.019, -0.0125)
+  g.add(base, postL, postR, top, glass, dot)
+  return g
+}
+
+function GunModel({ url, len, sightKey }: { url: string; len: number; sightKey?: ModelKey }) {
   const { scene } = useGLTF(url)
   const obj = useMemo(() => {
     const g = scene.clone()
@@ -53,13 +79,23 @@ function GunModel({ url, len }: { url: string; len: number }) {
     const box = new THREE.Box3().setFromObject(holder)
     const size = box.getSize(new THREE.Vector3())
     g.position.sub(box.getCenter(new THREE.Vector3()))
-    holder.scale.setScalar(len / Math.max(size.x, size.y, size.z))
+    const scale = len / Math.max(size.x, size.y, size.z)
+    holder.scale.setScalar(scale)
+    if (sightKey) {
+      // sight sits on top of the receiver, a little behind the middle
+      const top = (size.y * scale) / 2
+      const sight = makeRedDot()
+      sight.scale.setScalar(1 / scale)
+      sight.position.set(0, top / scale, (len * 0.08) / scale)
+      holder.add(sight)
+      DOT_HEIGHT[sightKey] = top + 0.019
+    }
     holder.traverse((o) => {
       o.layers.set(VIEWMODEL_LAYER)
       ;(o as THREE.Mesh).raycast = () => {}
     })
     return holder
-  }, [scene, len])
+  }, [scene, len, sightKey])
   return <primitive object={obj} />
 }
 
@@ -158,6 +194,8 @@ type Puff = { mesh: THREE.Sprite; life: number }
 
 /** Seconds after the last shot before the view drifts back, and how fast. */
 const RECOVER_DELAY = 0.12
+/** Overall kick on every gun's pattern (1 = full). */
+const RECOIL_SCALE = 0.7
 const BLOOD_DROPS = 36
 /** Peak viewmodel sway in metres at run speed. */
 const BOB_AMP = 0.014
@@ -384,13 +422,13 @@ export function Weapon({ player }: Props) {
       guns.current[gunId] = state
       reloading = state.reloadLeft > 0
       if (reloading && before.reloadLeft === 0) sfx.play('reload')
-      spread = spreadFor(spec, pl.getSpeed(), pl.isOnGround(), pl.isCrouching(), pl.isWalking()) * (aiming ? spec.aimSpreadMult : 1)
+      spread = spreadFor(spec, pl.getSpeed(), pl.isOnGround(), pl.isCrouching() || pl.isProne(), pl.isWalking()) * (aiming ? spec.aimSpreadMult : 1)
       scoped = gunId === 'sniper' && aimBlend.current > 0.7
       for (let s = 0; s < shots; s += 1) {
         const [ky, kp] = recoilAt(spec, before.shotIndex + s)
-        pl.addLookKick(ky, kp)
-        punch.current.y += ky
-        punch.current.p += kp
+        pl.addLookKick(ky * RECOIL_SCALE, kp * RECOIL_SCALE)
+        punch.current.y += ky * RECOIL_SCALE
+        punch.current.p += kp * RECOIL_SCALE
         const eye = pl.getEye()
         emitShot(eye.position.toArray() as [number, number, number], 'player', performance.now() / 1000)
         kick.current = 1
@@ -505,7 +543,9 @@ export function Weapon({ player }: Props) {
       vm.translateY(-Math.abs(Math.cos(bobT.current)) * bob * 0.8)
       vm.rotateZ(Math.sin(bobT.current) * bob * 1.4)
       vm.translateX(0.22 * (1 - a))
-      vm.translateY(THREE.MathUtils.lerp(-0.2, -0.112, a) - reloadDip)
+      // aiming lowers the gun so the red dot (or the iron sights) lands on the screen centre
+      const aimY = modelKey && DOT_HEIGHT[modelKey] !== undefined ? -(DOT_HEIGHT[modelKey] as number) : -0.112
+      vm.translateY(THREE.MathUtils.lerp(-0.2, aimY, a) - reloadDip)
       // ADS: push the gun forward and keep it low so the receiver doesn't fill the screen
       vm.translateZ(-0.45 - 0.25 * a + kick.current * 0.04)
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
@@ -526,7 +566,7 @@ export function Weapon({ player }: Props) {
     <group ref={viewmodel}>
       {MODEL_KEYS.map((k) => (
         <group key={k} ref={(o) => { models.current[k] = o }} visible={k === 'rifle'}>
-          <GunModel url={GUN_MODELS[k].url} len={GUN_MODELS[k].len} />
+          <GunModel url={GUN_MODELS[k].url} len={GUN_MODELS[k].len} sightKey={RED_DOT.includes(k) ? k : undefined} />
           <Hands modelKey={k} len={GUN_MODELS[k].len} />
         </group>
       ))}

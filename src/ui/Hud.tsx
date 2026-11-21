@@ -4,6 +4,7 @@ import { MAX_HP } from '../game/health'
 import { useSettings } from './settings'
 import type { Killcam } from './killcam'
 import { useMatch } from '../game/matchStore'
+import { useBackpack, type Consumable } from '../game/backpack'
 import { livingActors } from '../bots/actors'
 import { listenerPose } from '../audio/spatial'
 
@@ -90,6 +91,27 @@ export function AmmoCounter({ ammo, mag, isReloading }: { ammo: number; mag: num
   )
 }
 
+const ITEM_KEYS: Array<[Consumable, string, string]> = [
+  ['medkit', '6', 'Medkit'],
+  ['bandage', '7', 'Bandage'],
+  ['inhaler', '8', 'Inhaler'],
+]
+
+/** Backpack counts with their keys (phones use the bag button instead). */
+function BackpackBar() {
+  const pack = useBackpack()
+  return (
+    <div data-hud="backpack" className="pointer-events-none absolute bottom-40 left-8 flex gap-1.5 font-mono text-xs text-[#f4ead8]">
+      {ITEM_KEYS.map(([item, key, name]) => (
+        <div key={item} className={`rounded border px-2 py-1 ${pack[item] ? 'border-white/25 bg-black/45' : 'border-white/10 bg-black/25 opacity-50'}`}>
+          <span className="mr-1 text-[#d4913f]">{key}</span>
+          {name} ×{pack[item]}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function PickupToast({ pickup }: { pickup: { label: string; at: number } | null }) {
   const [on, setOn] = useState(false)
   useEffect(() => {
@@ -100,7 +122,7 @@ function PickupToast({ pickup }: { pickup: { label: string; at: number } | null 
   }, [pickup])
   if (!on || !pickup) return null
   return (
-    <div data-hud="toast" className="pointer-events-none absolute bottom-44 left-8 rounded-sm border-l-2 border-[#7fd17a] bg-black/55 px-3 py-1.5 font-mono text-sm text-[#f4ead8]">
+    <div data-hud="toast" className="pointer-events-none absolute bottom-52 left-8 rounded-sm border-l-2 border-[#7fd17a] bg-black/55 px-3 py-1.5 font-mono text-sm text-[#f4ead8]">
       + {pickup.label}
     </div>
   )
@@ -284,6 +306,7 @@ export function Hud() {
       <WeaponBar active={slot} name={gunName} slots={slotNames} />
       <HealthBar hp={hp} helmet={helmet} />
       <PickupToast pickup={pickup} />
+      {!dead && <BackpackBar />}
       <HurtFlash at={hurtAt} />
       <FlashOverlay until={flashUntil} ms={flashMs} />
       <DamageArrow at={hurtAt} dir={hurtDir} />
