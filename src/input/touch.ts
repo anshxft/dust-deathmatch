@@ -50,7 +50,8 @@ export function isTouchPlaying(): boolean {
 
 /** Mouse-locked on desktop, or the touch controls are live on a phone. */
 export function isPlaying(): boolean {
-  return playing || (typeof document !== 'undefined' && document.pointerLockElement !== null)
+  // `!= null`: iPhone Safari has no pointer lock, so pointerLockElement is undefined there, not null
+  return playing || (typeof document !== 'undefined' && document.pointerLockElement != null)
 }
 
 export function setTouchPlaying(on: boolean): void {

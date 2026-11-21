@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { inputFromState } from './input'
-import { mergeTouch, NO_TOUCH } from './touch'
+import { isPlaying, mergeTouch, NO_TOUCH, setTouchPlaying } from './touch'
 
 describe('mergeTouch', () => {
   it('lets the on-screen stick and buttons drive the same actions as the keyboard', () => {
@@ -13,5 +13,17 @@ describe('mergeTouch', () => {
   it('clamps keyboard + stick to the -1..1 range', () => {
     const merged = mergeTouch(inputFromState(new Set(['KeyW']), false), { ...NO_TOUCH, forward: 1 })
     expect(merged.forward).toBe(1)
+  })
+})
+
+describe('isPlaying', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('is false on iPhone Safari, where pointerLockElement is undefined rather than null', () => {
+    vi.stubGlobal('document', { pointerLockElement: undefined, dispatchEvent: () => true })
+    expect(isPlaying()).toBe(false)
+    setTouchPlaying(true)
+    expect(isPlaying()).toBe(true)
+    setTouchPlaying(false) // the pause button: the pause menu must be able to show
+    expect(isPlaying()).toBe(false)
   })
 })
