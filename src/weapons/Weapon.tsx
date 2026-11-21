@@ -574,10 +574,10 @@ export function Weapon({ player }: Props) {
       vm.translateX(Math.sin(bobT.current) * bob)
       vm.translateY(-Math.abs(Math.cos(bobT.current)) * bob * 0.8)
       vm.rotateZ(Math.sin(bobT.current) * bob * 1.4)
-      vm.translateX(0.22 * (1 - a))
+      vm.translateX(0.17 * (1 - a))
       // aiming lowers the gun so the red dot (or the iron sights) lands on the screen centre
       const aimY = modelKey && DOT_HEIGHT[modelKey] !== undefined ? -(DOT_HEIGHT[modelKey] as number) : -0.112
-      vm.translateY(THREE.MathUtils.lerp(-0.2, aimY, a) - reloadDip)
+      vm.translateY(THREE.MathUtils.lerp(-0.175, aimY, a) - reloadDip)
       // ADS: push the gun forward and keep it low so the receiver doesn't fill the screen
       vm.translateZ(-0.45 - 0.25 * a + kick.current * 0.04)
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
@@ -602,7 +602,12 @@ export function Weapon({ player }: Props) {
         const support = model?.getObjectByName('supportAnchor')
         update(
           camera,
-          { right: grip ? grip.getWorldPosition(new THREE.Vector3()) : null, left: support ? support.getWorldPosition(new THREE.Vector3()) : null },
+          {
+            right: grip ? grip.getWorldPosition(new THREE.Vector3()) : null,
+            left: support ? support.getWorldPosition(new THREE.Vector3()) : null,
+            frame: vm.getWorldQuaternion(new THREE.Quaternion()),
+            reach: Math.min(1, pose.handOut + pose.bolt),
+          },
           !!model && !scoped && !dead,
         )
       }

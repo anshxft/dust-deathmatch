@@ -182,7 +182,7 @@ function dressMaterial(m: THREE.MeshStandardMaterial, _team: string, seed: numbe
 }
 
 /** Woodland-desert camouflage blotches on a tileable canvas. */
-const CAMO = (() => {
+export const CAMO = (() => {
   if (typeof document === 'undefined') return null
   const c = document.createElement('canvas')
   c.width = c.height = 128

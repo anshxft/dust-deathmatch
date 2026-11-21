@@ -5,27 +5,35 @@ import * as THREE from 'three'
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { VIEWMODEL_LAYER } from './hitscan'
+import { CAMO } from '../bots/BotModel'
 
-/** Where each hand should grip this frame (world space), or null to tuck that arm out of view. */
-export type ArmTargets = { right: THREE.Vector3 | null; left: THREE.Vector3 | null }
+/**
+ * Where each hand should grip this frame (world space), or null to tuck that arm out of view.
+ * `frame` is the gun's world rotation so the hands tilt, recoil and bob with it;
+ * `reach` (0..1) is how far the support hand has left the gun to work the magazine.
+ */
+export type ArmTargets = { right: THREE.Vector3 | null; left: THREE.Vector3 | null; frame: THREE.Quaternion | null; reach: number }
 export type ArmsUpdate = (camera: THREE.Camera, targets: ArmTargets, visible: boolean) => void
 
 /** Shoulders sit just below the eye, slightly ahead, in camera space. */
-const SHOULDER_OFFSET = new THREE.Vector3(0.1, -0.26, 0.02)
+const SHOULDER_OFFSET = new THREE.Vector3(-0.02, -0.3, 0.06)
 /** First-person arms are drawn a bit longer than life so both hands reach the gun (every FPS does this). */
 const ARM_SCALE = 1.35
 /** How each hand holds the gun, camera space: where the fingers point and which way the palm faces. */
 const GRIP_FRAME = {
-  R: { fingers: new THREE.Vector3(-0.35, -0.45, -0.82), palm: new THREE.Vector3(-1, 0.1, 0) },
+  // right hand wraps the pistol grip from the right: knuckles forward, fingers round to the left
+  R: { fingers: new THREE.Vector3(-1, -0.3, -0.4), palm: new THREE.Vector3(0.2, 0, -1) },
   L: { fingers: new THREE.Vector3(0.55, 0.15, -0.82), palm: new THREE.Vector3(0.1, 1, 0) },
 }
+/** Support hand while it works the magazine and bolt: turned in toward the gun, fingers up. */
+const REACH_FRAME = { fingers: new THREE.Vector3(0.3, 0.8, -0.5), palm: new THREE.Vector3(1, 0.1, 0.2) }
 /** Finger curl per joint (radians) around the grip, and a lighter thumb. */
 const TUNE = {
   curl: -0.75,
   thumb: -0.35,
   /** nudge each hand from its anchor onto the gun, camera space */
   shoulder: SHOULDER_OFFSET,
-  off: { R: new THREE.Vector3(0.02, 0.04, 0), L: new THREE.Vector3(0.03, 0.05, 0) } as Record<'R' | 'L', THREE.Vector3>,
+  off: { R: new THREE.Vector3(0.02, 0, -0.04), L: new THREE.Vector3(0.03, 0.05, 0) } as Record<'R' | 'L', THREE.Vector3>,
 }
 const FINGERS = ['index', 'middle', 'ring', 'pinky']
 /** Elbows bend down and outward. */
@@ -88,6 +96,36 @@ function aimBone(bone: THREE.Object3D, tip: THREE.Object3D, target: THREE.Vector
   bone.updateMatrixWorld(true)
 }
 
+const GLOVE_BONE = /^(hand|f_|thumb|palm)/
+/** Tactical kit: gloves over the hands, camo sleeves over the arms, blended softly at the cuff. */
+function dressArms(mesh: THREE.SkinnedMesh, skin: THREE.Texture) {
+  const geo = mesh.geometry
+  const si = geo.attributes.skinIndex
+  const sw = geo.attributes.skinWeight
+  const bones = mesh.skeleton.bones
+  // how much of each vertex rides on hand / finger bones: 1 = glove, 0 = sleeve
+  const glove = new Float32Array(si.count)
+  for (let v = 0; v < si.count; v += 1) {
+    for (let k = 0; k < 4; k += 1) if (GLOVE_BONE.test(bones[si.getComponent(v, k)]?.name ?? '')) glove[v] += sw.getComponent(v, k)
+  }
+  geo.setAttribute('glove', new THREE.BufferAttribute(glove, 1))
+  const mat = new THREE.MeshStandardMaterial({ map: CAMO, color: '#c8c2a8', roughness: 0.92 })
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.gloveMap = { value: skin }
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float glove;\nvarying float vGlove;\nvarying vec2 vRawUv;')
+      // cloth sits proud of the skin, the glove a little less, so the sleeve laps over the cuff
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlove = glove;\nvRawUv = uv;\ntransformed += normal * mix(0.012, 0.003, smoothstep(0.3, 0.7, glove));')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D gloveMap;\nvarying float vGlove;\nvarying vec2 vRawUv;')
+      .replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\nfloat gk = smoothstep(0.35, 0.65, vGlove);\nvec3 leather = vec3(0.07, 0.07, 0.06) * (0.6 + 0.8 * texture2D(gloveMap, vRawUv).r);\ndiffuseColor.rgb = mix(diffuseColor.rgb, leather, gk);',
+      )
+  }
+  mesh.material = mat
+}
+
 /** Realistic rigged first-person arms (CC0, "fps arms" by para) posed onto the gun with two-bone IK. */
 export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
   const fbx = useLoader(FBXLoader, '/models/arms/arms.fbx')
@@ -95,12 +133,11 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
   const rig = useMemo(() => {
     skin.colorSpace = THREE.SRGBColorSpace
     const root = cloneSkinned(fbx)
-    const mat = new THREE.MeshStandardMaterial({ map: skin, roughness: 0.72 })
     root.traverse((o) => {
       o.layers.set(VIEWMODEL_LAYER)
       o.frustumCulled = false
       ;(o as THREE.Mesh).raycast = () => {}
-      if ((o as THREE.SkinnedMesh).isSkinnedMesh) (o as THREE.SkinnedMesh).material = mat
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) dressArms(o as THREE.SkinnedMesh, skin)
     })
     root.scale.setScalar(ARM_SCALE)
     root.updateMatrixWorld(true)
@@ -143,16 +180,20 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
       root.position.copy(TUNE.shoulder).applyQuaternion(camera.quaternion).add(camera.position)
       root.quaternion.copy(camera.quaternion)
       root.updateMatrixWorld(true)
+      // hands live in the gun's frame, so they roll, kick and sway with it
+      const frameQ = targets.frame ?? camera.quaternion
       for (const s of ['R', 'L'] as Side[]) {
         const arm = arms[s]
+        const reach = s === 'L' ? targets.reach : 0
         const anchor = (s === 'R' ? targets.right : targets.left) ?? TUCK[s].clone().applyQuaternion(camera.quaternion).add(camera.position)
-        const target = anchor.clone().add(TUNE.off[s].clone().applyQuaternion(camera.quaternion))
+        const target = anchor.clone().add(TUNE.off[s].clone().multiplyScalar(1 - reach).applyQuaternion(frameQ))
         // hand goes straight to the grip
         arm.ctrl.position.copy(arm.ctrl.parent ? arm.ctrl.parent.worldToLocal(target.clone()) : target)
         // turn the hand from its rest pose to the grip frame (camera space -> world)
-        const f = GRIP_FRAME[s].fingers.clone().normalize()
-        const n = GRIP_FRAME[s].palm.clone().sub(f.clone().multiplyScalar(GRIP_FRAME[s].palm.dot(f))).normalize()
-        const want = basis(f, n).premultiply(new THREE.Matrix4().makeRotationFromQuaternion(camera.quaternion))
+        const f = GRIP_FRAME[s].fingers.clone().normalize().lerp(REACH_FRAME.fingers.clone().normalize(), reach).normalize()
+        const palm = GRIP_FRAME[s].palm.clone().lerp(REACH_FRAME.palm, reach)
+        const n = palm.sub(f.clone().multiplyScalar(palm.dot(f))).normalize()
+        const want = basis(f, n).premultiply(new THREE.Matrix4().makeRotationFromQuaternion(frameQ))
         const rest = basis(arm.restFingers, arm.restPalm)
         const turn = new THREE.Quaternion().setFromRotationMatrix(want.multiply(rest.transpose()))
         const worldQ = turn.multiply(arm.restCtrl)
@@ -160,11 +201,13 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
         arm.ctrl.quaternion.copy(parentQ.invert().multiply(worldQ))
         arm.ctrl.updateMatrixWorld(true)
         // wrap the fingers round the grip: each joint rolls toward the palm
-        const palmW = n.clone().applyQuaternion(camera.quaternion)
-        const fingersW = f.clone().applyQuaternion(camera.quaternion)
+        const palmW = n.clone().applyQuaternion(frameQ)
+        const fingersW = f.clone().applyQuaternion(frameQ)
         const axis = fingersW.clone().cross(palmW).normalize()
-        for (const chain of arm.chains) for (const j of chain) rollBone(j, axis, TUNE.curl)
-        for (const j of arm.thumb) rollBone(j, axis, TUNE.thumb)
+        // the working hand opens a little to take the magazine / pinch the bolt
+        const open = 1 - reach * 0.45
+        for (const chain of arm.chains) for (const j of chain) rollBone(j, axis, TUNE.curl * open)
+        for (const j of arm.thumb) rollBone(j, axis, TUNE.thumb * open)
         // two-bone IK: shoulder -> elbow -> wrist, elbow bent toward the pole
         const S = arm.up.getWorldPosition(new THREE.Vector3())
         const toT = target.clone().sub(S)
