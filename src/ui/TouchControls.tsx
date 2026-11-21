@@ -262,7 +262,11 @@ export function TouchControls() {
     ? { position: 'fixed', left: stick.ox - STICK_RADIUS, top: stick.oy - STICK_RADIUS }
     : { ...at('stick'), transform: `translate(-50%, -50%) scale(${home.s})` }
   return (
-    <div className="absolute inset-0 z-20 touch-none select-none" style={{ touchAction: 'none' }}>
+    // controls stay clear of the notch and the home indicator; the 3D view behind still fills the screen
+    <div
+      className="absolute z-20 touch-none select-none"
+      style={{ touchAction: 'none', top: 'env(safe-area-inset-top)', right: 'env(safe-area-inset-right)', bottom: 'env(safe-area-inset-bottom)', left: 'env(safe-area-inset-left)' }}
+    >
       {portrait && (
         <div className="pointer-events-none absolute inset-x-6 top-1/3 rounded-md bg-black/60 px-4 py-3 text-center font-ui text-base text-[#f1d6a6]">
           Turn your phone sideways for the best controls

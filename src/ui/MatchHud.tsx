@@ -4,7 +4,7 @@ import { hasStarted, matchTick, useMatch } from '../game/matchStore'
 import { BOT_COUNTS, lobbyFrom, MODES, type ModeId } from '../game/lobbyConfig'
 import { ranking, type MatchState } from '../game/match'
 import { SettingsMenu } from './SettingsMenu'
-import { isPlaying, isTouchDevice, setTouchPlaying } from '../input/touch'
+import { isIosBrowserTab, isPlaying, isTouchDevice, setTouchPlaying } from '../input/touch'
 import { setEditingLayout, useTouchLayout } from '../input/touchLayout'
 import { useWorldReady } from '../game/worldReady'
 import { VaultPanel } from './VaultPanel'
@@ -366,6 +366,12 @@ export function StartMenu() {
             )}
           </div>
           <LockHint />
+          {isIosBrowserTab() && (
+            <div className="mt-4 rounded-md border border-[#d4913f]/40 bg-[#d4913f]/10 px-4 py-3 text-base text-[#f1d6a6]">
+              <b>iPhone full screen:</b> Safari can't hide its bars for web games. Tap <b>Share</b> (the square with the arrow), then{' '}
+              <b>Add to Home Screen</b>, and open Dust Deathmatch from the new icon — it runs full screen in landscape.
+            </div>
+          )}
         </div>
         <div>
           <VaultPanel />

@@ -31,6 +31,19 @@ export function isTouchDevice(): boolean {
   return typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window)
 }
 
+/** iPhone / iPad (iPadOS reports itself as a Mac with touch). */
+export function isIos(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+}
+
+/** iOS in the Safari tab (not launched from the home screen): no fullscreen API there, so we point at Add to Home Screen. */
+export function isIosBrowserTab(): boolean {
+  if (!isIos()) return false
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches
+  return !standalone
+}
+
 export function isTouchPlaying(): boolean {
   return playing
 }

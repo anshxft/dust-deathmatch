@@ -16,6 +16,15 @@ body,
   width: auto;
   height: auto;
 }
+/* iPhone: fill the large viewport so the strip under Safari's collapsed bars / home indicator is game, not black */
+html.ios,
+html.ios body {
+  height: 100lvh;
+}
+html.ios #root {
+  bottom: auto;
+  height: 100lvh;
+}
 
 @theme {
   --font-display: 'Rye', Georgia, serif;
