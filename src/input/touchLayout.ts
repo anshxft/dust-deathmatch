@@ -16,8 +16,8 @@ export const DEFAULT_LAYOUT: TouchLayout = {
   jump: { x: 94.5, y: 60, s: 1 },
   crouch: { x: 82, y: 87, s: 1 },
   reload: { x: 75.5, y: 76, s: 1 },
-  use: { x: 74.5, y: 8.5, s: 1 },
-  pause: { x: 80.5, y: 8.5, s: 1 },
+  use: { x: 74.5, y: 18, s: 1 },
+  pause: { x: 80.5, y: 18, s: 1 },
   hotbar: { x: 50, y: 92, s: 1 },
   prone: { x: 94.5, y: 87, s: 1 },
   sprint: { x: 13, y: 47, s: 1 },
@@ -27,6 +27,11 @@ export const DEFAULT_LAYOUT: TouchLayout = {
 }
 
 export const SIZE_RANGE: [number, number] = [0.6, 1.8]
+/**
+ * Highest a control may sit (% from the top). On iPhone in landscape, Safari takes any tap in the top strip
+ * to bring its address bar back and never passes it to the page, so a pause button up there never fires.
+ */
+export const TOP_SAFE = 14
 const KEY = 'dust-touch-layout-v1'
 
 const clamp = (v: unknown, lo: number, hi: number, fallback: number) =>
@@ -39,7 +44,7 @@ export function sanitizeLayout(raw: unknown): TouchLayout {
   for (const id of CONTROL_IDS) {
     const d = DEFAULT_LAYOUT[id]
     const p = r[id] ?? {}
-    out[id] = { x: clamp(p.x, 2, 98, d.x), y: clamp(p.y, 2, 98, d.y), s: clamp(p.s, SIZE_RANGE[0], SIZE_RANGE[1], d.s) }
+    out[id] = { x: clamp(p.x, 2, 98, d.x), y: clamp(p.y, TOP_SAFE, 98, d.y), s: clamp(p.s, SIZE_RANGE[0], SIZE_RANGE[1], d.s) }
   }
   return out
 }

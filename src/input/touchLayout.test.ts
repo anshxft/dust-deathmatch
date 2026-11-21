@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LAYOUT, sanitizeLayout } from './touchLayout'
+import { DEFAULT_LAYOUT, sanitizeLayout, TOP_SAFE } from './touchLayout'
 
 describe('sanitizeLayout', () => {
   it('fills missing controls with defaults', () => {
@@ -11,5 +11,9 @@ describe('sanitizeLayout', () => {
     expect(l.jump).toEqual({ x: 2, y: 98, s: 1.8 })
     expect(l.aim.x).toBe(DEFAULT_LAYOUT.aim.x)
     expect(l.aim.s).toBe(0.6)
+  })
+  it('keeps controls out of the top strip iPhone Safari swallows taps in', () => {
+    expect(sanitizeLayout({ pause: { y: 3 } }).pause.y).toBe(TOP_SAFE)
+    for (const p of Object.values(DEFAULT_LAYOUT)) expect(p.y).toBeGreaterThanOrEqual(TOP_SAFE)
   })
 })
