@@ -21,19 +21,21 @@ const SHOULDER_OFFSET = new THREE.Vector3(-0.02, -0.3, 0.06)
 const ARM_SCALE = 1.35
 /** How each hand holds the gun, camera space: where the fingers point and which way the palm faces. */
 const GRIP_FRAME = {
-  // right hand wraps the pistol grip from the right: knuckles forward, fingers round to the left
-  R: { fingers: new THREE.Vector3(-1, -0.3, -0.4), palm: new THREE.Vector3(0.2, 0, -1) },
-  L: { fingers: new THREE.Vector3(0.55, 0.15, -0.82), palm: new THREE.Vector3(0.1, 1, 0) },
+  // right hand: palm against the right of the pistol grip, fingers forward and down, curling round its front
+  R: { fingers: new THREE.Vector3(-0.15, -0.45, -1), palm: new THREE.Vector3(-1, 0, 0) },
+  L: { fingers: new THREE.Vector3(0.9, 0.1, -0.4), palm: new THREE.Vector3(0.1, 1, 0) },
 }
 /** Support hand while it works the magazine and bolt: turned in toward the gun, fingers up. */
 const REACH_FRAME = { fingers: new THREE.Vector3(0.3, 0.8, -0.5), palm: new THREE.Vector3(1, 0.1, 0.2) }
 /** Finger curl per joint (radians) around the grip, and a lighter thumb. */
 const TUNE = {
-  curl: -0.75,
-  thumb: -0.35,
+  curl: 0.8,
+  thumb: 0.4,
+  palmLen: 0.06,
+  palmDepth: 0.03,
   /** nudge each hand from its anchor onto the gun, camera space */
   shoulder: SHOULDER_OFFSET,
-  off: { R: new THREE.Vector3(0.02, 0, -0.04), L: new THREE.Vector3(0.03, 0.05, 0) } as Record<'R' | 'L', THREE.Vector3>,
+  off: { R: new THREE.Vector3(0.05, 0.02, 0), L: new THREE.Vector3(0, 0, 0) } as Record<'R' | 'L', THREE.Vector3>,
 }
 const FINGERS = ['index', 'middle', 'ring', 'pinky']
 /** Elbows bend down and outward. */
@@ -97,6 +99,47 @@ function aimBone(bone: THREE.Object3D, tip: THREE.Object3D, target: THREE.Vector
 }
 
 const GLOVE_BONE = /^(hand|f_|thumb|palm)/
+/**
+ * Cloth relief as a normal map: soft folds bunched along the sleeve plus a fine twill weave,
+ * so the sleeve reads as fabric and the glove as grained leather instead of flat paint.
+ */
+const CLOTH_NORMAL = (() => {
+  if (typeof document === 'undefined') return null
+  const N = 256
+  const h = new Float32Array(N * N)
+  const folds = Array.from({ length: 7 }, () => ({ f: 2 + Math.random() * 5, p: Math.random() * 6.28, a: 0.5 + Math.random() }))
+  for (let y = 0; y < N; y += 1)
+    for (let x = 0; x < N; x += 1) {
+      const u = x / N
+      const v = y / N
+      let z = 0
+      for (const k of folds) z += k.a * Math.sin((v * k.f + Math.sin(u * 6.28 + k.p) * 0.15) * 6.28 + k.p)
+      z += 0.25 * Math.sin((x + y) * 1.6) // twill
+      h[y * N + x] = z
+    }
+  const c = document.createElement('canvas')
+  c.width = c.height = N
+  const g = c.getContext('2d')
+  if (!g) return null
+  const img = g.createImageData(N, N)
+  for (let y = 0; y < N; y += 1)
+    for (let x = 0; x < N; x += 1) {
+      const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)]
+      const dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]
+      const n = new THREE.Vector3(-dx * 0.35, -dy * 0.35, 1).normalize()
+      const i = (y * N + x) * 4
+      img.data[i] = (n.x * 0.5 + 0.5) * 255
+      img.data[i + 1] = (n.y * 0.5 + 0.5) * 255
+      img.data[i + 2] = (n.z * 0.5 + 0.5) * 255
+      img.data[i + 3] = 255
+    }
+  g.putImageData(img, 0, 0)
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(2, 2)
+  return t
+})()
+
 /** Tactical kit: gloves over the hands, camo sleeves over the arms, blended softly at the cuff. */
 function dressArms(mesh: THREE.SkinnedMesh, skin: THREE.Texture) {
   const geo = mesh.geometry
@@ -109,7 +152,7 @@ function dressArms(mesh: THREE.SkinnedMesh, skin: THREE.Texture) {
     for (let k = 0; k < 4; k += 1) if (GLOVE_BONE.test(bones[si.getComponent(v, k)]?.name ?? '')) glove[v] += sw.getComponent(v, k)
   }
   geo.setAttribute('glove', new THREE.BufferAttribute(glove, 1))
-  const mat = new THREE.MeshStandardMaterial({ map: CAMO, color: '#c8c2a8', roughness: 0.92 })
+  const mat = new THREE.MeshStandardMaterial({ map: CAMO, color: '#c8c2a8', roughness: 0.92, normalMap: CLOTH_NORMAL, normalScale: new THREE.Vector2(0.9, 0.9) })
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.gloveMap = { value: skin }
     sh.vertexShader = sh.vertexShader
@@ -120,7 +163,7 @@ function dressArms(mesh: THREE.SkinnedMesh, skin: THREE.Texture) {
       .replace('#include <common>', '#include <common>\nuniform sampler2D gloveMap;\nvarying float vGlove;\nvarying vec2 vRawUv;')
       .replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\nfloat gk = smoothstep(0.35, 0.65, vGlove);\nvec3 leather = vec3(0.07, 0.07, 0.06) * (0.6 + 0.8 * texture2D(gloveMap, vRawUv).r);\ndiffuseColor.rgb = mix(diffuseColor.rgb, leather, gk);',
+        '#include <map_fragment>\nfloat gk = smoothstep(0.35, 0.65, vGlove);\nvec3 leather = vec3(0.018, 0.018, 0.016) * (0.7 + 0.6 * texture2D(gloveMap, vRawUv).r);\ndiffuseColor.rgb = mix(diffuseColor.rgb, leather, gk);\nfloat cuff = smoothstep(0.04, 0.2, vGlove) * (1.0 - gk);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.035, 0.025), cuff * 0.85);',
       )
   }
   mesh.material = mat
@@ -152,7 +195,7 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
       const restFingers = at(`f_middle01${s}`).sub(wrist).normalize()
       const across = at(`f_index01${s}`).sub(at(`f_pinky01${s}`))
       let restPalm = across.clone().cross(restFingers).normalize()
-      if (restPalm.y > 0) restPalm.negate() // T-pose palms face down
+      if (restPalm.y < 0) restPalm.negate() // this rig's cross product comes out on the back of the hand
       void hand
       return {
         up,
@@ -186,13 +229,14 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
         const arm = arms[s]
         const reach = s === 'L' ? targets.reach : 0
         const anchor = (s === 'R' ? targets.right : targets.left) ?? TUCK[s].clone().applyQuaternion(camera.quaternion).add(camera.position)
-        const target = anchor.clone().add(TUNE.off[s].clone().multiplyScalar(1 - reach).applyQuaternion(frameQ))
-        // hand goes straight to the grip
-        arm.ctrl.position.copy(arm.ctrl.parent ? arm.ctrl.parent.worldToLocal(target.clone()) : target)
-        // turn the hand from its rest pose to the grip frame (camera space -> world)
+        // the hand's frame on the gun: where the fingers run and which way the palm faces
         const f = GRIP_FRAME[s].fingers.clone().normalize().lerp(REACH_FRAME.fingers.clone().normalize(), reach).normalize()
         const palm = GRIP_FRAME[s].palm.clone().lerp(REACH_FRAME.palm, reach)
         const n = palm.sub(f.clone().multiplyScalar(palm.dot(f))).normalize()
+        // the palm (not the wrist) sits on the anchor: wrist sits back along the fingers and out behind the palm
+        const local = TUNE.off[s].clone().multiplyScalar(1 - reach).addScaledVector(f, -TUNE.palmLen).addScaledVector(n, -TUNE.palmDepth)
+        const target = anchor.clone().add(local.applyQuaternion(frameQ))
+        arm.ctrl.position.copy(arm.ctrl.parent ? arm.ctrl.parent.worldToLocal(target.clone()) : target)
         const want = basis(f, n).premultiply(new THREE.Matrix4().makeRotationFromQuaternion(frameQ))
         const rest = basis(arm.restFingers, arm.restPalm)
         const turn = new THREE.Quaternion().setFromRotationMatrix(want.multiply(rest.transpose()))
