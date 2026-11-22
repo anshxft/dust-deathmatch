@@ -53,7 +53,7 @@ Flow: match start â†’ `startMatch` (all rolls drawn, encrypted). Crate opened â†
 
 ## Deployed
 
-DustLoot on Sepolia: [`0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219`](https://sepolia.etherscan.io/address/0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219). DustVault (lobby rewards: daily login streak, encrypted coins, vault crates) on Sepolia: [`0x5eb0C83Ad703da94885B7875f0AE2DaAbCAbB1a4`](https://sepolia.etherscan.io/address/0x5eb0C83Ad703da94885B7875f0AE2DaAbCAbB1a4). History and a recorded end-to-end run: [contracts/DEPLOYMENTS.md](contracts/DEPLOYMENTS.md).
+DustLoot on Sepolia: [`0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219`](https://sepolia.etherscan.io/address/0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219). DustVault v2 (lobby rewards: daily login streak, encrypted coins, vault crates; every action signed by the player's own key, coins decryptable only by the player) on Sepolia: [`0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17`](https://sepolia.etherscan.io/address/0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17). History and a recorded end-to-end run: [contracts/DEPLOYMENTS.md](contracts/DEPLOYMENTS.md).
 
 ## Verify a match on Etherscan
 
