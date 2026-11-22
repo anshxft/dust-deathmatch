@@ -5,6 +5,8 @@
  * DustLoot transactions on the selected network. Run:
  *
  *   npx hardhat run scripts/server.ts --network sepolia     (or: npm run server:sepolia)
+ *   On a small host (one process, ~220 MB instead of ~410 MB):
+ *   HARDHAT_NETWORK=sepolia node -r ts-node/register/transpile-only scripts/server.ts
  *
  * Env: PRIVATE_KEY (operator, secret), SEPOLIA_RPC_URL, PORT (default 8787), HOST (default 127.0.0.1,
  * use 0.0.0.0 on a host), ALLOWED_ORIGINS (comma-separated, default the local Vite ports),
@@ -190,6 +192,10 @@ function intIn(v: unknown, min: number, max: number, name: string): number {
 }
 
 async function main() {
+  // without a key, Hardhat would fall back to the public test mnemonic: never sponsor from that on a real network
+  if (network.name !== "hardhat" && !env.PRIVATE_KEY?.trim()) {
+    throw new Error(`PRIVATE_KEY is not set: the chain server needs the operator key for ${network.name}`);
+  }
   await fhevm.initializeCLIApi();
   const address = env.DUSTLOOT_ADDRESS?.trim() || (await deployments.get("DustLoot")).address;
   const d = { address };

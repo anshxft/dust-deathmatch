@@ -21,7 +21,18 @@ const INFURA_API_KEY: string = vars.get("INFURA_API_KEY", "zzzzzzzzzzzzzzzzzzzzz
 // The game's test wallet lives in the repo-root .env (PRIVATE_KEY, optional SEPOLIA_RPC_URL). Never logged.
 const ROOT_ENV = resolve(__dirname, "../.env");
 if (existsSync(ROOT_ENV)) process.loadEnvFile(ROOT_ENV);
-const PRIVATE_KEY = process.env.PRIVATE_KEY?.trim();
+/**
+ * Accept the key the way people paste it into a host's dashboard: with or without 0x, quotes, or a leading
+ * "PRIVATE_KEY=". A malformed key fails loudly (the value itself is never printed).
+ */
+function normaliseKey(raw: string | undefined): string | undefined {
+  const k = raw?.trim().replace(/^PRIVATE_KEY=/, "").replace(/^["']|["']$/g, "").trim();
+  if (!k) return undefined;
+  const hex = k.startsWith("0x") ? k : `0x${k}`;
+  if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) throw new Error("PRIVATE_KEY is not a 32-byte hex private key (check what was pasted)");
+  return hex;
+}
+const PRIVATE_KEY = normaliseKey(process.env.PRIVATE_KEY);
 const SEPOLIA_RPC_URL =
   process.env.SEPOLIA_RPC_URL?.trim() ||
   (INFURA_API_KEY.startsWith("zzz") ? "https://ethereum-sepolia-rpc.publicnode.com" : `https://sepolia.infura.io/v3/${INFURA_API_KEY}`);

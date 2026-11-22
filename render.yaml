@@ -9,13 +9,18 @@ services:
     plan: free
     rootDir: contracts
     buildCommand: npm ci && npx hardhat compile
-    startCommand: npx hardhat run scripts/server.ts --network sepolia
+    # one process (no npx, no `hardhat run` child): ~220 MB, fits the free plan's 512 MB with room for decryption
+    startCommand: node -r ts-node/register/transpile-only scripts/server.ts
     healthCheckPath: /health
     envVars:
       - key: NODE_VERSION
         value: "22"
       - key: HOST
         value: 0.0.0.0
+      - key: HARDHAT_NETWORK
+        value: sepolia
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=384
       - key: ALLOWED_ORIGINS
         value: https://dust-deathmatch.vercel.app
       - key: DUSTLOOT_ADDRESS
