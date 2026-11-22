@@ -3,3 +3,6 @@ node_modules
 dist
 .superpowers
 assets-raw
+
+# chain server runtime state
+.chain-server-state.json

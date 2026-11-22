@@ -18,22 +18,29 @@
  *   GET  /crate/:matchId/:index                -> { status, roll?, tier?, openTx?, revealTx?, error? }
  *   POST /match/end   {matchId}                -> { status: "pending" }
  *   GET  /match/:matchId/result                -> { status, players?, endTx?, revealTx?, error? }
- *   GET  /vault/:player                        -> { exists, streak, lastDay, today, canClaim, coins }
- *   POST /vault/daily {player}                 -> { status: "pending" }   (then poll GET /vault/daily/:player)
- *   GET  /vault/daily/:player                  -> { status, amount?, streak?, coins?, tx?, error? }
- *   POST /vault/crate {player}                 -> { status: "pending", key }   (then poll GET /vault/crate/:key)
- *   GET  /vault/crate/:key                     -> { status, result?, tier?, coins?, openTx?, revealTx?, error? }
- *  `player` is an opaque 0x-prefixed 32-byte id the browser derives from a local secret.
+ *   GET  /vault/:player                        -> { exists, streak, lastDay, today, canClaim, nonce, balanceHandle, lastDailyHandle }
+ *   POST /vault/daily {player,deadline,signature}  -> { status: "pending" }   (then poll GET /vault/daily/:player)
+ *   GET  /vault/daily/:player                  -> { status, streak?, tx?, error? }
+ *   POST /vault/crate {player,deadline,signature}  -> { status: "pending", key }   (then poll GET /vault/crate/:key)
+ *   GET  /vault/crate/:key                     -> { status, result?, tier?, openTx?, revealTx?, error? }
+ *  `player` is the player's address. Each vault action carries the player's personal_sign signature over
+ *  DustVault.actionDigest(action, player, nonce, deadline); the contract checks it, the server pre-checks it so a
+ *  bad request never costs gas. Balances are encrypted to the player alone: the browser decrypts them itself.
+ *
+ * Robustness: one transaction queue (no nonce clashes), transient send errors are retried, sends stop with a clear
+ * error when the sponsor wallet runs low (MIN_SPONSOR_ETH), and started matches survive a restart (STATE_FILE).
  */
+import fs from "node:fs";
 import http from "node:http";
-import { FhevmType } from "@fhevm/hardhat-plugin";
+import path from "node:path";
 import { deployments, ethers, fhevm, network } from "hardhat";
 
 const env = process.env;
 const PORT = Number(env.PORT ?? env.CHAIN_SERVER_PORT ?? 8787);
 const HOST = env.HOST ?? "127.0.0.1";
 const ALLOWED_ORIGINS = new Set(
-  (env.ALLOWED_ORIGINS ?? "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5177,http://127.0.0.1:5177")
+  (env.ALLOWED_ORIGINS ??
+    "https://dust-deathmatch.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5177,http://127.0.0.1:5177")
     .split(",")
     .map((o) => o.trim().replace(/\/$/, ""))
     .filter(Boolean),
@@ -44,8 +51,15 @@ const MAX_CRATES_PER_MATCH = Number(env.MAX_CRATES_PER_MATCH ?? 16);
 const RATE_LIMIT_PER_MIN = Number(env.RATE_LIMIT_PER_MIN ?? 30);
 const DECRYPT_RETRIES = 8;
 const MAX_VAULT_CRATES_PER_HOUR = Number(env.MAX_VAULT_CRATES_PER_HOUR ?? 10);
-const PLAYER_ID = /^0x[0-9a-fA-F]{64}$/;
+const PLAYER_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+const SIGNATURE = /^0x[0-9a-fA-F]{130}$/;
 const DECRYPT_RETRY_MS = 3000;
+/** Below this the sponsor wallet refuses new transactions instead of failing half-way. */
+const MIN_SPONSOR_ETH = Number(env.MIN_SPONSOR_ETH ?? 0.002);
+/** A signed vault request may be at most this far in the future (seconds). */
+const MAX_DEADLINE_SEC = 3600;
+const SEND_RETRIES = 3;
+const STATE_FILE = env.STATE_FILE ?? path.join(process.cwd(), ".chain-server-state.json");
 
 type Job = { status: "pending" | "done" | "error"; [k: string]: unknown };
 const crateJobs = new Map<string, Job>();
@@ -53,9 +67,19 @@ const dailyJobs = new Map<string, Job>();
 const vaultCrateJobs = new Map<string, Job>();
 const vaultCrateTimes = new Map<string, number[]>();
 
-function playerId(v: unknown): string {
-  if (typeof v !== "string" || !PLAYER_ID.test(v)) throw new Error("player must be a 0x-prefixed 32-byte hex id");
-  return v.toLowerCase();
+function playerAddress(v: unknown): string {
+  if (typeof v !== "string" || !PLAYER_ADDRESS.test(v)) throw new Error("player must be a 0x-prefixed address");
+  return ethers.getAddress(v.toLowerCase());
+}
+
+function signatureOf(v: unknown): string {
+  if (typeof v !== "string" || !SIGNATURE.test(v)) throw new Error("signature must be a 65-byte hex string");
+  return v;
+}
+
+function deadlineOf(v: unknown): number {
+  const now = Math.floor(Date.now() / 1000);
+  return intIn(v, now - 60, now + MAX_DEADLINE_SEC, "deadline");
 }
 
 /** Per-player cap on lobby crates so one browser can't burn the sponsor wallet. */
@@ -69,7 +93,7 @@ function takeVaultCrateSlot(player: string): boolean {
 }
 const matchJobs = new Map<string, Job>();
 /** Matches this server started -> crate count. Only these can have crates opened or be ended. */
-const ownMatches = new Map<number, number>();
+const ownMatches = loadState();
 let matchStarts: number[] = [];
 const hits = new Map<string, number[]>();
 
@@ -91,15 +115,46 @@ function takeMatchSlot(): boolean {
   return true;
 }
 
-// Every transaction goes through one queue so nonces never collide.
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Send errors worth another try: RPC hiccups and nonce races, not reverts. */
+const TRANSIENT = /nonce (too low|has already been used)|replacement (fee too low|transaction underpriced)|timeout|ETIMEDOUT|ECONNRESET|socket hang up|network|429|503|502|rate limit/i;
+
+// Every transaction goes through one queue so nonces never collide; transient failures are retried.
 let queue: Promise<unknown> = Promise.resolve();
 function serial<T>(fn: () => Promise<T>): Promise<T> {
-  const run = queue.then(fn, fn);
+  const attempt = async () => {
+    for (let i = 0; ; i++) {
+      try {
+        return await fn();
+      } catch (e) {
+        if (i + 1 >= SEND_RETRIES || !TRANSIENT.test(String((e as Error)?.message ?? e))) throw e;
+        await sleep(1500 * (i + 1));
+      }
+    }
+  };
+  const run = queue.then(attempt, attempt);
   queue = run.catch(() => undefined);
   return run;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Started matches (id -> crate count) survive a restart so in-progress games can still open crates and end. */
+function loadState(): Map<number, number> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(STATE_FILE, "utf8")) as { matches?: [number, number][] };
+    return new Map((raw.matches ?? []).filter(([id, n]) => Number.isInteger(id) && Number.isInteger(n)));
+  } catch {
+    return new Map();
+  }
+}
+function saveState(matches: Map<number, number>) {
+  try {
+    // keep the newest 200: older matches are long over
+    fs.writeFileSync(STATE_FILE, JSON.stringify({ matches: [...matches].slice(-200) }));
+  } catch (e) {
+    console.warn(`could not save ${STATE_FILE}: ${(e as Error).message}`);
+  }
+}
 
 async function publicDecryptWithRetry(handles: string[]) {
   let lastError: unknown;
@@ -143,11 +198,20 @@ async function main() {
   // the lobby vault is optional: without a deployment the /vault endpoints answer 503
   const vaultAddress = env.DUSTVAULT_ADDRESS?.trim() || (await deployments.getOrNull("DustVault"))?.address || null;
   const vault = vaultAddress ? await ethers.getContractAt("DustVault", vaultAddress) : null;
-  const coinsOf = async (player: string): Promise<number | null> => {
-    if (!vault || !vaultAddress) return null;
-    const handle = await vault.getBalanceHandle(player);
-    if (BigInt(handle) === 0n) return 0;
-    return Number(await fhevm.userDecryptEuint(FhevmType.euint32, handle, vaultAddress, signer));
+  const sponsorEth = async () => Number(ethers.formatEther(await ethers.provider.getBalance(signer.address)));
+  /** Refuse new work while the sponsor wallet is nearly empty (cached: one RPC call per 30 s). */
+  let gasCheck = { at: 0, eth: Infinity };
+  const sponsorLow = async () => {
+    if (Date.now() - gasCheck.at > 30_000) gasCheck = { at: Date.now(), eth: await sponsorEth().catch(() => gasCheck.eth) };
+    return gasCheck.eth < MIN_SPONSOR_ETH;
+  };
+  const LOW_GAS = { error: "the game's sponsor wallet is out of Sepolia test ETH; on-chain rewards are paused until it is topped up" };
+  /** Off-chain copy of the contract's signature check, so a bad request is refused before it costs gas. */
+  const checkSigned = async (action: string, player: string, deadline: number, signature: string) => {
+    if (!vault) throw new Error("vault contract not deployed");
+    const nonce = await vault.nonces(player);
+    const digest = await vault.actionDigest(action, player, nonce, deadline);
+    if (ethers.verifyMessage(ethers.getBytes(digest), signature) !== player) throw new Error("signature does not match player");
   };
 
   const eventArgs = (receipt: Awaited<ReturnType<Awaited<ReturnType<typeof loot.openCrate>>["wait"]>>, name: string) => {
@@ -209,11 +273,11 @@ async function main() {
     }
   };
 
-  const runDaily = async (player: string, job: Job) => {
+  const runDaily = async (player: string, deadline: number, signature: string, job: Job) => {
     if (!vault) return;
     try {
       const receipt = await serial(async () => {
-        const tx = await vault.claimDaily(player);
+        const tx = await vault.claimDaily(player, deadline, signature);
         job.tx = tx.hash;
         return tx.wait();
       });
@@ -221,10 +285,7 @@ async function main() {
         const parsed = vault.interface.parseLog(log);
         if (parsed?.name === "DailyClaimed") job.streak = Number(parsed.args.streak);
       }
-      const handle = await vault.getLastDailyHandle(player);
-      const dec = await publicDecryptWithRetry([handle]);
-      job.amount = Number(dec.clearValues[handle]);
-      job.coins = await coinsOf(player);
+      // the amount and the new balance are encrypted to the player: their own browser decrypts them
       job.status = "done";
     } catch (e) {
       job.status = "error";
@@ -232,11 +293,11 @@ async function main() {
     }
   };
 
-  const runVaultCrate = async (player: string, job: Job) => {
+  const runVaultCrate = async (player: string, deadline: number, signature: string, job: Job) => {
     if (!vault) return;
     try {
       const opened = await serial(async () => {
-        const tx = await vault.openCrate(player);
+        const tx = await vault.openCrate(player, deadline, signature);
         return { hash: tx.hash, receipt: await tx.wait() };
       });
       job.openTx = opened.hash;
@@ -258,7 +319,6 @@ async function main() {
       });
       job.revealTx = reveal.hash;
       job.tier = Number(await vault.tierOf(result));
-      job.coins = await coinsOf(player);
       job.status = "done";
     } catch (e) {
       job.status = "error";
@@ -286,16 +346,23 @@ async function main() {
       const parts = url.pathname.split("/").filter(Boolean);
 
       if (req.method === "GET" && url.pathname === "/health") {
-        const balance = await ethers.provider.getBalance(signer.address).catch(() => null);
+        const balanceEth = await sponsorEth().catch(() => null);
+        if (balanceEth !== null) gasCheck = { at: Date.now(), eth: balanceEth };
         return send(200, {
           ok: true,
           network: network.name,
+          chainId: Number((await ethers.provider.getNetwork()).chainId),
           contract: d.address,
           vault: vaultAddress,
+          vaultVersion: 2,
           operator: signer.address,
-          balanceEth: balance === null ? null : Number(ethers.formatEther(balance)),
+          balanceEth,
+          lowBalance: balanceEth !== null && balanceEth < MIN_SPONSOR_ETH,
         });
       }
+
+      // every POST below sends transactions: stop cleanly while the sponsor wallet is nearly empty
+      if (req.method === "POST" && (await sponsorLow())) return send(503, LOW_GAS);
 
       if (req.method === "POST" && url.pathname === "/match/start") {
         const b = await readBody(req);
@@ -309,6 +376,7 @@ async function main() {
           return { matchId: (await loot.matchCount()).toString(), tx: tx.hash };
         });
         ownMatches.set(Number(out.matchId), crates);
+        saveState(ownMatches);
         return send(200, out);
       }
 
@@ -351,29 +419,37 @@ async function main() {
         if (!vault) return send(503, { error: "vault contract not deployed" });
 
         if (req.method === "POST" && url.pathname === "/vault/daily") {
-          const player = playerId((await readBody(req)).player);
+          const b = await readBody(req);
+          const player = playerAddress(b.player);
+          const deadline = deadlineOf(b.deadline);
+          const signature = signatureOf(b.signature);
           const existing = dailyJobs.get(player);
           if (existing?.status === "pending") return send(200, existing);
           const p = await vault.players(player);
           if (p.exists && Number(p.lastDay) === Number(await vault.today())) return send(409, { error: "already claimed today" });
+          await checkSigned(await vault.ACTION_DAILY(), player, deadline, signature);
           const job: Job = { status: "pending" };
           dailyJobs.set(player, job);
-          void runDaily(player, job);
+          void runDaily(player, deadline, signature, job);
           return send(200, job);
         }
 
         if (req.method === "GET" && parts[1] === "daily" && parts.length === 3) {
-          return send(200, dailyJobs.get(playerId(parts[2])) ?? { status: "unknown" });
+          return send(200, dailyJobs.get(playerAddress(parts[2])) ?? { status: "unknown" });
         }
 
         if (req.method === "POST" && url.pathname === "/vault/crate") {
-          const player = playerId((await readBody(req)).player);
+          const b = await readBody(req);
+          const player = playerAddress(b.player);
+          const deadline = deadlineOf(b.deadline);
+          const signature = signatureOf(b.signature);
           if (!(await vault.players(player)).exists) return send(404, { error: "claim a daily reward first" });
+          await checkSigned(await vault.ACTION_CRATE(), player, deadline, signature);
           if (!takeVaultCrateSlot(player)) return send(429, { error: "crate limit reached for this hour" });
           const key = `${player.slice(2, 10)}-${Date.now()}`;
           const job: Job = { status: "pending", key };
           vaultCrateJobs.set(key, job);
-          void runVaultCrate(player, job);
+          void runVaultCrate(player, deadline, signature, job);
           return send(200, job);
         }
 
@@ -382,16 +458,23 @@ async function main() {
         }
 
         if (req.method === "GET" && parts.length === 2) {
-          const player = playerId(parts[1]);
-          const p = await vault.players(player);
-          const today = Number(await vault.today());
+          const player = playerAddress(parts[1]);
+          const [p, today, nonce, balanceHandle, lastDailyHandle] = await Promise.all([
+            vault.players(player),
+            vault.today(),
+            vault.nonces(player),
+            vault.getBalanceHandle(player),
+            vault.getLastDailyHandle(player),
+          ]);
           return send(200, {
             exists: p.exists,
             streak: Number(p.streak),
             lastDay: Number(p.lastDay),
-            today,
-            canClaim: !p.exists || Number(p.lastDay) !== today,
-            coins: p.exists ? await coinsOf(player) : 0,
+            today: Number(today),
+            canClaim: !p.exists || Number(p.lastDay) !== Number(today),
+            nonce: nonce.toString(),
+            balanceHandle,
+            lastDailyHandle,
           });
         }
       }
@@ -404,6 +487,7 @@ async function main() {
 
   server.listen(PORT, HOST, () => {
     console.log(`DustLoot chain server on http://${HOST}:${PORT} (${network.name}, contract ${d.address})`);
+    console.log(`allowed origins: ${[...ALLOWED_ORIGINS].join(", ")}; ${ownMatches.size} match(es) restored`);
     console.log(vaultAddress ? `DustVault (lobby rewards) at ${vaultAddress}` : "DustVault not deployed: /vault endpoints disabled");
   });
   await new Promise(() => undefined); // keep `hardhat run` alive

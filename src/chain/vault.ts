@@ -1,22 +1,40 @@
 import { CHAIN_API } from './api'
+import { decryptMine } from './fheDecrypt'
+import { getPlayer, type Player } from './identity'
+import { ACTION_CRATE, ACTION_DAILY, actionDigest } from './vaultDigest'
 
-/** Lobby rewards backed by the DustVault contract (daily login, encrypted coins, vault crates). */
+/**
+ * Lobby rewards backed by the DustVault contract (daily login, encrypted coins, vault crates).
+ * The player signs every action with their own key; the game server only relays it and pays the gas.
+ * Coins are encrypted to the player alone and decrypted here, in the browser, with Zama user decryption.
+ */
 
-export type VaultState = { exists: boolean; streak: number; lastDay: number; today: number; canClaim: boolean; coins: number | null }
-export type DailyJob = { status: 'pending' | 'done' | 'error' | 'unknown'; amount?: number; streak?: number; coins?: number | null; tx?: string; error?: string }
+export type VaultState = {
+  exists: boolean
+  streak: number
+  lastDay: number
+  today: number
+  canClaim: boolean
+  nonce: string
+  balanceHandle: string
+  lastDailyHandle: string
+}
+export type DailyJob = { status: 'pending' | 'done' | 'error' | 'unknown'; streak?: number; tx?: string; error?: string }
 export type VaultCrateJob = {
   status: 'pending' | 'done' | 'error' | 'unknown'
   key?: string
   result?: number
   tier?: number
-  coins?: number | null
   openTx?: string
   revealTx?: string
   error?: string
 }
+type VaultInfo = { vault: string | null; vaultVersion?: number; chainId?: number; lowBalance?: boolean }
 
 export const CRATE_PRICE = 50
 export const STREAK_CAP = 7
+/** How long a signed request stays valid: enough for a slow relay, short enough that a leaked one goes stale. */
+const SIGNED_FOR_SEC = 600
 
 /** What a revealed vault crate gives you at the start of your next match. */
 export const VAULT_PERKS: Record<number, { name: string; detail: string; color: string }> = {
@@ -27,7 +45,6 @@ export const VAULT_PERKS: Record<number, { name: string; detail: string; color: 
   5: { name: 'Not enough coins', detail: 'Nothing was spent', color: '#9a8f80' },
 }
 
-const SECRET_KEY = 'dust-player-secret-v1'
 const PERK_KEY = 'dust-next-perk-v1'
 
 function storage(): Storage | null {
@@ -36,19 +53,6 @@ function storage(): Storage | null {
   } catch {
     return null
   }
-}
-
-/** Opaque on-chain id: SHA-256 of a random secret that never leaves this browser. */
-export async function playerId(): Promise<string> {
-  const store = storage()
-  let secret = store?.getItem(SECRET_KEY) ?? null
-  if (!secret) {
-    const bytes = crypto.getRandomValues(new Uint8Array(32))
-    secret = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
-    store?.setItem(SECRET_KEY, secret)
-  }
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret))
-  return '0x' + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
 async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Promise<T> {
@@ -78,14 +82,52 @@ async function poll<T extends { status: string; error?: string }>(get: () => Pro
   throw new Error('timed out waiting for the chain')
 }
 
+let info: Promise<VaultInfo> | null = null
+/** Vault address and chain from the server (cached; retried after a failure). */
+function vaultInfo(): Promise<VaultInfo> {
+  info ??= call<VaultInfo>('/health', undefined, 8000).catch((e: unknown) => {
+    info = null
+    throw e
+  })
+  return info
+}
+
+async function vaultAddress(): Promise<{ address: string; chainId: number }> {
+  const v = await vaultInfo()
+  if (!v.vault) throw new Error('vault contract not deployed')
+  if (v.vaultVersion !== 2) throw new Error('the chain server runs an old vault; restart it after deploying DustVault v2')
+  return { address: v.vault, chainId: v.chainId ?? 11155111 }
+}
+
+/** Sign one vault action for the player's current nonce. */
+async function signed(player: Player, action: string) {
+  const { address, chainId } = await vaultAddress()
+  const state = await call<VaultState>(`/vault/${player.address}`)
+  const deadline = Math.floor(Date.now() / 1000) + SIGNED_FOR_SEC
+  const signature = await player.signer.signMessage(actionDigest(action, address, chainId, player.address, BigInt(state.nonce), deadline))
+  return { player: player.address, deadline, signature }
+}
+
 export const vault = {
-  state: (id: string) => call<VaultState>(`/vault/${id}`),
-  claimDaily: async (id: string) => {
-    await call<DailyJob>('/vault/daily', { method: 'POST', body: JSON.stringify({ player: id }) })
-    return poll(() => call<DailyJob>(`/vault/daily/${id}`))
+  player: getPlayer,
+  /** Is the sponsor wallet low on test ETH? (shown as a warning instead of a cryptic failure) */
+  sponsorLow: async () => (await vaultInfo()).lowBalance === true,
+  state: async (player: Player) => {
+    await vaultAddress() // fail early and clearly when the server runs an old vault
+    return call<VaultState>(`/vault/${player.address}`)
   },
-  openCrate: async (id: string) => {
-    const started = await call<VaultCrateJob>('/vault/crate', { method: 'POST', body: JSON.stringify({ player: id }) })
+  /** The player's own coins and last daily amount, decrypted in this browser. */
+  myCoins: async (player: Player, s: VaultState): Promise<{ coins: number; lastDaily: number }> => {
+    const { address } = await vaultAddress()
+    const [coins, lastDaily] = await decryptMine(player, address, [s.balanceHandle, s.lastDailyHandle])
+    return { coins: Number(coins), lastDaily: Number(lastDaily) }
+  },
+  claimDaily: async (player: Player) => {
+    await call<DailyJob>('/vault/daily', { method: 'POST', body: JSON.stringify(await signed(player, ACTION_DAILY)) })
+    return poll(() => call<DailyJob>(`/vault/daily/${player.address}`))
+  },
+  openCrate: async (player: Player) => {
+    const started = await call<VaultCrateJob>('/vault/crate', { method: 'POST', body: JSON.stringify(await signed(player, ACTION_CRATE)) })
     if (!started.key) throw new Error('no crate job key')
     return poll(() => call<VaultCrateJob>(`/vault/crate/${started.key}`))
   },

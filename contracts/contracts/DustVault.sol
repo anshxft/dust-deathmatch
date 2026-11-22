@@ -5,18 +5,19 @@ import { FHE, ebool, euint8, euint32 } from "@fhevm/solidity/lib/FHE.sol";
 import { ZamaEthereumConfig } from "@fhevm/solidity/config/ZamaConfig.sol";
 
 /**
- * @title DustVault
- * @notice Lobby-side rewards for Dust Deathmatch, kept confidential with FHE.
+ * @title DustVault (v2)
+ * @notice Lobby-side rewards for Dust Deathmatch, kept confidential with FHE and owned by the player's key.
  *
- *  - Daily login: once per UTC day a player claims coins = base + streak bonus + an encrypted random bonus.
- *    The bonus is drawn on-chain and stays hidden until the claim is made publicly decryptable.
- *  - Coin balances are encrypted (euint32). Nobody can read another player's balance; only the operator
- *    (the game server that sponsors gas) may decrypt it to show the player their own coins.
- *  - Vault crates: spending coins on a crate is checked homomorphically (balance >= price) so the balance is
- *    never revealed, not even to decide whether the purchase succeeds. The crate roll is FHE-random; the
- *    result is made publicly decryptable and anyone can submit it with the KMS proof, which the contract checks.
- *
- *  Players have no wallets: the operator acts for an opaque player id (hash of a secret kept in the browser).
+ *  - Players are addresses: a real wallet (MetaMask) or a key the game generates in the browser.
+ *  - Every action is signed by the player and checked here, so a relayer (the game server that sponsors gas)
+ *    can carry a request but can never claim, spend or open crates for someone who did not sign it.
+ *    Each signature is bound to this contract, the chain, the player's nonce and a deadline (no replays).
+ *  - Coin balances and daily amounts are encrypted (euint32) and only the player may decrypt them, in their own
+ *    browser, with the Zama relayer (user decryption). Not even the relayer or the deployer can read them.
+ *  - Daily login: once per UTC day, coins = base + streak bonus + an encrypted random bonus.
+ *  - Vault crates: the purchase is checked homomorphically (balance >= price), so the balance is never revealed.
+ *    The roll is FHE-random; the result is made publicly decryptable and anyone can submit it with the KMS
+ *    proof, which the contract checks. (A result of 255 does reveal "fewer than 50 coins" - that is the price.)
  *
  *  Crate result r: 255 = not enough coins (nothing spent); otherwise r in [0, 128) with the published odds
  *    r <  64 -> Common    (50.00 %)
@@ -42,6 +43,13 @@ contract DustVault is ZamaEthereumConfig {
     /// @notice Stored tier for a revealed crate the player could not afford.
     uint8 public constant TIER_UNAFFORDABLE = 5;
 
+    /// @notice Action tags the player signs (see actionDigest).
+    bytes32 public constant ACTION_DAILY = keccak256("DustVault.claimDaily");
+    bytes32 public constant ACTION_CRATE = keccak256("DustVault.openCrate");
+
+    /// @dev secp256k1n / 2: signatures with a higher s are malleable copies and are refused.
+    uint256 private constant HALF_N = 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
+
     struct Player {
         uint32 lastDay;
         uint8 streak;
@@ -49,45 +57,44 @@ contract DustVault is ZamaEthereumConfig {
     }
 
     struct CrateRequest {
-        bytes32 player;
+        address player;
         bool revealed;
         uint8 tier;
     }
 
-    address public immutable operator;
     uint256 public crateCount;
 
-    mapping(bytes32 player => Player) public players;
-    mapping(bytes32 player => euint32) private coins;
-    mapping(bytes32 player => euint32) private lastDaily;
+    mapping(address player => Player) public players;
+    /// @notice Next nonce each player must sign; bumps on every accepted action.
+    mapping(address player => uint256) public nonces;
+    mapping(address player => euint32) private coins;
+    mapping(address player => euint32) private lastDaily;
     mapping(uint256 requestId => CrateRequest) public crates;
     mapping(uint256 requestId => euint8) private crateResults;
 
-    event DailyClaimed(bytes32 indexed player, uint32 day, uint8 streak, euint32 amount);
-    event CrateRequested(uint256 indexed requestId, bytes32 indexed player, euint8 result);
-    event CrateRevealed(uint256 indexed requestId, bytes32 indexed player, uint8 result, uint8 tier);
+    event DailyClaimed(address indexed player, uint32 day, uint8 streak, euint32 amount);
+    event CrateRequested(uint256 indexed requestId, address indexed player, euint8 result);
+    event CrateRevealed(uint256 indexed requestId, address indexed player, uint8 result, uint8 tier);
 
-    error NotOperator();
     error AlreadyClaimedToday();
     error UnknownPlayer();
     error BadIndex();
     error AlreadyRevealed();
-
-    modifier onlyOperator() {
-        if (msg.sender != operator) revert NotOperator();
-        _;
-    }
-
-    constructor() {
-        operator = msg.sender;
-    }
+    error Expired();
+    error BadSignature();
 
     function today() public view returns (uint32) {
         return uint32(block.timestamp / 1 days);
     }
 
+    /// @notice The 32-byte message a player signs (EIP-191 personal_sign) to authorise `action` once.
+    function actionDigest(bytes32 action, address player, uint256 nonce, uint256 deadline) public view returns (bytes32) {
+        return keccak256(abi.encode(action, address(this), block.chainid, player, nonce, deadline));
+    }
+
     /// @notice Grants today's login reward. Streak grows on consecutive days (capped) and resets after a gap.
-    function claimDaily(bytes32 player) external onlyOperator {
+    function claimDaily(address player, uint256 deadline, bytes calldata signature) external {
+        _authorise(ACTION_DAILY, player, deadline, signature);
         Player storage p = players[player];
         uint32 day = today();
         if (p.exists && p.lastDay == day) revert AlreadyClaimedToday();
@@ -102,13 +109,14 @@ contract DustVault is ZamaEthereumConfig {
         players[player] = Player(day, streak, true);
         _storeBalance(player, balance);
         FHE.allowThis(amount);
-        FHE.makePubliclyDecryptable(amount);
+        FHE.allow(amount, player);
         lastDaily[player] = amount;
         emit DailyClaimed(player, day, streak, amount);
     }
 
     /// @notice Buys a vault crate if (encrypted) balance >= price, without ever revealing the balance.
-    function openCrate(bytes32 player) external onlyOperator returns (uint256 requestId) {
+    function openCrate(address player, uint256 deadline, bytes calldata signature) external returns (uint256 requestId) {
+        _authorise(ACTION_CRATE, player, deadline, signature);
         if (!players[player].exists) revert UnknownPlayer();
         euint32 balance = coins[player];
         ebool enough = FHE.ge(balance, CRATE_PRICE);
@@ -128,7 +136,7 @@ contract DustVault is ZamaEthereumConfig {
     /// @notice Anyone may submit the decrypted crate result with its KMS proof; the contract verifies it.
     function revealCrate(uint256 requestId, bytes calldata abiEncodedClearResult, bytes calldata decryptionProof) external {
         CrateRequest storage c = crates[requestId];
-        if (c.player == bytes32(0)) revert BadIndex();
+        if (c.player == address(0)) revert BadIndex();
         if (c.revealed) revert AlreadyRevealed();
 
         bytes32[] memory cts = new bytes32[](1);
@@ -150,23 +158,43 @@ contract DustVault is ZamaEthereumConfig {
         return TIER_LEGENDARY;
     }
 
-    function getBalanceHandle(bytes32 player) external view returns (euint32) {
+    function getBalanceHandle(address player) external view returns (euint32) {
         return coins[player];
     }
 
-    function getLastDailyHandle(bytes32 player) external view returns (euint32) {
+    function getLastDailyHandle(address player) external view returns (euint32) {
         return lastDaily[player];
     }
 
     function getCrateHandle(uint256 requestId) external view returns (euint8) {
-        if (crates[requestId].player == bytes32(0)) revert BadIndex();
+        if (crates[requestId].player == address(0)) revert BadIndex();
         return crateResults[requestId];
     }
 
-    /// @dev Balances are readable by this contract and by the operator (to show players their own coins).
-    function _storeBalance(bytes32 player, euint32 balance) private {
+    /// @dev Checks the player's one-time signature for `action` and consumes their nonce.
+    function _authorise(bytes32 action, address player, uint256 deadline, bytes calldata signature) private {
+        if (block.timestamp > deadline) revert Expired();
+        uint256 nonce = nonces[player];
+        bytes32 digest = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", actionDigest(action, player, nonce, deadline)));
+        if (player == address(0) || _recover(digest, signature) != player) revert BadSignature();
+        nonces[player] = nonce + 1;
+    }
+
+    function _recover(bytes32 digest, bytes calldata signature) private pure returns (address) {
+        if (signature.length != 65) return address(0);
+        bytes32 r = bytes32(signature[0:32]);
+        bytes32 s = bytes32(signature[32:64]);
+        uint8 v = uint8(signature[64]);
+        if (v < 27) v += 27;
+        if (v != 27 && v != 28) return address(0);
+        if (uint256(s) > HALF_N) return address(0);
+        return ecrecover(digest, v, r, s);
+    }
+
+    /// @dev Only this contract and the player can read a balance.
+    function _storeBalance(address player, euint32 balance) private {
         FHE.allowThis(balance);
-        FHE.allow(balance, operator);
+        FHE.allow(balance, player);
         coins[player] = balance;
     }
 }

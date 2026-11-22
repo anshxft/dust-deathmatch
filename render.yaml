@@ -1,0 +1,29 @@
+# Render Blueprint: hosts the Dust Deathmatch chain server (contracts/scripts/server.ts) on the free plan,
+# so the Vercel game can reach Zama on Sepolia without anyone's PC running.
+# Secrets are never in this file: Render asks for PRIVATE_KEY (and an optional SEPOLIA_RPC_URL) in its dashboard.
+# Free web services sleep after ~15 idle minutes; the first request then takes about a minute to wake it.
+services:
+  - type: web
+    name: dust-chain-server
+    runtime: node
+    plan: free
+    rootDir: contracts
+    buildCommand: npm ci && npx hardhat compile
+    startCommand: npx hardhat run scripts/server.ts --network sepolia
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOST
+        value: 0.0.0.0
+      - key: ALLOWED_ORIGINS
+        value: https://dust-deathmatch.vercel.app
+      - key: DUSTLOOT_ADDRESS
+        value: "0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219"
+      # set after deploying DustVault v2 (the address is printed by the deploy and recorded in contracts/DEPLOYMENTS.md)
+      - key: DUSTVAULT_ADDRESS
+        sync: false
+      - key: PRIVATE_KEY
+        sync: false
+      - key: SEPOLIA_RPC_URL
+        sync: false
