@@ -271,16 +271,15 @@ export function Weapon({ player }: Props) {
 
   const decalGeo = useMemo(() => new THREE.PlaneGeometry(0.08, 0.08), [])
   const decalMat = useMemo(() => new THREE.MeshBasicMaterial({ color: '#2a2118', polygonOffset: true, polygonOffsetFactor: -4 }), [])
-  const decals = useMemo(
-    () =>
-      Array.from({ length: DECALS }, () => {
-        const m = new THREE.Mesh(decalGeo, decalMat)
-        m.visible = false
-        m.layers.set(FX_LAYER)
-        return m
-      }),
-    [decalGeo, decalMat],
-  )
+  // bullet holes: one instanced mesh (one draw call) instead of 64 separate quads
+  const decals = useMemo(() => {
+    const m = new THREE.InstancedMesh(decalGeo, decalMat, DECALS)
+    m.count = 0
+    m.layers.set(FX_LAYER)
+    m.frustumCulled = false
+    return m
+  }, [decalGeo, decalMat])
+  const decalSlot = useMemo(() => new THREE.Object3D(), [])
   const softDot = useMemo(() => {
     const c = document.createElement('canvas')
     c.width = c.height = 32
@@ -310,6 +309,7 @@ export function Weapon({ player }: Props) {
       Array.from({ length: PUFFS }, () => {
         // soft billboard (a low-poly ball read as a flat polygon when it spawned near the camera)
         const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot, color: '#cbb08a', transparent: true, opacity: 0, depthWrite: false }))
+        m.visible = false // spent puffs are hidden, not drawn at zero opacity
         m.layers.set(FX_LAYER)
         return { mesh: m, life: 0 }
       }),
@@ -334,6 +334,7 @@ export function Weapon({ player }: Props) {
         const mat = new THREE.LineBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })
         const line = new THREE.Line(geo, mat)
         line.frustumCulled = false
+        line.visible = false
         line.layers.set(FX_LAYER)
         return { line, life: 0 }
       }),
@@ -344,7 +345,7 @@ export function Weapon({ player }: Props) {
   useEffect(() => {
     RENDER_LAYERS.forEach((l) => camera.layers.enable(l))
     const fx = new THREE.Group()
-    decals.forEach((d) => fx.add(d))
+    fx.add(decals)
     puffs.forEach((p) => fx.add(p.mesh))
     sparks.forEach((p) => fx.add(p.mesh))
     blood.forEach((p) => fx.add(p.mesh))
@@ -368,11 +369,13 @@ export function Weapon({ player }: Props) {
 
   const spawnImpact = (point: THREE.Vector3, normal: THREE.Vector3 | null, onTarget: boolean) => {
     if (!onTarget && normal) {
-      const d = decals[nextDecal.current]
+      decalSlot.position.copy(point).addScaledVector(normal, 0.01)
+      decalSlot.lookAt(point.clone().add(normal))
+      decalSlot.updateMatrix()
+      decals.setMatrixAt(nextDecal.current, decalSlot.matrix)
+      decals.instanceMatrix.needsUpdate = true
       nextDecal.current = (nextDecal.current + 1) % DECALS
-      d.position.copy(point).addScaledVector(normal, 0.01)
-      d.lookAt(point.clone().add(normal))
-      d.visible = true
+      decals.count = Math.min(DECALS, decals.count + 1)
     }
     const p = puffs[nextPuff.current]
     nextPuff.current = (nextPuff.current + 1) % PUFFS
@@ -380,6 +383,7 @@ export function Weapon({ player }: Props) {
     p.mesh.scale.setScalar(onTarget ? 0.35 : 0.3)
     p.mesh.material.color.set(onTarget ? '#9b1410' : '#cbb08a')
     p.life = 0.45
+    p.mesh.visible = true
     // flesh: red mist plus droplets thrown out of the far side; hard surfaces: sparks
     if (onTarget) {
       const away = camera.position.clone().sub(point).normalize().negate()
@@ -413,6 +417,7 @@ export function Weapon({ player }: Props) {
     pos.setXYZ(1, to.x, to.y, to.z)
     pos.needsUpdate = true
     t.life = TRACER_SEC
+    t.line.visible = true
   }
   const tracerRef = useRef(spawnTracer)
   tracerRef.current = spawnTracer
@@ -534,6 +539,7 @@ export function Weapon({ player }: Props) {
       p.life -= dt
       p.mesh.scale.multiplyScalar(1 + dt * 4)
       ;p.mesh.material.opacity = Math.max(0, p.life / 0.45) * 0.7
+      if (p.life <= 0) p.mesh.visible = false
     }
     for (const sp of sparks) {
       if (sp.life <= 0) continue
@@ -554,6 +560,7 @@ export function Weapon({ player }: Props) {
       if (t.life <= 0) continue
       t.life -= dt
       ;(t.line.material as THREE.LineBasicMaterial).opacity = Math.max(0, t.life / TRACER_SEC) * 0.8
+      if (t.life <= 0) t.line.visible = false
     }
     muzzle.current = Math.max(0, muzzle.current - dt)
     if (flash.current) {

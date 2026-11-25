@@ -58,12 +58,34 @@ const NADE_RANGE = [8, 26] as const
 
 type Target = { actor: Actor; dist: number }
 
+/**
+ * Soft contact shadow under each bot. The sun's shadow map is baked once for the static town, so moving
+ * characters would otherwise float; a dark blur at the feet grounds them for one cheap draw.
+ */
+const FOOT_SHADOW = (() => {
+  if (typeof document === 'undefined') return null
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')
+  if (!g) return null
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  grad.addColorStop(0, 'rgba(0,0,0,0.55)')
+  grad.addColorStop(0.6, 'rgba(0,0,0,0.22)')
+  grad.addColorStop(1, 'rgba(0,0,0,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 64, 64)
+  return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
+})()
+const FOOT_SHADOW_GEO = new THREE.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2)
+const noRaycast = () => {}
+
 export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const scene = useThree((s) => s.scene)
   const { world, rapier } = useRapier()
   const group = useRef<THREE.Group>(null)
   const body = useRef<THREE.Mesh>(null)
   const head = useRef<THREE.Mesh>(null)
+  const footShadow = useRef<THREE.Mesh>(null)
   const look = useRef<BotLook>({ anim: 'idle', flash: 0, muzzle: 0, speed: 0, turn: 0, twist: 0, reverse: false, upperAim: false })
   const lastPos = useRef(new THREE.Vector3(start[0], 0, start[2]))
 
@@ -91,6 +113,9 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const persona = useRef(makePersonality(Math.random))
   /** side and forward foot speed in a fight, eased so moves start and stop like a person's */
   const vel = useRef({ side: 0, fwd: 0 })
+  /** animation state with hysteresis, so a bot easing through walking pace doesn't flicker between clips */
+  const animMoving = useRef(false)
+  const alertUntil = useRef(0)
   const stuck = useRef({ since: 0, from: new THREE.Vector3() })
   const investigated = useRef<Point2 | null>(null)
 
@@ -301,6 +326,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     look.current.muzzle = muzzle.current
     muzzle.current = Math.max(0, muzzle.current - dt)
 
+    if (footShadow.current) footShadow.current.visible = deadFor.current < 0
     if (deadFor.current >= 0) {
       deadFor.current += dt
       look.current.anim = 'death'
@@ -476,7 +502,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     // legs point where the bot travels; the torso and gun stay on the target (or on the shot it is checking),
     // and a retreat plays the walk backwards instead of moonwalking
     const moveYaw = Math.atan2(-(pos.current.x - prevX), -(pos.current.z - prevZ))
-    const legs = moved > 0.4 ? legPose(yaw.current, moveYaw) : { legTurn: 0, reverse: false }
+    const legs = animMoving.current ? legPose(yaw.current, moveYaw) : { legTurn: 0, reverse: false }
     look.current.turn = legs.legTurn
     look.current.reverse = legs.reverse
     const sound = mode === 'investigate' ? investigated.current : null
@@ -485,9 +511,14 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       const toSound = Math.atan2(-(sound[0] - pos.current.x), -(sound[1] - pos.current.z))
       twist += THREE.MathUtils.clamp(Math.atan2(Math.sin(toSound - yaw.current), Math.cos(toSound - yaw.current)), -1.1, 1.1)
     }
+    // start the walk cycle above 0.6 m/s, drop it below 0.25: no clip flicker around one threshold;
+    // keep the gun up for a moment after a fight or a noise instead of lowering it every time sight breaks
+    animMoving.current = animMoving.current ? moved > 0.25 : moved > 0.6
+    if (engaging || sound) alertUntil.current = now + 1.5
+    const alert = now < alertUntil.current
     look.current.twist = engaging || sound ? twist : 0
-    look.current.upperAim = engaging || !!sound
-    look.current.anim = engaging && moved < 0.4 ? 'shoot' : moved > 3.2 ? 'run' : moved > 0.4 ? 'walk' : 'idle'
+    look.current.upperAim = alert
+    look.current.anim = !animMoving.current ? (alert ? 'shoot' : 'idle') : moved > 3.2 ? 'run' : 'walk'
     g.position.copy(pos.current)
     g.rotation.set(0, yaw.current, 0)
   })
@@ -503,6 +534,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
         <boxGeometry args={[0.28, 0.3, 0.28]} />
         <meshBasicMaterial colorWrite={false} depthWrite={false} />
       </mesh>
+      {FOOT_SHADOW && <mesh ref={footShadow} geometry={FOOT_SHADOW_GEO} material={FOOT_SHADOW} position={[0, 0.03, 0]} raycast={noRaycast} />}
       <BotModel look={look} color={color} />
     </group>
   )

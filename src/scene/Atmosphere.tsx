@@ -1,8 +1,8 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, Sepia, Vignette } from '@react-three/postprocessing'
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, Sepia, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { Environment } from '@react-three/drei'
-import { BlendFunction } from 'postprocessing'
+import { BlendFunction, ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { FX_LAYER } from '../weapons/hitscan'
 import { sfx } from '../audio/sfx'
@@ -419,11 +419,17 @@ function PostFx() {
     <EffectComposer multisampling={0}>
       {/* contact shadows in corners and where walls meet the ground */}
       <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#2a1c10" halfRes quality="performance" aoSamples={6} denoiseSamples={4} />
-      <Sepia intensity={0.18} />
-      <HueSaturation saturation={-0.08} hue={0.02} />
-      <BrightnessContrast brightness={0.02} contrast={0.08} />
+      {/* only the brightest things glow: lamp glass, sun glints on metal, muzzle flashes */}
+      <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.2} intensity={0.45} />
+      {/* filmic highlights instead of clipped whites (the composer turns the renderer's tone mapping off) */}
+      <ToneMapping mode={ToneMappingMode.AGX} />
+      <Sepia intensity={0.12} />
+      <HueSaturation saturation={0.04} hue={0.02} />
+      <BrightnessContrast brightness={0.04} contrast={0.12} />
       <Vignette offset={0.32} darkness={0.55} />
       <Noise opacity={0.06} blendFunction={BlendFunction.SOFT_LIGHT} />
+      {/* smooth edges: the composer renders without MSAA */}
+      <SMAA />
     </EffectComposer>
   )
 }

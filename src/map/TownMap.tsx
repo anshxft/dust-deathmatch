@@ -14,9 +14,14 @@ const GROUND_SEGS = 150
 const unitBox = new THREE.BoxGeometry(1, 1, 1)
 
 /** All solids of one colour drawn as a single instanced mesh (one draw call per colour). */
+/** Decoration batches cast shadows only if some piece is at least this big (m). */
+const SHADOW_MIN_M = 2.5
+
 export function ColorBatch({ color, solids, decor = false }: { color: string; solids: Solid[]; decor?: boolean }) {
   const mesh = useRef<THREE.InstancedMesh>(null)
   // lighten the grey-box colour so it tints the texture instead of darkening it
+  // small decoration (bottles, rails, bars, furniture) never shows a shadow worth a second draw in the shadow map
+  const castsShadow = useMemo(() => !decor || solids.some((s) => Math.max(...s.size) >= SHADOW_MIN_M), [decor, solids])
   const tint = useMemo(() => '#' + new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.55).getHexString(), [color])
   const material = useSurfaceMaterial(surfaceFor(color), tint)
   useLayoutEffect(() => {
@@ -40,7 +45,7 @@ export function ColorBatch({ color, solids, decor = false }: { color: string; so
     else m.userData.penetrable = solids.map(isPenetrable)
   }, [solids, decor])
   return (
-    <instancedMesh ref={mesh} args={[unitBox, material, solids.length]} castShadow receiveShadow />
+    <instancedMesh ref={mesh} args={[unitBox, material, solids.length]} castShadow={castsShadow} receiveShadow />
   )
 }
 

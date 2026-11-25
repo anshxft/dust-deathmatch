@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /**
  * Turns the flat-colour low-poly gun pack into something that reads as real kit up close:
@@ -166,12 +166,9 @@ const RAIL_MAT = new THREE.MeshStandardMaterial({ color: '#2a2b2e', metalness: 0
 /** Picatinny rail for the sight to sit on: a flat bar with cross slots; length in metres. */
 export function makeRail(length: number): THREE.Group {
   const g = new THREE.Group()
-  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.006, length), RAIL_MAT))
-  const tooth = new THREE.BoxGeometry(0.024, 0.004, 0.005)
-  for (let z = -length / 2 + 0.006; z < length / 2 - 0.004; z += 0.01) {
-    const t = new THREE.Mesh(tooth, RAIL_MAT)
-    t.position.set(0, 0.005, z)
-    g.add(t)
-  }
+  // bar and every cross slot baked into one geometry: one draw call, not one per tooth
+  const parts = [new THREE.BoxGeometry(0.022, 0.006, length)]
+  for (let z = -length / 2 + 0.006; z < length / 2 - 0.004; z += 0.01) parts.push(new THREE.BoxGeometry(0.024, 0.004, 0.005).translate(0, 0.005, z))
+  g.add(new THREE.Mesh(mergeGeometries(parts), RAIL_MAT))
   return g
 }

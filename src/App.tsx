@@ -1,5 +1,6 @@
 import { Suspense, useRef, useState } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
 import { Physics } from '@react-three/rapier'
 import { Player, type PlayerHandle } from './player/Player'
 import { Bots } from './bots/Bots'
@@ -55,6 +56,15 @@ function FrameRateGuard({ onSlow }: { onSlow: () => void }) {
   return null
 }
 
+/** dev only: expose the renderer and scene so frame cost and draw calls can be measured from the console */
+function DevProbe() {
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
+  if (import.meta.env.DEV) Object.assign(window, { __gl: gl, __scene: scene, __camera: camera })
+  return null
+}
+
 export default function App() {
   const player = useRef<PlayerHandle>(null)
   // auto mode drops resolution + heavy effects if the frame rate sags, and stays there (no flip-flopping)
@@ -62,10 +72,11 @@ export default function App() {
   const level = degraded ? 'low' : QUALITY_LEVEL
   return (
     <div className="relative h-full w-full">
-    <Canvas shadows dpr={QUALITY[level].dpr} camera={{ fov: 75, near: 0.05, far: 500 }}>
+    <Canvas shadows dpr={QUALITY[level].dpr} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.AgXToneMapping }}>
       {SAVED_QUALITY === 'auto' && QUALITY_LEVEL === 'high' && (
         <FrameRateGuard onSlow={() => setDegraded(true)} />
       )}
+      {import.meta.env.DEV && <DevProbe />}
       <Atmosphere quality={level} shadowQuality={QUALITY_LEVEL} />
       <Suspense fallback={null}>
         <Physics timeStep="vary">

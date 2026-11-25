@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { townDetail, type DoorLeaf, type Grime, type Lean, type Pane, type Roof, type Sign } from './detail'
 import type { Vec3 } from './building'
+import { groundScatter, type Scatter } from './scatter'
 import { CACTUS, TOWN_SOLIDS } from './town'
 import { useGLTF } from '@react-three/drei'
 import { WAGON_SIZE } from './districts'
@@ -203,6 +204,51 @@ function LeanSet({ leans, material }: { leans: Lean[]; material: THREE.Material 
   return <primitive object={mesh} />
 }
 
+/** Grass blades for one tuft: a ring of thin leaning cones merged into a single geometry. */
+function tuftGeometry(): THREE.BufferGeometry {
+  const blades: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 9; i += 1) {
+    const a = (i / 9) * Math.PI * 2
+    const h = 0.35 + (i % 3) * 0.12
+    const g = new THREE.ConeGeometry(0.025, h, 3)
+    g.translate(0, h / 2, 0)
+    g.rotateZ(0.35 + (i % 2) * 0.2)
+    g.rotateY(a)
+    g.translate(Math.cos(a) * 0.05, 0, Math.sin(a) * 0.05)
+    blades.push(g)
+  }
+  return mergeGeometries(blades)
+}
+
+/** Stones and dry grass on the ground: two instanced draws for the whole town. */
+function GroundScatter() {
+  const meshes = useMemo(() => {
+    const { pebbles, tufts } = groundScatter()
+    const place = (geo: THREE.BufferGeometry, mat: THREE.Material, list: Scatter[], shadows: boolean) => {
+      const im = new THREE.InstancedMesh(geo, mat, list.length)
+      const m = new THREE.Matrix4()
+      const q = new THREE.Quaternion()
+      const up = new THREE.Vector3(0, 1, 0)
+      list.forEach((s, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...s.pos), q.setFromAxisAngle(up, s.yaw), new THREE.Vector3(...s.scale))))
+      im.castShadow = shadows
+      im.receiveShadow = true
+      im.raycast = noRay
+      im.computeBoundingSphere()
+      return im
+    }
+    const stone = new THREE.MeshStandardMaterial({ color: '#8f7b63', roughness: 0.95, flatShading: true })
+    const grass = new THREE.MeshStandardMaterial({ color: '#8a7f55', roughness: 1, side: THREE.DoubleSide })
+    return [place(new THREE.IcosahedronGeometry(1, 0), stone, pebbles, false), place(tuftGeometry(), grass, tufts, true)]
+  }, [])
+  return (
+    <>
+      {meshes.map((m, i) => (
+        <primitive key={i} object={m} />
+      ))}
+    </>
+  )
+}
+
 /** Hanging oil lamps: a short chain and a glowing glass body (emissive, no real light: lights cost frames). */
 function LampSet({ lamps }: { lamps: Vec3[] }) {
   const parts = useMemo(() => {
@@ -304,6 +350,7 @@ export function TownDetail() {
       <LeanSet leans={leans} material={iron} />
       <PaneSet panes={panes} />
       <LampSet lamps={lamps} />
+      <GroundScatter />
       {WAGON_MODELS.map((url, k) => (
         <PropSet key={url} url={url} at={wagonsAt.filter((_, i) => i % WAGON_MODELS.length === k)} />
       ))}
