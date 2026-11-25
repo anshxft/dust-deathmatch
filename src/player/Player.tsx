@@ -177,6 +177,20 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     setHud({ pickup: { label: `Used ${PICKUP_INFO[item].label}`, at: performance.now() } })
   }
 
+  // dev-only: jump the player to a spot to check rooms and landmarks from the console (stripped from builds)
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const w = window as unknown as { __teleport?: (x: number, y: number, z: number, yawRad?: number, pitchRad?: number) => void }
+    w.__teleport = (x, y, z, yawRad, pitchRad) => {
+      body.current?.setTranslation({ x, y, z }, true)
+      if (yawRad !== undefined) yaw.current = yawRad
+      if (pitchRad !== undefined) pitch.current = pitchRad
+    }
+    return () => {
+      delete w.__teleport
+    }
+  }, [])
+
   useImperativeHandle(ref, () => ({
     getEye: () => ({
       position: camera.position.clone(),

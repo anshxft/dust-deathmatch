@@ -1,9 +1,15 @@
-import { DOOR_W, FLOOR_H, WALL_T, WIN_SILL, WIN_TOP, WIN_W, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
-import { DISTRICT_BUILDINGS, DISTRICT_NAMED, TOWN_BUILDINGS } from './town'
+import { BOARDWALK_H, DOOR_W, FLOOR_H, FRONTAGE_D, WALL_T, WIN_SILL, WIN_TOP, WIN_W, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
+import { DISTRICT_BUILDINGS, DISTRICT_NAMED, LANDMARKS, TOWN_BUILDINGS } from './town'
+import { batwings, hasInterior, interior } from './interiors'
+import { streetProps } from './street'
 
 /** Decorative-only geometry (no colliders): porches, frames, fences. Colours pick the texture via surfaceFor. */
 export type Roof = { pos: Vec3; w: number; d: number; rise: number; alongX: boolean }
-export type Sign = { pos: Vec3; yaw: number; text: string }
+export type Sign = { pos: Vec3; yaw: number; text: string; w?: number }
+/** A tilted board (lean-to porch roof): centre, length along the wall, depth down the slope, pitch, wall axis. */
+export type Lean = { pos: Vec3; len: number; depth: number; pitch: number; side: Side }
+/** Window glass pane (visual only). */
+export type Pane = { pos: Vec3; size: Vec3 }
 /** Grime overlay quad on a wall face: `kind` 0 = dirt band at the base, 1 = streak under a window. */
 /** Open door leaf: centre, yaw of its long (x) axis, width. Visual only. */
 export type DoorLeaf = { pos: Vec3; yaw: number; w: number }
@@ -47,12 +53,16 @@ const FLOOR = '#9a8670'
 const FURN_DARK = '#7a6248'
 
 /** Ground-floor furniture: a table with two chairs in the room, and a tall shelf against a wall with no door (west is left to the stairs). */
+/** Plank floor so the inside reads as a room, not the desert outside. */
+function plankFloor(def: BuildingDef): Solid {
+  return { pos: [def.x, 0.015, def.z], size: [def.w - WALL_T, 0.03, def.d - WALL_T], color: FLOOR }
+}
+
 function furniture(def: BuildingDef): Solid[] {
   const innerW = def.w - WALL_T * 2
   const innerD = def.d - WALL_T * 2
   if (innerW < 3 || innerD < 3) return []
-  // plank floor so the inside reads as a room, not the desert outside
-  const floor: Solid = { pos: [def.x, 0.015, def.z], size: [innerW + WALL_T, 0.03, innerD + WALL_T], color: FLOOR }
+  const floor = plankFloor(def)
   const tx = def.x + innerW * 0.12
   const tz = def.z + innerD * 0.08
   const out: Solid[] = [
@@ -88,7 +98,6 @@ function grime(def: BuildingDef): Grime[] {
   return out
 }
 
-const PORCH_D = 2.2
 const PORCH_H = 2.8
 const POST = 0.16
 const FRAME = 0.1
@@ -104,14 +113,106 @@ function onSide(def: BuildingDef, side: Side, along: number, out: number, y: num
 const alongX = (side: Side) => side === 'n' || side === 's'
 const sized = (side: Side, along: number, out: number, h: number): Vec3 => (alongX(side) ? [along, h, out] : [out, h, along])
 
-function porch(def: BuildingDef, side: Side): Solid[] {
+const POST_GAP = 2.6
+const LEAN_DROP = 0.4
+const RAIL_Y = BOARDWALK_H + 0.85
+
+/**
+ * Covered front: posts along the boardwalk edge, a railing between them (open in front of doors), a hitching
+ * rail out on the street. One-storey shops get a sloping lean-to roof; on two-storey ones the posts carry the balcony.
+ */
+function porch(def: BuildingDef, side: Side, leans: Lean[]): Solid[] {
   const len = alongX(side) ? def.w : def.d
-  const out: Solid[] = [{ pos: onSide(def, side, 0, PORCH_D / 2, PORCH_H), size: sized(side, len + 0.4, PORCH_D + 0.2, 0.12), color: TRIM }]
-  for (const a of [-len / 2 + 0.2, len / 2 - 0.2]) {
-    out.push({ pos: onSide(def, side, a, PORCH_D - 0.1, PORCH_H / 2), size: [POST, PORCH_H, POST], color: TRIM })
+  const postH = def.floors === 2 ? FLOOR_H - 0.2 - BOARDWALK_H : PORCH_H
+  const out: Solid[] = []
+  const n = Math.max(2, Math.round(len / POST_GAP) + 1)
+  const posts = Array.from({ length: n }, (_, i) => -len / 2 + 0.2 + (i * (len - 0.4)) / (n - 1))
+  for (const a of posts) out.push({ pos: onSide(def, side, a, FRONTAGE_D - 0.1, BOARDWALK_H + postH / 2), size: [POST, postH, POST], color: TRIM })
+  // railing between neighbouring posts, except where it would block a door
+  const doorAt = def.doors.filter((d) => d.side === side).map((d) => d.at)
+  for (let i = 0; i + 1 < posts.length; i += 1) {
+    const [a, b] = [posts[i], posts[i + 1]]
+    if (doorAt.some((d) => d + DOOR_W / 2 + 0.3 > a && d - DOOR_W / 2 - 0.3 < b)) continue
+    out.push({ pos: onSide(def, side, (a + b) / 2, FRONTAGE_D - 0.1, RAIL_Y), size: sized(side, b - a, 0.08, 0.1), color: TRIM })
+    out.push({ pos: onSide(def, side, (a + b) / 2, FRONTAGE_D - 0.1, RAIL_Y - 0.4), size: sized(side, b - a, 0.06, 0.08), color: TRIM })
+  }
+  // hitching rail just off the boardwalk, clear of the doors
+  const hitch = [-len / 4, len / 4].find((at) => !doorAt.some((d) => Math.abs(d - at) < 2))
+  if (hitch !== undefined) {
+    for (const e of [-1.1, 1.1]) out.push({ pos: onSide(def, side, hitch + e, FRONTAGE_D + 0.9, 0.5), size: [0.14, 1, 0.14], color: TRIM })
+    out.push({ pos: onSide(def, side, hitch, FRONTAGE_D + 0.9, 0.95), size: sized(side, 2.5, 0.1, 0.1), color: TRIM })
+  }
+  if (def.floors === 1) {
+    const pitch = Math.atan2(LEAN_DROP, FRONTAGE_D)
+    const depth = Math.hypot(FRONTAGE_D + 0.25, LEAN_DROP)
+    leans.push({ pos: onSide(def, side, 0, (FRONTAGE_D + 0.25) / 2, BOARDWALK_H + PORCH_H + LEAN_DROP / 2), len: len + 0.5, depth, pitch, side })
   }
   return out
 }
+
+/** Paint for each shop front, so the street is not one brown. */
+const FACADE_PAINT = ['#a8735a', '#8c9a86', '#cbb894', '#7c8a9c', '#b89058', '#9c6a5a', '#a9a08a', '#86765e']
+const CAP = '#5a4532'
+
+/**
+ * Western false front: the street wall rises past the roof and ends in a capped parapet, flat, stepped or
+ * peaked by `style`. It hides the gable and carries the shop's big painted sign.
+ */
+function falseFront(def: BuildingDef, side: Side, style: number, paint: string, rise: number): { boxes: Solid[]; signY: number } {
+  const len = (alongX(side) ? def.w : def.d) + 0.4
+  const y0 = def.floors * FLOOR_H
+  const h = rise + 1.1
+  const boxes: Solid[] = [{ pos: onSide(def, side, 0, -WALL_T / 2, y0 + h / 2), size: sized(side, len, 0.3, h), color: paint }]
+  const capAt = (w: number, y: number) => boxes.push({ pos: onSide(def, side, 0, 0.05, y), size: sized(side, w, 0.5, 0.22), color: CAP })
+  capAt(len + 0.5, y0 + h)
+  if (style % 3 === 1) {
+    // stepped centre
+    boxes.push({ pos: onSide(def, side, 0, -WALL_T / 2, y0 + h + 0.4), size: sized(side, len * 0.45, 0.3, 0.8), color: paint })
+    capAt(len * 0.45 + 0.4, y0 + h + 0.8)
+  } else if (style % 3 === 2) {
+    // two steps to a peak
+    boxes.push({ pos: onSide(def, side, 0, -WALL_T / 2, y0 + h + 0.35), size: sized(side, len * 0.6, 0.3, 0.7), color: paint })
+    capAt(len * 0.6 + 0.4, y0 + h + 0.7)
+    boxes.push({ pos: onSide(def, side, 0, -WALL_T / 2, y0 + h + 1.0), size: sized(side, len * 0.25, 0.3, 0.6), color: paint })
+    capAt(len * 0.25 + 0.4, y0 + h + 1.3)
+  }
+  // a cornice board where the parapet meets the wall
+  boxes.push({ pos: onSide(def, side, 0, 0.04, y0 + 0.12), size: sized(side, len + 0.2, 0.16, 0.24), color: CAP })
+  return { boxes, signY: y0 + h * 0.55 }
+}
+
+const GLASS_T = 0.03
+
+/** Glass in every window plus a cross of glazing bars. */
+function glazing(def: BuildingDef): { panes: Pane[]; bars: Solid[] } {
+  const panes: Pane[] = []
+  const bars: Solid[] = []
+  for (const w of def.windows ?? []) {
+    if (w.tall) continue
+    const y0 = w.floor * FLOOR_H + WIN_SILL
+    const h = WIN_TOP - WIN_SILL
+    panes.push({ pos: onSide(def, w.side, w.at, -WALL_T / 2, y0 + h / 2), size: sized(w.side, WIN_W, GLASS_T, h) })
+    bars.push({ pos: onSide(def, w.side, w.at, -WALL_T / 2 + 0.03, y0 + h / 2), size: sized(w.side, 0.05, 0.05, h), color: TRIM })
+    bars.push({ pos: onSide(def, w.side, w.at, -WALL_T / 2 + 0.03, y0 + h / 2), size: sized(w.side, WIN_W, 0.05, 0.05), color: TRIM })
+  }
+  return { panes, bars }
+}
+
+const CHIMNEY = '#8e7a64'
+
+/** Stone chimney rising through the back slope of the roof. */
+function chimney(def: BuildingDef, back: Side, rise: number): Solid[] {
+  const top = def.floors * FLOOR_H
+  const h = rise + 1.6
+  const len = alongX(back) ? def.w : def.d
+  const p = onSide(def, back, len * 0.25, -Math.min(def.w, def.d) * 0.22, top + h / 2)
+  return [
+    { pos: p, size: [0.8, h, 0.8], color: CHIMNEY },
+    { pos: [p[0], top + h + 0.08, p[2]], size: [1, 0.16, 1], color: CAP },
+  ]
+}
+
+const OPPOSITE: Record<Side, Side> = { n: 's', s: 'n', e: 'w', w: 'e' }
 
 function frames(def: BuildingDef): Solid[] {
   const out: Solid[] = []
@@ -171,37 +272,81 @@ function fences(): Solid[] {
   return out
 }
 
-export function townDetail(): { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[] } {
+export type TownDetailParts = { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[]; leans: Lean[]; panes: Pane[]; lamps: Vec3[] }
+
+export function townDetail(): TownDetailParts {
   const boxes: Solid[] = [...fences()]
   const roofs: Roof[] = []
   const signs: Sign[] = []
   const grimes: Grime[] = []
   const doors: DoorLeaf[] = []
-  for (const { def, name, front } of TOWN_BUILDINGS) {
-    boxes.push(...porch(def, front), ...frames(def), ...trim(def))
-    grimes.push(...grime(def))
-    doors.push(...doorLeaves(def))
-    boxes.push(...furniture(def))
-    const top = def.floors * FLOOR_H + 0.3
-    // gable ridge runs along the street (z), slopes face the street and the back alley
-    roofs.push({ pos: [def.x, top + 0.02, def.z], w: def.w + 0.6, d: def.d + 0.6, rise: def.w * 0.22, alongX: false })
-    const signPos = onSide(def, front, 0, PORCH_D + 0.05, PORCH_H - 0.45)
-    signs.push({ pos: signPos, yaw: front === 'e' ? Math.PI / 2 : -Math.PI / 2, text: name })
-  }
+  const leans: Lean[] = []
+  const panes: Pane[] = []
+  const lamps: Vec3[] = []
   const yawFor: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
-  for (const { def, name, front } of DISTRICT_NAMED) {
-    boxes.push(...porch(def, front))
-    signs.push({ pos: onSide(def, front, 0, PORCH_D + 0.05, PORCH_H - 0.45), yaw: yawFor[front], text: name })
+  const shopFront = (def: BuildingDef, name: string, front: Side, i: number, rise: number) => {
+    boxes.push(...porch(def, front, leans))
+    const ff = falseFront(def, front, i, FACADE_PAINT[i % FACADE_PAINT.length], rise)
+    boxes.push(...ff.boxes)
+    const len = alongX(front) ? def.w : def.d
+    signs.push({ pos: onSide(def, front, 0, 0.12, ff.signY), yaw: yawFor[front], text: name, w: Math.min(len - 1.2, 6.5) })
   }
-  for (const def of DISTRICT_BUILDINGS) {
+  const glaze = (def: BuildingDef) => {
+    const g = glazing(def)
+    panes.push(...g.panes)
+    boxes.push(...g.bars)
+  }
+  TOWN_BUILDINGS.forEach(({ def, name, front }, i) => {
+    boxes.push(...frames(def), ...trim(def))
+    grimes.push(...grime(def))
+    if (name === 'SALOON') {
+      // swinging batwing doors on the street, ordinary doors elsewhere
+      boxes.push(...batwings(def, front))
+      doors.push(...doorLeaves({ ...def, doors: def.doors.filter((d) => d.side !== front) }))
+    } else doors.push(...doorLeaves(def))
+    if (hasInterior(name)) {
+      const room = interior(def, name, front)
+      boxes.push(plankFloor(def), ...room.boxes)
+      lamps.push(...room.lamps)
+    } else boxes.push(...furniture(def))
+    glaze(def)
+    const top = def.floors * FLOOR_H + 0.3
+    const rise = def.w * 0.22
+    // gable ridge runs along the street (z); the false front hides the street-side slope
+    roofs.push({ pos: [def.x, top + 0.02, def.z], w: def.w + 0.6, d: def.d + 0.6, rise, alongX: false })
+    shopFront(def, name, front, i, rise)
+    if (i % 2 === 0) boxes.push(...chimney(def, OPPOSITE[front], rise))
+  })
+  DISTRICT_NAMED.forEach(({ def, name, front }, i) => {
+    const rise = Math.min(def.w, def.d) * 0.22
+    shopFront(def, name, front, i + TOWN_BUILDINGS.length, rise)
+  })
+  DISTRICT_BUILDINGS.forEach((def, i) => {
     boxes.push(...frames(def), ...trim(def))
     grimes.push(...grime(def))
     doors.push(...doorLeaves(def))
     boxes.push(...furniture(def))
+    glaze(def)
     const top = def.floors * FLOOR_H + 0.3
     // ridge runs along the longer side
     const ridgeX = def.w > def.d
-    roofs.push({ pos: [def.x, top + 0.02, def.z], w: (ridgeX ? def.d : def.w) + 0.6, d: (ridgeX ? def.w : def.d) + 0.6, rise: Math.min(def.w, def.d) * 0.22, alongX: ridgeX })
+    const rise = Math.min(def.w, def.d) * 0.22
+    roofs.push({ pos: [def.x, top + 0.02, def.z], w: (ridgeX ? def.d : def.w) + 0.6, d: (ridgeX ? def.w : def.d) + 0.6, rise, alongX: ridgeX })
+    if (i % 3 !== 1) boxes.push(...chimney(def, ridgeX ? 'n' : 'e', rise))
+  })
+  // landmarks: the church gets the usual frames, trim, glass and floor; then their own decoration
+  for (const def of LANDMARKS.buildings) {
+    boxes.push(...frames(def), ...trim(def), plankFloor(def))
+    grimes.push(...grime(def))
+    doors.push(...doorLeaves(def))
+    glaze(def)
   }
-  return { boxes, roofs, signs, grime: grimes, doors }
+  const street = streetProps()
+  boxes.push(...street.boxes)
+  lamps.push(...street.lamps)
+  boxes.push(...LANDMARKS.boxes)
+  roofs.push(...LANDMARKS.roofs)
+  leans.push(...LANDMARKS.leans)
+  signs.push(...LANDMARKS.signs)
+  return { boxes, roofs, signs, grime: grimes, doors, leans, panes, lamps }
 }

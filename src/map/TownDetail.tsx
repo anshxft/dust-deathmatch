@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { townDetail, type DoorLeaf, type Grime, type Roof, type Sign } from './detail'
+import { townDetail, type DoorLeaf, type Grime, type Lean, type Pane, type Roof, type Sign } from './detail'
+import type { Vec3 } from './building'
 import { CACTUS, TOWN_SOLIDS } from './town'
 import { useGLTF } from '@react-three/drei'
 import { WAGON_SIZE } from './districts'
@@ -150,10 +151,11 @@ function GrimeLayer({ items, kind, map }: { items: Grime[]; kind: 0 | 1; map: TH
 
 function SignBoard({ sign }: { sign: Sign }) {
   const map = useMemo(() => signTexture(sign.text), [sign.text])
+  const w = sign.w ?? 3.2
   return (
     <group position={sign.pos} rotation-y={sign.yaw}>
       <mesh raycast={noRay} castShadow>
-        <boxGeometry args={[3.2, 0.8, 0.08]} />
+        <boxGeometry args={[w, w / 4, 0.08]} />
         {/* one material for all faces: one draw call per sign instead of six (the thin edges barely show the text) */}
         <meshStandardMaterial map={map} roughness={0.8} />
       </mesh>
@@ -176,6 +178,73 @@ function BarrelSet({ barrels, material }: { barrels: Array<{ pos: [number, numbe
 }
 
 const DOOR_GEO = new THREE.BoxGeometry(1, 2.2, 0.06)
+const UNIT = new THREE.BoxGeometry(1, 1, 1)
+const LEAN_T = 0.08
+
+/** Lean-to porch roofs: thin boards tilted down from the wall to the posts, one instanced draw call. */
+function LeanSet({ leans, material }: { leans: Lean[]; material: THREE.Material }) {
+  const mesh = useMemo(() => {
+    const im = new THREE.InstancedMesh(UNIT, material, leans.length)
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    leans.forEach((l, i) => {
+      // local x runs along the wall, local z points out from it; tilt about x so the outer edge drops
+      const out = l.side === 'e' ? [1, 0] : l.side === 'w' ? [-1, 0] : l.side === 's' ? [0, 1] : [0, -1]
+      const yaw = Math.atan2(out[0], out[1])
+      q.setFromEuler(new THREE.Euler(l.pitch, yaw, 0, 'YXZ'))
+      im.setMatrixAt(i, m.compose(new THREE.Vector3(...l.pos), q, new THREE.Vector3(l.len, LEAN_T, l.depth)))
+    })
+    im.castShadow = true
+    im.receiveShadow = true
+    im.raycast = noRay
+    im.computeBoundingSphere()
+    return im
+  }, [leans, material])
+  return <primitive object={mesh} />
+}
+
+/** Hanging oil lamps: a short chain and a glowing glass body (emissive, no real light: lights cost frames). */
+function LampSet({ lamps }: { lamps: Vec3[] }) {
+  const parts = useMemo(() => {
+    const glow = new THREE.MeshStandardMaterial({ color: '#ffd08a', emissive: '#ffb347', emissiveIntensity: 2.2, roughness: 0.4 })
+    const chain = new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.6, metalness: 0.6 })
+    const body = new THREE.InstancedMesh(UNIT, glow, lamps.length)
+    const rod = new THREE.InstancedMesh(UNIT, chain, lamps.length)
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    lamps.forEach((p, i) => {
+      body.setMatrixAt(i, m.compose(new THREE.Vector3(...p), q, new THREE.Vector3(0.22, 0.3, 0.22)))
+      rod.setMatrixAt(i, m.compose(new THREE.Vector3(p[0], p[1] + 0.4, p[2]), q, new THREE.Vector3(0.03, 0.5, 0.03)))
+    })
+    for (const im of [body, rod]) {
+      im.raycast = noRay
+      im.computeBoundingSphere()
+    }
+    return [body, rod]
+  }, [lamps])
+  return (
+    <>
+      {parts.map((m, i) => (
+        <primitive key={i} object={m} />
+      ))}
+    </>
+  )
+}
+
+/** Window glass: dark, glossy and a little see-through, so windows stop reading as holes. */
+function PaneSet({ panes }: { panes: Pane[] }) {
+  const mesh = useMemo(() => {
+    const mat = new THREE.MeshStandardMaterial({ color: '#2c3a40', roughness: 0.08, metalness: 0.4, transparent: true, opacity: 0.55, envMapIntensity: 1.4 })
+    const im = new THREE.InstancedMesh(UNIT, mat, panes.length)
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    panes.forEach((p, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...p.pos), q, new THREE.Vector3(...p.size))))
+    im.raycast = noRay
+    im.computeBoundingSphere()
+    return im
+  }, [panes])
+  return <primitive object={mesh} />
+}
 
 function DoorSet({ doors, material }: { doors: DoorLeaf[]; material: THREE.Material }) {
   const mesh = useMemo(() => {
@@ -194,7 +263,7 @@ function DoorSet({ doors, material }: { doors: DoorLeaf[]; material: THREE.Mater
 }
 
 export function TownDetail() {
-  const { boxes, roofs, signs, grime, doors } = useMemo(townDetail, [])
+  const { boxes, roofs, signs, grime, doors, leans, panes, lamps } = useMemo(townDetail, [])
   const doorWood = useSurfaceMaterial('planks', '#a07a55')
   const grimeMap = useMemo(grimeTexture, [])
   const iron = useSurfaceMaterial('iron', '#b59a82', 0.7)
@@ -232,6 +301,9 @@ export function TownDetail() {
       ))}
       <BarrelSet barrels={barrels} material={planks} />
       <DoorSet doors={doors} material={doorWood} />
+      <LeanSet leans={leans} material={iron} />
+      <PaneSet panes={panes} />
+      <LampSet lamps={lamps} />
       {WAGON_MODELS.map((url, k) => (
         <PropSet key={url} url={url} at={wagonsAt.filter((_, i) => i % WAGON_MODELS.length === k)} />
       ))}

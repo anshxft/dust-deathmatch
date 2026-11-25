@@ -89,5 +89,6 @@ export function surfaceFor(color: string): Surface {
   if (c === '#8e7a64') return 'rock'
   if (c === '#9a8670' || c === '#7d6a52' || c === '#8c7a62') return 'floor'
   if (c === '#4a4038') return 'iron'
+  if (c === '#6e5c48') return 'gravel' // wheel ruts (street.ts)
   return 'planks'
 }

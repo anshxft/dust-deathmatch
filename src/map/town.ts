@@ -1,6 +1,7 @@
 import { CRATE_SPOTS } from '../game/crateSpots'
-import { buildBuilding, stairs, type BuildingDef, type Solid, type Vec3 } from './building'
+import { buildBuilding, frontage, stairs, type BuildingDef, type Solid, type Vec3 } from './building'
 import { buildDistricts } from './districts'
+import { landmarks } from './landmarks'
 
 /** Grey-box western town. North = -z, south = +z. Main street runs N–S along x = 0. */
 
@@ -14,7 +15,7 @@ const CRATE = '#8a6a44'
 
 // West row faces the street through east-side doors; back doors open to the west alley.
 const westRow: BuildingDef[] = [
-  { x: -13, z: -30, w: 10, d: 14, floors: 2, color: WOOD, doors: [{ side: 'e', at: 0 }, { side: 'w', at: 3 }], windows: [{ side: 'e', at: -4, floor: 1 }, { side: 'e', at: 4, floor: 1 }, { side: 'n', at: 0, floor: 1 }] }, // saloon
+  { x: -13, z: -30, w: 10, d: 14, floors: 2, color: WOOD, doors: [{ side: 'e', at: 0 }, { side: 'w', at: 3 }], windows: [{ side: 'e', at: -4, floor: 1 }, { side: 'e', at: 4, floor: 1 }, { side: 'e', at: 0, floor: 1, tall: true }, { side: 'n', at: 0, floor: 1 }] }, // saloon (upstairs door onto the balcony)
   { x: -13, z: -12, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'e', at: 0 }, { side: 's', at: 2 }], windows: [{ side: 'e', at: 3, floor: 0 }] }, // general store
   { x: -13, z: 4, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'e', at: 0 }, { side: 'w', at: -2 }], windows: [{ side: 'e', at: -3, floor: 0 }] }, // bank
   { x: -13, z: 22, w: 10, d: 14, floors: 1, color: WOOD_DARK, doors: [{ side: 'e', at: 2 }, { side: 'e', at: -3 }, { side: 'w', at: 0 }] }, // stable
@@ -23,7 +24,7 @@ const westRow: BuildingDef[] = [
 // East row faces the street through west-side doors; back doors open to the east alley.
 const eastRow: BuildingDef[] = [
   { x: 13, z: -28, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'w', at: 0 }, { side: 'e', at: 2 }], windows: [{ side: 'w', at: 3, floor: 0 }] }, // sheriff office
-  { x: 13, z: -10, w: 10, d: 14, floors: 2, color: WOOD, doors: [{ side: 'w', at: 0 }, { side: 'e', at: -3 }], windows: [{ side: 'w', at: -4, floor: 1 }, { side: 'w', at: 4, floor: 1 }, { side: 's', at: 0, floor: 1 }] }, // hotel
+  { x: 13, z: -10, w: 10, d: 14, floors: 2, color: WOOD, doors: [{ side: 'w', at: 0 }, { side: 'e', at: -3 }], windows: [{ side: 'w', at: -4, floor: 1 }, { side: 'w', at: 4, floor: 1 }, { side: 'w', at: 0, floor: 1, tall: true }, { side: 's', at: 0, floor: 1 }] }, // hotel (upstairs door onto the balcony)
   { x: 13, z: 8, w: 8, d: 8, floors: 1, color: WOOD_DARK, doors: [{ side: 'w', at: 0 }], windows: [{ side: 's', at: 0, floor: 0 }] }, // barber
   { x: 13, z: 24, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'w', at: -2 }, { side: 'n', at: 0 }], windows: [{ side: 'w', at: 2, floor: 0 }] }, // telegraph
 ]
@@ -78,6 +79,8 @@ export const TOWN_BUILDINGS: Array<{ def: BuildingDef; name: string; front: 'e' 
 ]
 
 const DISTRICTS = buildDistricts()
+/** Church with a climbable bell tower, covered railway platform: colliders here, decoration in detail.ts. */
+export const LANDMARKS = landmarks()
 /** Buildings of the outer districts (roofs/frames in detail.ts); `named` ones get a porch and sign. */
 export const DISTRICT_BUILDINGS = DISTRICTS.buildings
 export const DISTRICT_NAMED = DISTRICTS.named
@@ -98,6 +101,11 @@ export const TOWN_BARRIERS: Solid[] = (() => {
 const BASE_SOLIDS: Solid[] = [
   ...westRow.flatMap(buildBuilding),
   ...eastRow.flatMap(buildBuilding),
+  // boardwalks along every shop front, balconies on the two-storey ones
+  ...westRow.flatMap((d) => frontage(d, 'e')),
+  ...eastRow.flatMap((d) => frontage(d, 'w')),
+  ...DISTRICTS.named.flatMap((n) => frontage(n.def, n.front)),
+  ...LANDMARKS.solids,
   ...waterTower(),
   ...windmillYard(),
   ...streetCover(),

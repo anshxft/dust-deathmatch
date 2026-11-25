@@ -4,7 +4,8 @@ export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 export type NavGrid = { cell: number; cols: number; rows: number; minX: number; minZ: number; blocked: Uint8Array }
 export type Point2 = [number, number]
 
-const BODY_Y0 = 0.1
+/** Anything no taller than this is stepped over (boardwalks, door sills): the player's autostep is 0.4 m. */
+const BODY_Y0 = 0.3
 const BODY_Y1 = 1.7
 
 /** Ground-level occupancy grid: a cell is blocked when any solid (inflated by the agent radius) covers its centre at body height. */

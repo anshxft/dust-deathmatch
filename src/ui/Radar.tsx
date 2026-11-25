@@ -5,6 +5,10 @@ import { getChain } from '../chain/chainStore'
 import { LOOT } from '../chain/rules'
 import { CRATE_SPOTS } from '../game/crateSpots'
 import { toRadar } from './radarMath'
+import { DISTRICT_BUILDINGS, LANDMARKS, TOWN_BUILDINGS } from '../map/town'
+
+/** Building footprints drawn on the minimap: centre and half extents. */
+const FOOTPRINTS = [...TOWN_BUILDINGS.map((b) => b.def), ...DISTRICT_BUILDINGS, ...LANDMARKS.buildings].map((d) => ({ x: d.x, z: d.z, hw: d.w / 2, hd: d.d / 2 }))
 
 const SIZE = 150
 const R = SIZE / 2 - 4
@@ -33,6 +37,30 @@ export function Radar() {
       g.beginPath()
       g.arc(0, 0, R / 2, 0, Math.PI * 2)
       g.stroke()
+
+      // buildings as rotated rectangles, clipped to the dial, so the map shows streets and cover
+      g.save()
+      g.beginPath()
+      g.arc(0, 0, R, 0, Math.PI * 2)
+      g.clip()
+      g.fillStyle = 'rgba(214,180,128,0.28)'
+      const k = R / RANGE
+      const toPx = (dx: number, dz: number): [number, number] => [(dx * -p.fz + dz * p.fx) * k, -(dx * p.fx + dz * p.fz) * k]
+      for (const b of FOOTPRINTS) {
+        const dx = b.x - p.x
+        const dz = b.z - p.z
+        if (Math.abs(dx) > RANGE + 12 || Math.abs(dz) > RANGE + 12) continue
+        g.beginPath()
+        const corners: Array<[number, number]> = [[-b.hw, -b.hd], [b.hw, -b.hd], [b.hw, b.hd], [-b.hw, b.hd]]
+        corners.forEach(([cx, cz], i) => {
+          const [px, py] = toPx(dx + cx, dz + cz)
+          if (i === 0) g.moveTo(px, py)
+          else g.lineTo(px, py)
+        })
+        g.closePath()
+        g.fill()
+      }
+      g.restore()
 
       const crates = getChain().crates
       CRATE_SPOTS.forEach(([x, , z], i) => {
