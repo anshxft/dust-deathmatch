@@ -6,7 +6,8 @@ import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@re
 import * as THREE from 'three'
 import { sfx } from '../audio/sfx'
 import { useInput } from '../input/useInput'
-import { isPlaying } from '../input/touch'
+import { isPlaying, isTouchPlaying } from '../input/touch'
+import { aimSlowdown, STRENGTH } from './aimAssist'
 import type { MoveInput } from '../input/input'
 import { MOVE, nextVelocity } from './movement'
 import { getHud, setHud } from '../ui/hudStore'
@@ -60,6 +61,7 @@ const RESPAWN_SEC = 5
 const SPAWN_PROTECT_MS = 4000
 const NEUTRAL: MoveInput = { forward: 0, right: 0, lean: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null, cycleNade: false, crouchToggle: false, prone: false, useItem: null }
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
+const aimDir = new THREE.Vector3()
 
 export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }: Props) {
   const camera = useThree((s) => s.camera)
@@ -245,7 +247,26 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     const inp = dead ? NEUTRAL : input.current
 
     const fovScale = camera instanceof THREE.PerspectiveCamera ? camera.fov / BASE_FOV : 1
-    const sens = sensitivity * getSettings().sensitivity * fovScale
+    // aim friction: turning eases off a little while the crosshair is on a visible enemy (see aimAssist.ts)
+    let assist = 1
+    if (!dead && (look.current.dx !== 0 || look.current.dy !== 0)) {
+      const eye = camera.position
+      const targets = livingActors()
+        .filter((a) => a.kind !== 'player')
+        .map((a) => {
+          const f = a.feet()
+          const e = a.eye()
+          return { x: (f.x + e.x) / 2, y: (f.y + e.y) / 2 + 0.15, z: (f.z + e.z) / 2 }
+        })
+      const self = rb.collider(0)
+      assist = aimSlowdown(eye, camera.getWorldDirection(aimDir), targets, isTouchPlaying() ? STRENGTH.touch : STRENGTH.mouse, (to, dist) => {
+        const dir = { x: (to.x - eye.x) / dist, y: (to.y - eye.y) / dist, z: (to.z - eye.z) / dist }
+        // stop a metre short so the target's own body never counts as the obstacle
+        return world.castRay(new rapier.Ray(eye, dir), Math.max(0, dist - 1), true, undefined, undefined, self) === null
+      })
+    }
+    if (import.meta.env.DEV && (look.current.dx !== 0 || look.current.dy !== 0)) (window as unknown as { __assist?: number }).__assist = assist
+    const sens = sensitivity * getSettings().sensitivity * fovScale * assist
     yaw.current -= look.current.dx * sens
     pitch.current = THREE.MathUtils.clamp(pitch.current - look.current.dy * sens, -PITCH_LIMIT, PITCH_LIMIT)
     look.current = { dx: 0, dy: 0 }
