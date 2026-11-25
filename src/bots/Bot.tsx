@@ -15,7 +15,8 @@ import { smokes, throwGrenade } from '../weapons/grenadeStore'
 import { GRENADE_KINDS } from '../weapons/loadout'
 import { isMatchLive } from '../game/matchStore'
 import { emitShot, farthestSpawn, livingActors, recentShotNear, registerActor, type Actor } from './actors'
-import { aimErrorRad, burstStep, decide, initialBrain, initialBurst, stepAim, type BrainState, type Difficulty, botBulletDamage } from './brain'
+import { aimErrorRad, decide, initialBrain, stepAim, type BrainState, type Difficulty, botBulletDamage } from './brain'
+import { approach, legPose, makePersonality, movingSpread, nextBurst, nextStrafe, plantsForBurst, type Strafe } from './combat'
 import { BotModel, type BotLook } from './BotModel'
 import { findPath, isOpen, randomOpenPoint, smoothPath, type NavGrid, type Point2 } from './navGrid'
 
@@ -31,13 +32,18 @@ type Props = {
 const RESPAWN_SEC = 5
 const EYE_H = 1.6
 const RUN_SPEED = 4.6
+const WALK_SPEED = 1.8
 const ENGAGE_SPEED = 2.2
+/** how fast a bot's feet change speed in a fight (m/s per second): quick but never instant */
+const FOOT_ACCEL = 9
 const TRACER_MAX = 120
 const REPATH_SEC = 0.5
-/** share of side-step speed kept while a burst is being fired */
-const FIRING_MOVE = 0.25
-/** beyond this many metres an engaged bot walks toward its target between bursts */
+/** beyond this many metres an engaged bot pushes toward its target (sooner for aggressive bots) */
 const ADVANCE_DIST = 18
+/** sounds closer than this are approached at a careful walk, gun up, instead of a run */
+const CAREFUL_M = 25
+/** cover is looked for on these rings around the bot, nearest first */
+const COVER_RINGS = [3, 5, 7, 10]
 /** the player counts as this much closer when a bot picks whom to fight, so fights come to you */
 const PLAYER_PULL = 0.65
 const TURN_RATE = 7
@@ -58,7 +64,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const group = useRef<THREE.Group>(null)
   const body = useRef<THREE.Mesh>(null)
   const head = useRef<THREE.Mesh>(null)
-  const look = useRef<BotLook>({ anim: 'idle', flash: 0, muzzle: 0, speed: 0, turn: 0 })
+  const look = useRef<BotLook>({ anim: 'idle', flash: 0, muzzle: 0, speed: 0, turn: 0, twist: 0, reverse: false, upperAim: false })
   const lastPos = useRef(new THREE.Vector3(start[0], 0, start[2]))
 
   const pos = useRef(new THREE.Vector3(start[0], 0, start[2]))
@@ -80,7 +86,11 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const blindUntil = useRef(0)
   const nadeCd = useRef(NADE_CD[0] * Math.random())
   const muzzle = useRef(0)
-  const strafe = useRef({ dir: 1, until: 0 })
+  const strafe = useRef<Strafe>({ dir: 1, until: 0 })
+  /** this bot's play style for its whole life */
+  const persona = useRef(makePersonality(Math.random))
+  /** side and forward foot speed in a fight, eased so moves start and stop like a person's */
+  const vel = useRef({ side: 0, fwd: 0 })
   const stuck = useRef({ since: 0, from: new THREE.Vector3() })
   const investigated = useRef<Point2 | null>(null)
 
@@ -202,7 +212,8 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   /** Where the bot is actually pointing (yaw, pitch): it lags behind the target and sways like a hand. */
   const aim = useRef<[number, number]>([0, 0])
   const aimHead = useRef(false)
-  const burst = useRef(initialBurst())
+  /** current burst: shots still to fire, shots fired so far, and the pause that follows it */
+  const burst = useRef({ left: 0, fired: 0, pause: 0, pauseAfter: 0 })
   const lastShots = useRef(0)
   const swayPhase = useRef(Math.random() * 10)
 
@@ -218,7 +229,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const yawA = aim.current[0] + Math.sin(now * 1.7 + swayPhase.current) * sway
     const pitchA = aim.current[1] + Math.cos(now * 1.3 + swayPhase.current) * sway * 0.6
     const base = new THREE.Vector3(-Math.sin(yawA) * Math.cos(pitchA), Math.sin(pitchA), -Math.cos(yawA) * Math.cos(pitchA))
-    const err = aimErrorRad(brain.current.seenFor, difficulty, t.dist) + burst.current.shots * difficulty.sprayDrift
+    const err = aimErrorRad(brain.current.seenFor, difficulty, t.dist) + burst.current.fired * difficulty.sprayDrift + movingSpread(speedEma.current)
     const dir = applySpread(base, err, Math.random)
     // world blocks the bullet at `wall`; only hitboxes closer than that can be hit
     const wall = rayWorld(eye, dir, 300) ?? 300
@@ -315,6 +326,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
         hp: hp.current,
         underFire: nowSec < underFireUntil.current,
         heardShotAt: heard,
+        reloading: gun.current.reloadLeft > 0,
       },
       difficulty,
       dt,
@@ -326,22 +338,35 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     if (mode === 'engage' && t) {
       const tf = t.actor.feet()
       turnTowards(Math.atan2(-(tf.x - pos.current.x), -(tf.z - pos.current.z)), dt)
-      if (now > strafe.current.until) strafe.current = { dir: Math.random() < 0.5 ? -1 : 1, until: now + 0.6 + Math.random() * 0.9 }
-      // keep moving in a fight: shuffle sideways while firing, full side-steps between bursts,
-      // and close the distance when the target is far away
-      const firing = burst.current.pauseLeft <= 0
-      const sideSpeed = ENGAGE_SPEED * slow * (firing ? FIRING_MOVE : 1)
-      const step = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current)).multiplyScalar(strafe.current.dir * sideSpeed * dt)
-      if (!firing && t.dist > ADVANCE_DIST) {
-        const toward = new THREE.Vector3(tf.x - pos.current.x, 0, tf.z - pos.current.z).normalize()
-        step.addScaledVector(toward, ENGAGE_SPEED * slow * dt)
-      }
+      const p = persona.current
+      if (now > strafe.current.until) strafe.current = nextStrafe(now, t.dist, p, strafe.current.dir, Math.random)
+      // keep moving like a player: A-D jiggles up close, longer side-steps further out, planting the feet for a
+      // careful burst at range (moving shots spread, see movingSpread), pushing in when far, backing off when
+      // a cautious bot gets crowded. Speeds ease in and out instead of snapping.
+      const bursting = brain.current.wantsFire && burst.current.pause <= 0 && burst.current.left > 0
+      const plant = bursting && plantsForBurst(t.dist, p)
+      const sideTarget = plant ? 0 : strafe.current.dir * ENGAGE_SPEED * slow
+      let fwdTarget = 0
+      if (!plant && t.dist > ADVANCE_DIST * (1.25 - p.aggression * 0.6)) fwdTarget = ENGAGE_SPEED * slow * (0.5 + p.aggression * 0.5)
+      else if (t.dist < 5 && p.aggression < 0.5) fwdTarget = -ENGAGE_SPEED * 0.6 * slow
+      vel.current.side = approach(vel.current.side, sideTarget, FOOT_ACCEL, dt)
+      vel.current.fwd = approach(vel.current.fwd, fwdTarget, FOOT_ACCEL, dt)
+      const right = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current))
+      const ahead = new THREE.Vector3(-Math.sin(yaw.current), 0, -Math.cos(yaw.current))
+      const step = right.multiplyScalar(vel.current.side * dt).addScaledVector(ahead, vel.current.fwd * dt)
       const nx = pos.current.x + step.x
       const nz = pos.current.z + step.z
       if (isOpen(grid, nx, nz)) pos.current.set(nx, 0, nz)
-      else strafe.current.dir *= -1
+      else {
+        // bumped into something: slide on one axis if possible, and turn the strafe around
+        if (isOpen(grid, nx, pos.current.z)) pos.current.setX(nx)
+        else if (isOpen(grid, pos.current.x, nz)) pos.current.setZ(nz)
+        strafe.current = { dir: strafe.current.dir === 0 ? 1 : (-strafe.current.dir as -1 | 1), until: now + 0.5 }
+        vel.current.side = 0
+      }
       path.current = []
     } else if (mode === 'cover' || mode === 'flee') {
+      vel.current = { side: 0, fwd: 0 }
       if (!path.current.length) {
         const threat = lastSeen.current ?? pos.current
         if (mode === 'flee') {
@@ -349,12 +374,17 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
           const s = farthestSpawn(spawns, enemies).pos
           goTo([s[0], s[2]])
         } else {
-          for (let i = 0; i < 8 && !path.current.length; i += 1) {
-            const a = Math.random() * Math.PI * 2
-            const cand: Point2 = [pos.current.x + Math.cos(a) * 10, pos.current.z + Math.sin(a) * 10]
-            if (!isOpen(grid, cand[0], cand[1])) continue
-            if (canSee(new THREE.Vector3(cand[0], EYE_H, cand[1]), threat.clone().setY(EYE_H))) continue
-            goTo(cand)
+          // nearest spot the threat cannot see: rings outward, a few headings each
+          const spin = Math.random() * Math.PI * 2
+          search: for (const r of COVER_RINGS) {
+            for (let i = 0; i < 8; i += 1) {
+              const a = spin + (i / 8) * Math.PI * 2
+              const cand: Point2 = [pos.current.x + Math.cos(a) * r, pos.current.z + Math.sin(a) * r]
+              if (!isOpen(grid, cand[0], cand[1])) continue
+              if (canSee(new THREE.Vector3(cand[0], EYE_H, cand[1]), threat.clone().setY(EYE_H))) continue
+              goTo(cand)
+              if (path.current.length) break search
+            }
           }
         }
       }
@@ -367,7 +397,10 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
         goTo([lastSeen.current.x, lastSeen.current.z])
         lastSeen.current = null
       }
-      if (!walk(RUN_SPEED * slow, dt)) {
+      vel.current = { side: 0, fwd: 0 }
+      // a nearby shot is approached carefully at a walk; a far one or plain roaming at a run
+      const careful = mode === 'investigate' && !!investigated.current && Math.hypot(investigated.current[0] - pos.current.x, investigated.current[1] - pos.current.z) < CAREFUL_M
+      if (!walk((careful ? WALK_SPEED : RUN_SPEED) * slow, dt)) {
         investigated.current = null
         if (brain.current.mode === 'investigate') brain.current = { ...brain.current, mode: 'roam' }
         goTo(randomOpenPoint(grid, Math.random))
@@ -391,10 +424,33 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       }
       aim.current = stepAim(aim.current, aimAt(eye, t), difficulty.trackRate, dt)
     }
-    const b = burstStep(burst.current, difficulty, dt, brain.current.wantsFire && !!t, lastShots.current)
-    if (b.state.shots === 0 && burst.current.shots > 0) aimHead.current = Math.random() < difficulty.headChance
-    burst.current = b.state
-    const { state: gs, shots } = tickGun(gun.current, RIFLE, Math.min(rawDt, 0.25), b.mayFire, false)
+    // bursts: sized to the range, a breath after each, a fresh pick of head or body each time
+    const bs = burst.current
+    bs.pause = Math.max(0, bs.pause - dt)
+    if (lastShots.current > 0) {
+      bs.left -= lastShots.current
+      bs.fired += lastShots.current
+      if (bs.left <= 0) {
+        bs.left = 0
+        bs.fired = 0
+        bs.pause = bs.pauseAfter
+        aimHead.current = Math.random() < difficulty.headChance
+      }
+    }
+    const wantFire = brain.current.wantsFire && !!t
+    if (wantFire && bs.left <= 0 && bs.pause <= 0 && t) {
+      const plan = nextBurst(t.dist, difficulty, Math.random)
+      bs.left = plan.shots
+      bs.pauseAfter = plan.pause
+    }
+    if (!wantFire && bs.pause <= 0) {
+      bs.left = 0
+      bs.fired = 0
+    }
+    const mayFire = wantFire && bs.pause <= 0 && bs.left > 0
+    // top the magazine up while nobody is in sight, like a player does after a fight
+    const tacticalReload = !t && gun.current.reloadLeft <= 0 && gun.current.ammo < RIFLE.magSize * 0.5
+    const { state: gs, shots } = tickGun(gun.current, RIFLE, Math.min(rawDt, 0.25), mayFire, tacticalReload)
     gun.current = gs
     lastShots.current = shots
     if (t) for (let i = 0; i < shots; i += 1) fire(eye, t, now)
@@ -409,17 +465,29 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     }
 
     const raw = pos.current.distanceTo(lastPos.current) / Math.max(dt, 1e-3)
+    const prevX = lastPos.current.x
+    const prevZ = lastPos.current.z
     lastPos.current.copy(pos.current)
     // smoothed ground speed: one odd frame must not flip the animation
     speedEma.current += (raw - speedEma.current) * Math.min(1, dt * 6)
     const moved = speedEma.current
     const engaging = mode === 'engage' && !!t
     look.current.speed = moved
-    // while side-stepping in a fight the body turns toward the step so the walk cycle matches the motion
-    look.current.turn = engaging && moved > 0.5 ? -strafe.current.dir * (Math.PI / 2) : 0
-    // in a fight: gun up in the shooting pose while a burst is on, side-step walk only between bursts
-    const bursting = burst.current.pauseLeft <= 0 && brain.current.wantsFire
-    look.current.anim = engaging ? (bursting || moved < 0.5 ? 'shoot' : 'walk') : moved > 3.2 ? 'run' : moved > 0.5 ? 'walk' : 'idle'
+    // legs point where the bot travels; the torso and gun stay on the target (or on the shot it is checking),
+    // and a retreat plays the walk backwards instead of moonwalking
+    const moveYaw = Math.atan2(-(pos.current.x - prevX), -(pos.current.z - prevZ))
+    const legs = moved > 0.4 ? legPose(yaw.current, moveYaw) : { legTurn: 0, reverse: false }
+    look.current.turn = legs.legTurn
+    look.current.reverse = legs.reverse
+    const sound = mode === 'investigate' ? investigated.current : null
+    let twist = -legs.legTurn
+    if (!engaging && sound) {
+      const toSound = Math.atan2(-(sound[0] - pos.current.x), -(sound[1] - pos.current.z))
+      twist += THREE.MathUtils.clamp(Math.atan2(Math.sin(toSound - yaw.current), Math.cos(toSound - yaw.current)), -1.1, 1.1)
+    }
+    look.current.twist = engaging || sound ? twist : 0
+    look.current.upperAim = engaging || !!sound
+    look.current.anim = engaging && moved < 0.4 ? 'shoot' : moved > 3.2 ? 'run' : moved > 0.4 ? 'walk' : 'idle'
     g.position.copy(pos.current)
     g.rotation.set(0, yaw.current, 0)
   })

@@ -94,4 +94,10 @@ describe('botBulletDamage', () => {
       expect(Math.ceil(150 / botBulletDamage(17, true, d))).toBeGreaterThanOrEqual(6)
     }
   })
+
+  it('ducks into cover to reload when an enemy is near, but not when the coast is clear', () => {
+    const base = { targetVisible: true, targetDist: 12, hp: 100, underFire: false, heardShotAt: null }
+    expect(decide(initialBrain(), { ...base, reloading: true }, DIFFICULTY.normal, 0.1).mode).toBe('cover')
+    expect(decide(initialBrain(), { ...base, targetVisible: false, reloading: true }, DIFFICULTY.normal, 0.1).mode).not.toBe('cover')
+  })
 })

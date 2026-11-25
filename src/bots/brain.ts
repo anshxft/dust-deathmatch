@@ -41,6 +41,8 @@ export type Perception = {
   hp: number
   underFire: boolean
   heardShotAt: [number, number] | null
+  /** the bot's gun is mid-reload: a person ducks out of sight for that */
+  reloading?: boolean
 }
 
 export type BrainState = {
@@ -64,6 +66,8 @@ export function initialBrain(): BrainState {
 
 const FLEE_HP = 25
 const COVER_HP = 50
+/** Reloading with an enemy closer than this sends the bot behind cover first. */
+const RELOAD_COVER_M = 25
 
 export function decide(prev: BrainState, p: Perception, d: Difficulty, dt: number): BrainState {
   const visible = p.targetVisible && p.targetDist <= d.range
@@ -71,6 +75,7 @@ export function decide(prev: BrainState, p: Perception, d: Difficulty, dt: numbe
 
   if (p.hp <= FLEE_HP) return { mode: 'flee', seenFor, wantsFire: visible && seenFor >= d.reaction && p.targetDist < 12 }
   if (p.hp <= COVER_HP && p.underFire) return { mode: 'cover', seenFor, wantsFire: false }
+  if (p.reloading && visible && p.targetDist < RELOAD_COVER_M) return { mode: 'cover', seenFor, wantsFire: false }
   if (visible) return { mode: 'engage', seenFor, wantsFire: seenFor >= d.reaction }
   if (p.heardShotAt) return { mode: 'investigate', seenFor, wantsFire: false }
   return { mode: prev.mode === 'investigate' ? 'investigate' : 'roam', seenFor, wantsFire: false }
