@@ -1,16 +1,18 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, Sepia, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, Sepia, SMAA, ToneMapping, Vignette, wrapEffect } from '@react-three/postprocessing'
 import { Environment } from '@react-three/drei'
-import { BlendFunction, ToneMappingMode } from 'postprocessing'
+import { BlendFunction, Effect, EffectAttribute, ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { FX_LAYER } from '../weapons/hitscan'
 import { sfx } from '../audio/sfx'
 import { TOWN_BOUNDS } from '../map/town'
 import { QUALITY, stormFogDensity, stormVisibility, wrapAround, type Quality } from './atmosphereConfig'
+import { patchFogChunks, SKY_HAZE_GLSL, SUN_DIR } from './fogChunks'
 
-/** Late-afternoon sun, low in the west, throwing long shadows down the main street. */
-const SUN_DIR = new THREE.Vector3(-0.8, 0.17, 0.42).normalize()
+// height fog + sun-tinted aerial perspective for every material, before anything compiles
+patchFogChunks()
+
 const WIND = new THREE.Vector3(3.2, 0.15, 1.1) // m/s, blowing east-south-east
 const HAZE = '#e2b47f'
 /** Well inside the camera's 500 m far plane from any viewpoint, since the dome follows the camera. */
@@ -24,17 +26,47 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`
 const skyFragment = `
-uniform vec3 horizon;
+uniform vec3 haze;
 uniform vec3 mid;
 uniform vec3 zenith;
 uniform vec3 sunDir;
 uniform vec3 sunColor;
+uniform float time;
 varying vec3 vDir;
+${SKY_HAZE_GLSL}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int k = 0; k < 5; k++) {
+    v += a * vnoise(p);
+    p = p * 2.03 + vec2(1.7, 9.2);
+    a *= 0.5;
+  }
+  return v;
+}
 void main() {
-  float h = max(vDir.y, 0.0);
-  vec3 col = mix(horizon, mid, smoothstep(0.0, 0.18, h));
-  col = mix(col, zenith, smoothstep(0.18, 0.7, h));
-  float sun = max(dot(normalize(vDir), sunDir), 0.0);
+  vec3 d = normalize(vDir);
+  float h = max(d.y, 0.0);
+  // the horizon is the fog's own colour in this direction, so distant land melts into the sky without a seam
+  vec3 col = mix(hazeColor(d, haze), mid, smoothstep(0.02, 0.2, h));
+  col = mix(col, zenith, smoothstep(0.2, 0.75, h));
+  // high cirrus: streaky wisps drifting with the wind, lit warm where the sun is behind them
+  if (d.y > 0.0) {
+    vec2 uv = d.xz / (d.y + 0.08);
+    uv = vec2(uv.x * 0.45 + uv.y * 0.2, uv.y * 1.4 - uv.x * 0.1);
+    float c = fbm(uv * 1.3 + vec2(time * 0.006, time * 0.002));
+    c = smoothstep(0.52, 0.86, c) * smoothstep(0.03, 0.3, d.y) * 0.6;
+    float lit = pow(max(dot(d, sunDir), 0.0), 3.0);
+    col = mix(col, mix(vec3(0.94, 0.86, 0.76), vec3(1.25, 1.0, 0.72), lit), c);
+  }
+  float sun = max(dot(d, sunDir), 0.0);
   col += sunColor * (pow(sun, 8.0) * 0.35 + pow(sun, 400.0) * 1.5);
   gl_FragColor = vec4(col, 1.0);
 }`
@@ -43,18 +75,22 @@ void main() {
 function SkyDome() {
   const uniforms = useMemo(
     () => ({
-      horizon: { value: new THREE.Color('#f2b878') },
+      haze: { value: new THREE.Color(HAZE) },
       mid: { value: new THREE.Color('#dca46c') },
       zenith: { value: new THREE.Color('#9aa6a8') },
       sunDir: { value: SUN_DIR.clone() },
       sunColor: { value: new THREE.Color('#ffd09a') },
+      time: { value: 0 },
     }),
     [],
   )
   // the dome rides with the camera: fixed at the town centre, its far side went past the 500 m far plane near the
   // map edge and was clipped, showing a flat polygon of fog colour where you aimed
   const dome = useRef<THREE.Mesh>(null)
-  useFrame(({ camera }) => dome.current?.position.copy(camera.position))
+  useFrame(({ camera, clock }) => {
+    dome.current?.position.copy(camera.position)
+    uniforms.time.value = clock.elapsedTime
+  })
   return (
     <mesh ref={dome} scale={SKY_RADIUS} frustumCulled={false} renderOrder={-1} onUpdate={(o) => o.layers.set(FX_LAYER)}>
       <sphereGeometry args={[1, 32, 16]} />
@@ -324,6 +360,73 @@ void main() {
   gl_FragColor = vec4(mix(dark, color, smoothstep(0.25, 0.85, n)), a);
 }`
 
+/** A few vultures riding the thermals high over town: dark silhouettes gliding in wide circles, a slow flap now and
+ * then. Pure atmosphere; never shot, never in the way. */
+const VULTURES = 3
+function Vultures() {
+  const birds = useMemo(() => {
+    const mat = new THREE.MeshStandardMaterial({ color: '#1e1814', roughness: 0.9, side: THREE.DoubleSide })
+    // a wing: a long tapered blade with ragged primaries at the tip
+    const wing = new THREE.Shape([new THREE.Vector2(0, 0.12), new THREE.Vector2(1.0, 0.1), new THREE.Vector2(1.35, -0.05), new THREE.Vector2(1.2, -0.12), new THREE.Vector2(0, -0.2)])
+    const wingGeo = new THREE.ShapeGeometry(wing).rotateX(-Math.PI / 2)
+    const bodyGeo = new THREE.CapsuleGeometry(0.12, 0.7, 3, 6).rotateX(Math.PI / 2)
+    return Array.from({ length: VULTURES }, (_, i) => {
+      const bird = new THREE.Group()
+      const left = new THREE.Mesh(wingGeo, mat)
+      const right = new THREE.Mesh(wingGeo, mat)
+      right.scale.x = -1
+      bird.add(new THREE.Mesh(bodyGeo, mat), left, right)
+      bird.traverse((o) => {
+        ;(o as THREE.Mesh).raycast = () => {}
+        o.layers.set(FX_LAYER)
+      })
+      return { bird, left, right, r: 30 + i * 9, h: 48 + i * 6, speed: 0.11 - i * 0.015, phase: i * 2.1, cx: -10 + i * 14, cz: 6 - i * 10 }
+    })
+  }, [])
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    for (const b of birds) {
+      const a = t * b.speed + b.phase
+      b.bird.position.set(b.cx + Math.cos(a) * b.r, b.h + Math.sin(a * 0.7) * 2, b.cz + Math.sin(a) * b.r)
+      // face along the circle and bank into the turn
+      b.bird.rotation.set(0, -a, 0.28)
+      // mostly gliding; every so often a few slow, heavy flaps
+      const flap = Math.sin(t * 0.9 + b.phase) > 0.85 ? Math.sin(t * 7 + b.phase) * 0.45 : 0.06
+      b.left.rotation.z = flap
+      b.right.rotation.z = -flap
+    }
+  })
+  return (
+    <>
+      {birds.map((b, i) => (
+        <primitive key={i} object={b.bird} />
+      ))}
+    </>
+  )
+}
+
+/** Heat shimmer: far ground wobbles like air over hot sand; near things and the sky stay steady. */
+const heatFragment = `
+uniform float time;
+void mainUv(inout vec2 uv) {
+  float d = readDepth(uv);
+  if (d >= 0.9999) return;
+  float dist = -getViewZ(d);
+  float k = smoothstep(45.0, 160.0, dist);
+  uv.x += sin(uv.y * 260.0 + time * 7.0) * 0.0011 * k;
+  uv.y += sin(uv.x * 190.0 + time * 5.3) * 0.0005 * k;
+}`
+class HeatHazeImpl extends Effect {
+  constructor() {
+    super('HeatHaze', heatFragment, { attributes: EffectAttribute.DEPTH, uniforms: new Map([['time', new THREE.Uniform(0)]]) })
+  }
+  update(_r: THREE.WebGLRenderer, _i: THREE.WebGLRenderTarget, dt: number) {
+    const t = this.uniforms.get('time')
+    if (t) t.value += dt
+  }
+}
+const HeatHaze = wrapEffect(HeatHazeImpl)
+
 /** Layers of rolling dust just past the map edge; the outermost one is opaque so nothing beyond shows. */
 const STORM_LAYERS = [
   { out: 4, density: 0.25 },
@@ -417,6 +520,7 @@ function DustStorm() {
 function PostFx() {
   return (
     <EffectComposer multisampling={0}>
+      <HeatHaze />
       {/* contact shadows in corners and where walls meet the ground */}
       <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#2a1c10" halfRes quality="performance" aoSamples={6} denoiseSamples={4} />
       {/* only the brightest things glow: lamp glass, sun glints on metal, muzzle flashes */}
@@ -451,6 +555,7 @@ export function Atmosphere({ quality, shadowQuality = quality }: { quality: Qual
       <DustClouds />
       <DustGust />
       <Tumbleweeds count={q.tumbleweeds} />
+      <Vultures />
       {q.postFx && <PostFx />}
     </>
   )
