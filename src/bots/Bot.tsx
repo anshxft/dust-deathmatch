@@ -19,6 +19,7 @@ import { aimErrorRad, decide, initialBrain, stepAim, type BrainState, type Diffi
 import { approach, legPose, makePersonality, movingSpread, nextBurst, nextStrafe, plantsForBurst, type Strafe } from './combat'
 import { BotModel, type BotLook } from './BotModel'
 import { findPath, isOpen, randomOpenPoint, smoothPath, type NavGrid, type Point2 } from './navGrid'
+import { meshPath } from './navMesh'
 
 type Props = {
   id: string
@@ -165,8 +166,11 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const nowSec = performance.now() / 1000
     if (nowSec < nextPathAt.current) return
     nextPathAt.current = nowSec + REPATH_SEC
-    const p = findPath(grid, [pos.current.x, pos.current.z], goal)
-    path.current = p ? smoothPath(grid, p) : []
+    const from: Point2 = [pos.current.x, pos.current.z]
+    // navmesh route first (true shortest path); the grid A* covers spots the mesh doesn't (shop interiors, load time)
+    const m = meshPath(from, goal)
+    const p = m ? null : findPath(grid, from, goal)
+    path.current = m ?? (p ? smoothPath(grid, p) : [])
     pathIdx.current = 0
   }
 
