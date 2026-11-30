@@ -38,3 +38,6 @@
 
 ## First-person arms
 - "FPS arms (rigged only)" by para — CC0 — https://opengameart.org/content/fps-arms-rigged-only (FBX + skin texture; resized to 512px JPG)
+
+## Bot rifle stances (public/models/bot_rifle.glb)
+- Original, posed in Blender by scripts/blender/rifle_anims.py on the CC0 Quaternius skeleton (no third-party animation data).

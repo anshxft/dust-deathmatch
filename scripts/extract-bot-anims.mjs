@@ -10,9 +10,6 @@ const SRC = 'assets-raw/quaternius/Universal_Animation_Library_Standard/Universa
 const OUT = 'public/models/bot_anims.glb'
 /** clip in the library -> name the game uses */
 const KEEP = {
-  Pistol_Reload: 'reload',
-  Pistol_Aim_Up: 'aimUp',
-  Pistol_Aim_Down: 'aimDown',
   Hit_Chest: 'hitChest',
   Hit_Head: 'hitHead',
   Crouch_Fwd_Loop: 'crouchWalk',
@@ -27,6 +24,8 @@ for (const anim of root.listAnimations()) {
   const name = KEEP[anim.getName()]
   if (name) anim.setName(name)
   else {
+    // samplers outlive their animation and keep its keyframe accessors alive (prune can't drop those): dispose them too
+    for (const smp of anim.listSamplers()) smp.dispose()
     anim.dispose()
     continue
   }
@@ -51,3 +50,18 @@ doc.createExtension(EXTMeshoptCompression).setRequired(true)
 await doc.transform(resample(), prune({ keepLeaves: true }), dedup(), meshopt({ encoder: MeshoptEncoder, level: 'high' }))
 await io.write(OUT, doc)
 console.log(`wrote ${OUT} with ${root.listAnimations().length} clips: ${root.listAnimations().map((a) => a.getName()).join(', ')}`)
+
+// rifle upper-body clips authored in Blender (scripts/blender/rifle_anims.py --export): keep rotations only, compress
+const RIFLE = 'public/models/bot_rifle.glb'
+const rifle = await io.read(RIFLE)
+for (const anim of rifle.getRoot().listAnimations()) {
+  for (const ch of anim.listChannels()) {
+    if (ch.getTargetPath() === 'rotation') continue
+    ch.getSampler()?.dispose()
+    ch.dispose()
+  }
+}
+rifle.createExtension(EXTMeshoptCompression).setRequired(true)
+await rifle.transform(prune({ keepLeaves: true }), dedup(), meshopt({ encoder: MeshoptEncoder, level: 'high' }))
+await io.write(RIFLE, rifle)
+console.log(`wrote ${RIFLE} with ${rifle.getRoot().listAnimations().map((a) => a.getName()).join(', ')}`)

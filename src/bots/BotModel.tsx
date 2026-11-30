@@ -57,8 +57,6 @@ function twistBone(bone: THREE.Object3D | undefined, angle: number) {
 /** How quickly clip weights move toward their targets (per second): blends instead of pops. */
 const BLEND_RATE = 10
 const HIT_SEC = 0.4
-/** Bot rifle reload time (s): the reload clip is stretched to match it. */
-const RELOAD_SEC = 2.4
 /** Starting guess; the real scale is measured from the posed mesh on the first frames. */
 const MODEL_SCALE = 0.67
 /** Height incl. hat the cowboy is scaled to, metres (body ~1.82 m; head hitbox centre at 1.75). */
@@ -66,7 +64,7 @@ const TARGET_HEIGHT = 2.0
 /** Ground speed (m/s at TARGET_HEIGHT) at which each clip's feet don't slide. */
 const CLIP_SPEED: Record<string, number> = { walk: 1.5, run: 3.9, sprint: 5.2, crouchWalk: 1.2 }
 /** Upper-body layers made from these clips, lower-body (legs) layers from these. */
-const UPPER_CLIPS = ['shoot', 'aimUp', 'aimDown', 'reload', 'hitChest', 'hitHead']
+const UPPER_CLIPS = ['rifleAim', 'rifleAimUp', 'rifleAimDown', 'rifleLow', 'hitChest', 'hitHead']
 const LOWER_CLIPS = ['idle', 'shoot', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk']
 const noRay = () => {}
 
@@ -75,6 +73,8 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   const gltf = useGLTF('/models/cowboy.glb')
   // extra clips from the CC0 Quaternius animation library (same skeleton): reload, flinches, aim poses, crouch, sprint
   const extra = useGLTF('/models/bot_anims.glb')
+  // rifle stances authored in Blender (scripts/blender/rifle_anims.py): bladed torso, cheek on the stock, low ready
+  const rifle = useGLTF('/models/bot_rifle.glb')
   // stable per-bot variety (shirt shade, which gun) from the team colour
   const seed = useMemo(() => [...color].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7), [color])
   // most bots carry the assault rifle, every third an SMG (both automatic, matching how bots fire)
@@ -111,7 +111,7 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     const left = armRig(root, 'l')
     const arms = right && left ? { right, left } : null
     const mixer = new THREE.AnimationMixer(root)
-    const base = [...gltf.animations, ...extra.animations]
+    const base = [...gltf.animations, ...extra.animations, ...rifle.animations]
     const byName = (n: string) => base.find((c) => c.name === n)
     const clips = [...base]
     // layers: legs from a locomotion clip, chest and arms from an aim / reload / flinch clip
@@ -130,11 +130,10 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
       a.setLoop(THREE.LoopOnce, 1)
       a.clampWhenFinished = true
     }
-    if (actions.reloadUpper) actions.reloadUpper.timeScale = actions.reloadUpper.getClip().duration / RELOAD_SEC
     for (const n of ['hitChestUpper', 'hitHeadUpper']) if (actions[n]) actions[n].timeScale = 1.4
     const spine = [root.getObjectByName('spine_02') ?? undefined, root.getObjectByName('spine_03') ?? undefined]
     return { root, mixer, actions, mats, botGun, arms, spine }
-  }, [gltf, extra, gunModel, gunKind, color, seed])
+  }, [gltf, extra, rifle, gunModel, gunKind, color, seed])
 
   /** current blend weight of every action that is fading in, playing or fading out */
   const weights = useRef(new Map<string, number>())
@@ -176,16 +175,14 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
       const legs = moving
         ? l.crouch && actions.crouchWalk ? 'crouchWalk' : l.anim === 'run' && l.speed > 4.3 && actions.sprint ? 'sprint' : l.anim
         : l.crouch && actions.crouchIdle ? 'crouchIdle' : l.anim === 'shoot' ? 'shoot' : 'idle'
-      if (l.upperAim || l.reloading) {
-        add(`${legs}Lower`, 1)
-        if (l.reloading && actions.reloadUpper) add('reloadUpper', 1)
-        else {
-          // aim pose follows the gun's pitch
-          const k = THREE.MathUtils.clamp(l.aimPitch / 0.6, -1, 1)
-          add('shootUpper', 1 - Math.abs(k))
-          add(k > 0 ? 'aimUpUpper' : 'aimDownUpper', Math.abs(k))
-        }
-      } else add(legs, 1)
+      // legs from the locomotion clip; chest, head and arms always from a rifle stance (the base clips hold a pistol)
+      add(`${legs}Lower`, 1)
+      if (l.upperAim && !l.reloading) {
+        // shouldered, cheek on the stock; the stance follows the gun's pitch
+        const k = THREE.MathUtils.clamp(l.aimPitch / 0.6, -1, 1)
+        add('rifleAimUpper', 1 - Math.abs(k))
+        add(k > 0 ? 'rifleAimUpUpper' : 'rifleAimDownUpper', Math.abs(k))
+      } else add('rifleLowUpper', 1) // low ready (rifleHold moves the left hand to the magazine while reloading)
       // flinch: restart the hit clip on each new hit and let it fade out
       if (l.hitAt !== lastHit.current) {
         lastHit.current = l.hitAt
@@ -434,5 +431,6 @@ const FLASH_TEX = (() => {
 
 
 useGLTF.preload('/models/cowboy.glb')
+useGLTF.preload('/models/bot_rifle.glb')
 useGLTF.preload(botGunUrl('rifle'))
 useGLTF.preload(botGunUrl('smg'))
