@@ -41,3 +41,6 @@
 
 ## Bot rifle stances (public/models/bot_rifle.glb)
 - Original, posed in Blender by scripts/blender/rifle_anims.py on the CC0 Quaternius skeleton (no third-party animation data).
+
+## Uniform and glove textures (public/textures/kit_*.jpg)
+- Original, baked from procedural shaders in Blender by scripts/blender/cloth_textures.py (ripstop camo, pebbled leather).

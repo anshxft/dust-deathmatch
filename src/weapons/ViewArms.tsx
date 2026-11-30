@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { VIEWMODEL_LAYER } from './hitscan'
-import { CAMO } from '../bots/BotModel'
+import { buildSleeve, type ArmAxis } from './armKit'
 
 /**
  * Where each hand should grip this frame (world space), or null to tuck that arm out of view.
@@ -99,49 +99,26 @@ function aimBone(bone: THREE.Object3D, tip: THREE.Object3D, target: THREE.Vector
 }
 
 const GLOVE_BONE = /^(hand|f_|thumb|palm)/
-/**
- * Cloth relief as a normal map: soft folds bunched along the sleeve plus a fine twill weave,
- * so the sleeve reads as fabric and the glove as grained leather instead of flat paint.
- */
-const CLOTH_NORMAL = (() => {
-  if (typeof document === 'undefined') return null
-  const N = 256
-  const h = new Float32Array(N * N)
-  const folds = Array.from({ length: 7 }, () => ({ f: 2 + Math.random() * 5, p: Math.random() * 6.28, a: 0.5 + Math.random() }))
-  for (let y = 0; y < N; y += 1)
-    for (let x = 0; x < N; x += 1) {
-      const u = x / N
-      const v = y / N
-      let z = 0
-      for (const k of folds) z += k.a * Math.sin((v * k.f + Math.sin(u * 6.28 + k.p) * 0.15) * 6.28 + k.p)
-      z += 0.25 * Math.sin((x + y) * 1.6) // twill
-      h[y * N + x] = z
-    }
-  const c = document.createElement('canvas')
-  c.width = c.height = N
-  const g = c.getContext('2d')
-  if (!g) return null
-  const img = g.createImageData(N, N)
-  for (let y = 0; y < N; y += 1)
-    for (let x = 0; x < N; x += 1) {
-      const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x + N - 1) % N)]
-      const dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]
-      const n = new THREE.Vector3(-dx * 0.35, -dy * 0.35, 1).normalize()
-      const i = (y * N + x) * 4
-      img.data[i] = (n.x * 0.5 + 0.5) * 255
-      img.data[i + 1] = (n.y * 0.5 + 0.5) * 255
-      img.data[i + 2] = (n.z * 0.5 + 0.5) * 255
-      img.data[i + 3] = 255
-    }
-  g.putImageData(img, 0, 0)
-  const t = new THREE.CanvasTexture(c)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.repeat.set(2, 2)
-  return t
-})()
+const KIT_URLS = ['fabric_diff', 'fabric_nor', 'leather_diff', 'leather_nor'].map((n) => `/textures/kit_${n}.jpg`)
+/** Real-world forearm length (cm), used to find how big a centimetre is in the arm mesh's own units. */
+const FOREARM_CM = 26
+/** Glove leather proud of the skin (cm), and the extra bulk of its gauntlet round the wrist. */
+const GLOVE_CM = 0.3
+const GAUNTLET_CM = 0.8
 
-/** Tactical kit: gloves over the hands, camo sleeves over the arms, blended softly at the cuff. */
-function dressArms(mesh: THREE.SkinnedMesh, skin: THREE.Texture) {
+export type KitTextures = { fabric: THREE.Texture; fabricNor: THREE.Texture; leather: THREE.Texture; leatherNor: THREE.Texture }
+
+/** Geometry-space position of a bone in the bind pose. */
+function bindPos(mesh: THREE.SkinnedMesh, name: string): THREE.Vector3 {
+  const i = mesh.skeleton.bones.findIndex((b) => b.name === name)
+  return new THREE.Vector3().setFromMatrixPosition(mesh.skeleton.boneInverses[i].clone().invert()).applyMatrix4(mesh.bindMatrixInverse)
+}
+
+/**
+ * Tactical kit: leather gloves (thick gauntlet at the wrist) on the arm mesh, and a separate cloth sleeve built
+ * round it (armKit.ts) with the Blender-baked ripstop camo (scripts/blender/cloth_textures.py).
+ */
+function dressArms(mesh: THREE.SkinnedMesh, tex: KitTextures): THREE.SkinnedMesh {
   const geo = mesh.geometry
   const si = geo.attributes.skinIndex
   const sw = geo.attributes.skinWeight
@@ -152,35 +129,62 @@ function dressArms(mesh: THREE.SkinnedMesh, skin: THREE.Texture) {
     for (let k = 0; k < 4; k += 1) if (GLOVE_BONE.test(bones[si.getComponent(v, k)]?.name ?? '')) glove[v] += sw.getComponent(v, k)
   }
   geo.setAttribute('glove', new THREE.BufferAttribute(glove, 1))
-  const mat = new THREE.MeshStandardMaterial({ map: CAMO, color: '#c8c2a8', roughness: 0.92, normalMap: CLOTH_NORMAL, normalScale: new THREE.Vector2(0.9, 0.9) })
+  const arms: ArmAxis[] = (['R', 'L'] as const).map((s) => ({ wrist: bindPos(mesh, `hand${s}`), elbow: bindPos(mesh, `forearm${s}`) }))
+  const cm = arms[0].wrist.distanceTo(arms[0].elbow) / FOREARM_CM
+  // the glove: pebbled leather; it stands a few mm proud of the skin and swells into a gauntlet round the wrist
+  const mat = new THREE.MeshStandardMaterial({ map: tex.leather, normalMap: tex.leatherNor, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.6 })
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.gloveMap = { value: skin }
+    sh.uniforms.uCm = { value: cm }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float glove;\nvarying float vGlove;\nvarying vec2 vRawUv;')
-      // cloth sits proud of the skin, the glove a little less, so the sleeve laps over the cuff
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlove = glove;\nvRawUv = uv;\ntransformed += normal * mix(0.012, 0.003, smoothstep(0.3, 0.7, glove));')
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D gloveMap;\nvarying float vGlove;\nvarying vec2 vRawUv;')
+      .replace('#include <common>', '#include <common>\nattribute float glove;\nuniform float uCm;')
       .replace(
-        '#include <map_fragment>',
-        '#include <map_fragment>\nfloat gk = smoothstep(0.35, 0.65, vGlove);\nvec3 leather = vec3(0.018, 0.018, 0.016) * (0.7 + 0.6 * texture2D(gloveMap, vRawUv).r);\ndiffuseColor.rgb = mix(diffuseColor.rgb, leather, gk);\nfloat cuff = smoothstep(0.04, 0.2, vGlove) * (1.0 - gk);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.035, 0.025), cuff * 0.85);',
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float gauntlet = smoothstep(0.25, 0.5, glove) * (1.0 - smoothstep(0.75, 0.95, glove));
+        transformed += normal * uCm * (${GLOVE_CM.toFixed(2)} * smoothstep(0.3, 0.6, glove) + ${GAUNTLET_CM.toFixed(2)} * gauntlet);`,
       )
   }
   mesh.material = mat
+  // the sleeve: its own skinned mesh on the same skeleton, so it bends with the arm
+  const cloth = new THREE.MeshPhysicalMaterial({
+    map: tex.fabric,
+    normalMap: tex.fabricNor,
+    normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.93,
+    sheen: 0.25,
+    sheenRoughness: 0.85,
+    sheenColor: new THREE.Color('#8a8468'),
+  })
+  const sleeve = new THREE.SkinnedMesh(buildSleeve(geo, glove, cm, arms), cloth)
+  sleeve.name = 'sleeve'
+  sleeve.position.copy(mesh.position)
+  sleeve.quaternion.copy(mesh.quaternion)
+  sleeve.scale.copy(mesh.scale)
+  sleeve.bind(mesh.skeleton, mesh.bindMatrix)
+  return sleeve
 }
 
 /** Realistic rigged first-person arms (CC0, "fps arms" by para) posed onto the gun with two-bone IK. */
 export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
   const fbx = useLoader(FBXLoader, '/models/arms/arms.fbx')
-  const skin = useTexture('/models/arms/arms_diff.jpg')
+  const [fabric, fabricNor, leather, leatherNor] = useTexture(KIT_URLS)
   const rig = useMemo(() => {
-    skin.colorSpace = THREE.SRGBColorSpace
+    for (const [t, repeat, srgb] of [[fabric, 12, true], [fabricNor, 12, false], [leather, 3, true], [leatherNor, 3, false]] as const) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.repeat.set(repeat, repeat)
+      t.anisotropy = 8
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace
+    }
     const root = cloneSkinned(fbx)
+    const meshes: THREE.SkinnedMesh[] = []
+    root.traverse((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh)
+    })
+    for (const m of meshes) m.parent?.add(dressArms(m, { fabric, fabricNor, leather, leatherNor }))
     root.traverse((o) => {
       o.layers.set(VIEWMODEL_LAYER)
       o.frustumCulled = false
       ;(o as THREE.Mesh).raycast = () => {}
-      if ((o as THREE.SkinnedMesh).isSkinnedMesh) dressArms(o as THREE.SkinnedMesh, skin)
     })
     root.scale.setScalar(ARM_SCALE)
     root.updateMatrixWorld(true)
@@ -214,7 +218,7 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
       }
     }
     return { root, arms: { R: arm('R'), L: arm('L') } as Record<Side, Arm> }
-  }, [fbx, skin])
+  }, [fbx, fabric, fabricNor, leather, leatherNor])
 
   useEffect(() => {
     if (import.meta.env.DEV) (window as unknown as { __arms?: unknown }).__arms = { ...rig, grip: GRIP_FRAME, tune: TUNE } // dev-only: inspect the pose from the console
@@ -281,3 +285,4 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
 }
 
 useLoader.preload(FBXLoader, '/models/arms/arms.fbx')
+useTexture.preload(KIT_URLS)

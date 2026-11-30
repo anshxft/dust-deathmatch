@@ -11,8 +11,9 @@ export type BotGunKind = 'rifle' | 'smg'
 
 /** Real-world length and where the hands go, in gun space: origin at the butt, +X toward the muzzle, +Y up (m). */
 const LAYOUT: Record<BotGunKind, { url: string; len: number; grip: THREE.Vector3; guard: THREE.Vector3; mag: THREE.Vector3 }> = {
-  rifle: { url: '/models/rifle.glb', len: 0.92, grip: new THREE.Vector3(0.3, -0.07, 0), guard: new THREE.Vector3(0.58, -0.02, 0), mag: new THREE.Vector3(0.42, -0.2, 0) },
-  smg: { url: '/models/smg.glb', len: 0.62, grip: new THREE.Vector3(0.24, -0.07, 0), guard: new THREE.Vector3(0.42, -0.03, 0), mag: new THREE.Vector3(0.3, -0.18, 0) },
+  // sized against the bot (2 m incl. helmet): the pack's guns are chunky, so a bit under real length reads right
+  rifle: { url: '/models/rifle.glb', len: 0.74, grip: new THREE.Vector3(0.24, -0.06, 0), guard: new THREE.Vector3(0.46, -0.02, 0), mag: new THREE.Vector3(0.34, -0.16, 0) },
+  smg: { url: '/models/smg.glb', len: 0.5, grip: new THREE.Vector3(0.19, -0.06, 0), guard: new THREE.Vector3(0.34, -0.03, 0), mag: new THREE.Vector3(0.24, -0.15, 0) },
 }
 export const botGunUrl = (kind: BotGunKind) => LAYOUT[kind].url
 

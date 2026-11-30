@@ -24,11 +24,11 @@ EXPORT = '--export' in ARGS
 UP = Vector((0, 0, 1))
 FWD = Vector((0, -1, 0))  # the character faces -Y in Blender
 RIGHT = Vector((-1, 0, 0))  # its right hand side
-GUN_LEN = 0.92
+GUN_LEN = 0.74
 # gun space (butt at origin, +X barrel, +Y up) -> where the hands go; mirrors LAYOUT.rifle in rifleHold.ts
-GRIP = Vector((0.30, -0.07, 0))
-GUARD = Vector((0.58, -0.02, 0))
-MAG = Vector((0.42, -0.20, 0))
+GRIP = Vector((0.24, -0.06, 0))
+GUARD = Vector((0.46, -0.02, 0))
+MAG = Vector((0.34, -0.16, 0))
 UPPER_BONES = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r',
                'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r']
 FINGERS = ['index', 'middle', 'ring', 'pinky']

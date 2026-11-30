@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MOVE } from '../player/movement'
-import { RELOAD_CUES, reloadPose } from './reloadPose'
+import { RELOAD_CUES, RELOAD_STYLE, reloadPose } from './reloadPose'
 import { registerTracer } from './fxBus'
 import { casing, impact, impactFor, muzzleSmoke, type Vec3 } from './particles'
 import { ViewArms, type ArmsUpdate } from './ViewArms'
@@ -550,14 +550,12 @@ export function Weapon({ player }: Props) {
     }
     reloadT.current = reloading ? Math.min(1, reloadT.current + dt * 6) : Math.max(0, reloadT.current - dt * 6)
     const rp = gunId && reloading ? 1 - guns.current[gunId].reloadLeft / GUNS[gunId].spec.reloadSec : 0
-    const pose = reloadPose(rp)
+    // each gun reloads its own way (mag swap, revolver cylinder, bolt action, shell by shell)
+    const style = gunId ? RELOAD_STYLE[gunId] : 'rifle'
+    const pose = reloadPose(style, rp)
     // reload sounds land on the motion: magazine out, magazine in, bolt / slide / pump
     if (gunId && reloading) {
-      const cue = (at: number) => lastRp.current < at && rp >= at
-      const pistol = gunId === 'pistol' || gunId === 'heavy'
-      if (cue(RELOAD_CUES.magOut) && gunId !== 'shotgun') sfx.play('mag_out', 0.9)
-      if (cue(RELOAD_CUES.magIn)) sfx.play(gunId === 'shotgun' ? 'clip' : pistol ? 'clip' : 'mag_in', 0.9)
-      if (cue(RELOAD_CUES.bolt)) sfx.play(gunId === 'shotgun' ? 'pump' : 'bolt', 0.9)
+      for (const c of RELOAD_CUES[style]) if (lastRp.current < c.at && rp >= c.at) sfx.play(c.sfx, 0.9)
     }
     lastRp.current = reloading ? rp : 0
     kick.current = Math.max(0, kick.current - dt * 14)
@@ -586,16 +584,15 @@ export function Weapon({ player }: Props) {
       // ADS: push the gun forward and keep it low so the receiver doesn't fill the screen
       vm.translateZ(-0.45 - 0.25 * a + kick.current * 0.04)
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
-      // reload: cant the gun toward you, the support hand does the work, a jolt on the slap and the bolt
-      vm.rotateX(kick.current * 0.12 + pose.tilt * 0.12 + pose.slap * 0.06 - pose.bolt * 0.03)
-      vm.rotateZ(pose.tilt * 0.38)
-      vm.rotateY(pose.tilt * 0.18)
-      vm.translateY(pose.slap * 0.015)
+      // reload: the gun moves as that gun's reload needs, the support hand does the work
+      vm.rotateX(kick.current * 0.12 + pose.rx)
+      vm.rotateZ(pose.rz)
+      vm.rotateY(pose.ry)
+      vm.translateY(pose.ty)
       const model = modelKey ? models.current[modelKey] : null
       const hand = model?.getObjectByName('supportHand')
       if (hand) {
-        // drop to the mag well, then up to the bolt (rifles) or over the slide (pistols) and pull back
-        hand.position.set(-pose.handOut * 0.05 + pose.bolt * 0.07, -pose.handOut * 0.2 + pose.bolt * 0.09, pose.handOut * 0.12 + pose.bolt * 0.16)
+        hand.position.set(...pose.hand)
         const mag = hand.getObjectByName('spareMag')
         if (mag) mag.visible = pose.magInHand
       }
@@ -616,7 +613,7 @@ export function Weapon({ player }: Props) {
             right: grip ? grip.getWorldPosition(new THREE.Vector3()) : null,
             left: support ? support.getWorldPosition(new THREE.Vector3()) : null,
             frame: vm.getWorldQuaternion(new THREE.Quaternion()),
-            reach: Math.min(1, pose.handOut + pose.bolt),
+            reach: pose.reach,
             scale: vmScale,
           },
           !!model && !scoped && !dead,
