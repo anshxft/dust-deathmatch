@@ -121,7 +121,7 @@ const RAIL_Y = BOARDWALK_H + 0.85
  * rail out on the street. One-storey shops get a sloping lean-to roof; on two-storey ones the posts carry the balcony.
  */
 /** A Blender kit piece (public/models/kit/openings.glb): where, facing out of the wall (yaw), and its x/y scale. */
-export type KitPiece = { kind: 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket'; pos: Vec3; yaw: number; sx: number; sy: number }
+export type KitPiece = { kind: 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney'; pos: Vec3; yaw: number; sx: number; sy: number }
 /** Turns the kit's +z (out of the wall) to face out of each side. */
 const FACING: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
 const piece = (kind: KitPiece['kind'], pos: Vec3, side: Side, sx = 1, sy = 1): KitPiece => ({ kind, pos, yaw: FACING[side], sx, sy })
@@ -212,18 +212,17 @@ function glazing(def: BuildingDef): { panes: Pane[]; bars: Solid[] } {
   return { panes, bars }
 }
 
-const CHIMNEY = '#8e7a64'
+const CHIMNEY = '#8a5a44' // brick (materials.ts)
 
 /** Stone chimney rising through the back slope of the roof. */
-function chimney(def: BuildingDef, back: Side, rise: number): Solid[] {
+/** Brick stack through the roof, finished with the Blender crown (corbelled courses, concrete cap, two clay pots). */
+function chimney(def: BuildingDef, back: Side, rise: number, pieces: KitPiece[]): Solid[] {
   const top = def.floors * FLOOR_H
   const h = rise + 1.6
   const len = alongX(back) ? def.w : def.d
   const p = onSide(def, back, len * 0.25, -Math.min(def.w, def.d) * 0.22, top + h / 2)
-  return [
-    { pos: p, size: [0.8, h, 0.8], color: CHIMNEY },
-    { pos: [p[0], top + h + 0.08, p[2]], size: [1, 0.16, 1], color: CAP },
-  ]
+  pieces.push({ kind: 'chimney', pos: [p[0], top + h, p[2]], yaw: 0, sx: 1, sy: 1 })
+  return [{ pos: p, size: [0.8, h, 0.8], color: CHIMNEY }]
 }
 
 const OPPOSITE: Record<Side, Side> = { n: 's', s: 'n', e: 'w', w: 'e' }
@@ -329,7 +328,7 @@ export function townDetail(): TownDetailParts {
     // gable ridge runs along the street (z); the false front hides the street-side slope
     roofs.push({ pos: [def.x, top + 0.02, def.z], w: def.w + 0.6, d: def.d + 0.6, rise, alongX: false })
     shopFront(def, name, front, i, rise)
-    if (i % 2 === 0) boxes.push(...chimney(def, OPPOSITE[front], rise))
+    if (i % 2 === 0) boxes.push(...chimney(def, OPPOSITE[front], rise, pieces))
   })
   DISTRICT_NAMED.forEach(({ def, name, front }, i) => {
     const rise = Math.min(def.w, def.d) * 0.22
@@ -347,7 +346,7 @@ export function townDetail(): TownDetailParts {
     const ridgeX = def.w > def.d
     const rise = Math.min(def.w, def.d) * 0.22
     roofs.push({ pos: [def.x, top + 0.02, def.z], w: (ridgeX ? def.d : def.w) + 0.6, d: (ridgeX ? def.w : def.d) + 0.6, rise, alongX: ridgeX })
-    if (i % 3 !== 1) boxes.push(...chimney(def, ridgeX ? 'n' : 'e', rise))
+    if (i % 3 !== 1) boxes.push(...chimney(def, ridgeX ? 'n' : 'e', rise, pieces))
   })
   // landmarks: the church gets the usual frames, trim, glass and floor; then their own decoration
   for (const def of LANDMARKS.buildings) {

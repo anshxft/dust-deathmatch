@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { townDetail, type DoorLeaf, type Grime, type KitPiece, type Lean, type Pane, type Post, type Roof, type Sign } from './detail'
+import { townDetail, type DoorLeaf, type Grime, type KitPiece, type Lean, type Pane, type Post, type Sign } from './detail'
 import type { Vec3 } from './building'
 import { groundScatter, type Scatter } from './scatter'
 import { CACTUS, TOWN_SOLIDS } from './town'
@@ -9,6 +9,7 @@ import { useGLTF } from '@react-three/drei'
 import { WAGON_SIZE } from './districts'
 import { ColorBatch } from './TownMap'
 import { useSurfaceMaterial } from './materials'
+import { buildRoof } from './roofGeometry'
 
 export const BARREL = '#6b4a2e'
 /** Wagon bodies are 2 × 1.6 × 4 boxes (either orientation); wheels sit on their long sides. */
@@ -33,6 +34,7 @@ const KIT_MESH: Record<KitPiece['kind'], string[]> = {
   shutter: ['shutter', 'shutter_iron'],
   cornice: ['cornice'],
   bracket: ['cornice_bracket'],
+  chimney: ['chimney_crown', 'chimney_cap'],
 }
 const tintOf = (c: string) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.55).getHexString()
 
@@ -42,8 +44,11 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
   const trim = useSurfaceMaterial('planks', tintOf(POST_TRIM))
   const shutter = useSurfaceMaterial('planks', tintOf('#6b4f36'))
   const iron = useSurfaceMaterial('metal', '#6a625a', 0.7)
+  const brick = useSurfaceMaterial('brick')
+  const concrete = useSurfaceMaterial('plaster', '#b8b2a6')
   const parts = useMemo(() => {
-    const matFor = (mesh: string) => (mesh === 'shutter' ? shutter : mesh === 'shutter_iron' ? iron : trim)
+    const matFor = (mesh: string) =>
+      mesh === 'shutter' ? shutter : mesh === 'shutter_iron' ? iron : mesh === 'chimney_crown' ? brick : mesh === 'chimney_cap' ? concrete : trim
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const up = new THREE.Vector3(0, 1, 0)
@@ -56,14 +61,14 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
         const im = new THREE.InstancedMesh(geo, matFor(name), list.length)
         list.forEach((p, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...p.pos), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.sx, p.sy, 1))))
         // small trim: its shadow never reads at range, so only the big pieces draw into the shadow map
-        im.castShadow = kind === 'cornice' || kind === 'door'
+        im.castShadow = kind === 'cornice' || kind === 'door' || kind === 'chimney'
         im.receiveShadow = true
         im.raycast = noRay
         im.computeBoundingSphere()
         return [im]
       })
     })
-  }, [scene, trim, shutter, iron, pieces])
+  }, [scene, trim, shutter, iron, brick, concrete, pieces])
   return (
     <>
       {parts.map((m, i) => (
@@ -113,14 +118,6 @@ function PostSet({ posts }: { posts: Post[] }) {
       ))}
     </>
   )
-}
-
-function roofGeometry(r: Roof): THREE.BufferGeometry {
-  // triangle in the x/y plane, extruded along z
-  const shape = new THREE.Shape([new THREE.Vector2(-r.w / 2, 0), new THREE.Vector2(r.w / 2, 0), new THREE.Vector2(0, r.rise)])
-  const g = new THREE.ExtrudeGeometry(shape, { depth: r.d, bevelEnabled: false })
-  g.translate(0, 0, -r.d / 2)
-  return g
 }
 
 function signTexture(text: string): THREE.CanvasTexture {
@@ -396,20 +393,20 @@ export function TownDetail() {
   const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts, pieces } = useMemo(townDetail, [])
   const doorWood = useSurfaceMaterial('planks', '#a07a55')
   const grimeMap = useMemo(grimeTexture, [])
-  const iron = useSurfaceMaterial('iron', '#b59a82', 0.7)
-  // all roofs baked into one geometry: one draw call instead of one per building
-  const roofGeo = useMemo(
-    () =>
-      mergeGeometries(
-        roofs.map((r) => {
-          const g = roofGeometry(r)
-          g.rotateY((Math.PI / 2) * (r.alongX ? 1 : 0))
-          g.translate(...r.pos)
-          return g
-        }),
-      ),
-    [roofs],
-  )
+  const iron = useSurfaceMaterial('iron', '#d8d4cc', 0.6)
+  // roofs use their own UVs so the corrugations run down each slope
+  const roofTin = useSurfaceMaterial('iron', '#d8d4cc', 0.6, false)
+  const gableWood = useSurfaceMaterial('planks', '#cdbba0')
+  const fasciaWood = useSurfaceMaterial('planks', tintOf(POST_TRIM))
+  // every roof merged per material: three draw calls for the whole town
+  const roofGeo = useMemo(() => {
+    const parts = roofs.map(buildRoof)
+    return {
+      tin: mergeGeometries(parts.flatMap((p) => p.tin)),
+      gable: mergeGeometries(parts.flatMap((p) => p.gable)),
+      fascia: mergeGeometries(parts.flatMap((p) => p.fascia)),
+    }
+  }, [roofs])
   // the barrel model stands on its collider box's floor, scaled to the box height, each turned a little differently
   const barrelsAt = useMemo<Placement[]>(
     () =>
@@ -431,7 +428,9 @@ export function TownDetail() {
       {[...new Set(boxes.map((b) => b.color))].map((c) => (
         <ColorBatch key={c} color={c} solids={boxes.filter((b) => b.color === c)} decor />
       ))}
-      <mesh geometry={roofGeo} material={iron} castShadow receiveShadow raycast={noRay} />
+      <mesh geometry={roofGeo.tin} material={roofTin} castShadow receiveShadow raycast={noRay} />
+      <mesh geometry={roofGeo.gable} material={gableWood} castShadow receiveShadow raycast={noRay} />
+      <mesh geometry={roofGeo.fascia} material={fasciaWood} receiveShadow raycast={noRay} />
       <GrimeLayer items={grime} kind={0} map={grimeMap} />
       <GrimeLayer items={grime} kind={1} map={grimeMap} />
       {signs.map((s) => (

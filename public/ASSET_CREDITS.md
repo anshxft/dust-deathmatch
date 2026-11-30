@@ -6,7 +6,6 @@
 | textures/sand_01_{diff,nor}.jpg | Poly Haven — Sand 01 | 1k → 512 jpg |
 | textures/gravelly_sand_{diff,nor}.jpg | Poly Haven — Gravelly Sand | 1k → 512 jpg |
 | textures/red_laterite_soil_stones_{diff,nor}.jpg | Poly Haven — Red Laterite Soil Stones | 1k → 512 jpg |
-| textures/corrugated_iron_{diff,nor}.jpg | Poly Haven — Corrugated Iron | 1k → 512 jpg |
 | textures/wood_floor_{diff,nor}.jpg | Poly Haven — Wood Floor | 1k → 512 jpg |
 | textures/rusty_metal_02_{diff,nor,arm}.jpg | Poly Haven — Rusty Metal 02 | 1k → 512 jpg |
 | models/cowboy.glb | Quaternius — Universal Base Characters (Superhero_Male) + Universal Animation Library (UAL1_Standard: Pistol_Idle_Loop, Walk_Loop, Jog_Fwd_Loop, Pistol_Shoot, Death01) | merged in Blender, textures removed, flat western colours |
@@ -44,5 +43,5 @@
 ## Uniform and glove textures (public/textures/kit_*.jpg)
 - Original, baked from procedural shaders in Blender by scripts/blender/cloth_textures.py (ripstop camo, pebbled leather).
 
-## Building kit (public/textures/kit_siding_*.jpg, public/models/kit/)
-- Original, modelled and baked in Blender by scripts/blender/building_kit.py (lap siding, porch posts).
+## Building kit (public/textures/kit_{siding,tin,brick}_*.jpg, public/models/kit/)
+- Original, modelled and baked in Blender by scripts/blender/building_kit.py (lap siding, corrugated tin, brick, porch posts, window/door trim, shutters, cornices, chimney crowns).

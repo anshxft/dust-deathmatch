@@ -165,7 +165,12 @@ def siding():
         preview(scene, low, os.path.join(PREVIEW, 'siding.png'))
 
 
-def bake_set(scene, high, low, out, name):
+def wood_rm(r, g, b):
+    """Roughness / metalness for weathered wood: darker, more weathered wood is rougher; never metal."""
+    return min(1.0, 0.95 - (0.3 * r + 0.59 * g + 0.11 * b) * 0.25), 0.0
+
+
+def bake_set(scene, high, low, out, name, rm=wood_rm, size=None, tile=TILE):
     nt = low.data.materials[0].node_tree
     for o in bpy.data.objects:
         o.select_set(False)
@@ -179,8 +184,9 @@ def bake_set(scene, high, low, out, name):
     bk.max_ray_distance = 0.1
     bk.margin = 0
     results = {}
+    px_size = size or SIZE
     for kind, tag, linear in (('DIFFUSE', 'diff', False), ('NORMAL', 'nor', True), ('AO', 'ao', True)):
-        img = bpy.data.images.new(f'{name}_{tag}', SIZE, SIZE)
+        img = bpy.data.images.new(f'{name}_{tag}', px_size, px_size)
         if linear:
             img.colorspace_settings.name = 'Non-Color'
         tex = nt.nodes.new('ShaderNodeTexImage')
@@ -213,16 +219,17 @@ def bake_set(scene, high, low, out, name):
         img.filepath_raw = os.path.join(out, f'{name}_{tag}.jpg')
         img.file_format = 'JPEG'
         img.save()
-    # ARM pack like Poly Haven's: R ambient occlusion, G roughness, B metalness (0)
+    # ARM pack like Poly Haven's: R ambient occlusion, G roughness, B metalness
     ao = list(results['ao'].pixels)
     dif = list(results['diff'].pixels)
-    arm = bpy.data.images.new(f'{name}_arm', SIZE, SIZE)
+    arm = bpy.data.images.new(f'{name}_arm', px_size, px_size)
     arm.colorspace_settings.name = 'Non-Color'
     px = [0.0] * len(ao)
     for i in range(0, len(ao), 4):
-        lum = 0.3 * dif[i] + 0.59 * dif[i + 1] + 0.11 * dif[i + 2]
+        rough, metal = rm(dif[i], dif[i + 1], dif[i + 2])
         px[i] = ao[i]
-        px[i + 1] = min(1.0, 0.95 - lum * 0.25)  # darker, more weathered wood is rougher
+        px[i + 1] = rough
+        px[i + 2] = metal
         px[i + 3] = 1.0
     arm.pixels = px
     arm.filepath_raw = os.path.join(out, f'{name}_arm.jpg')
@@ -471,7 +478,7 @@ def cornice_bracket():
 
 def openings():
     reset()
-    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket()]
+    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown()]
     for o in bpy.data.objects:
         o.select_set(o in pieces)
     path = os.path.join(GAME, 'public', 'models', 'kit', 'openings.glb')
@@ -483,7 +490,8 @@ def openings():
         scene = bpy.context.scene
         wall = box('wall', -3, 3.5, 0, 0.3, -1.2, 3.2, 0)
         offs = {'win_casing': (-2, 0, 0), 'win_sash': (-2, 0, 0), 'door_casing': (0.6, 0, -1.0), 'shutter': (-3.0, 0, 0.5),
-                'shutter_iron': (-3.0, 0, 0.5), 'cornice': (1.5, 0, 2.6), 'cornice_bracket': (1.3, 0, 2.6)}
+                'shutter_iron': (-3.0, 0, 0.5), 'cornice': (1.5, 0, 2.6), 'cornice_bracket': (1.3, 0, 2.6),
+                'chimney_crown': (3.0, -0.8, 1.6), 'chimney_cap': (3.0, -0.8, 1.6)}
         for p in pieces:
             p.location = offs[p.name]
         pieces[pieces.index(next(x for x in pieces if x.name == 'shutter'))].scale = (0.55, 1, 1)
@@ -504,8 +512,221 @@ def openings():
         bpy.ops.render.render(write_still=True)
 
 
+def target_plane(size, center):
+    bpy.ops.mesh.primitive_plane_add(size=size, location=(center, center, 0.0))
+    low = bpy.context.active_object
+    low.name = 'target'
+    tm = bpy.data.materials.new('target')
+    tm.use_nodes = True
+    low.data.materials.append(tm)
+    return low
+
+
+def node(nt, kind, **inputs):
+    n = nt.nodes.new(kind)
+    for k, v in inputs.items():
+        n.inputs[k.replace('_', ' ')].default_value = v
+    return n
+
+
+TIN_PITCH = TILE / 26  # 7.7 cm corrugations, a whole number per tile
+TIN_AMP = 0.009
+SHEETS = 3  # sheets across a tile; each laps the next by one corrugation
+
+
+def tin_material():
+    """Galvanised steel going to rust: mottled zinc grey, rust patches, and rust streaks running down the slope (+y)."""
+    mat = bpy.data.materials.new('tin')
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes['Principled BSDF']
+    coord = nt.nodes.new('ShaderNodeTexCoord')
+    mottle = node(nt, 'ShaderNodeTexNoise', Scale=6.0, Detail=6.0)
+    nt.links.new(coord.outputs['Object'], mottle.inputs['Vector'])
+    zinc = nt.nodes.new('ShaderNodeValToRGB')
+    zinc.color_ramp.elements[0].color = (0.16, 0.16, 0.15, 1)
+    zinc.color_ramp.elements[1].color = (0.38, 0.38, 0.36, 1)
+    nt.links.new(mottle.outputs['Fac'], zinc.inputs['Fac'])
+    # streaks: noise squashed along the slope so it runs in long drips
+    sq = nt.nodes.new('ShaderNodeMapping')
+    sq.inputs['Scale'].default_value = (14.0, 1.2, 1.0)
+    nt.links.new(coord.outputs['Object'], sq.inputs['Vector'])
+    streak = node(nt, 'ShaderNodeTexNoise', Scale=3.0, Detail=4.0)
+    nt.links.new(sq.outputs['Vector'], streak.inputs['Vector'])
+    patch = node(nt, 'ShaderNodeTexNoise', Scale=2.5, Detail=3.0)
+    nt.links.new(coord.outputs['Object'], patch.inputs['Vector'])
+    mx = node(nt, 'ShaderNodeMath')
+    mx.operation = 'MAXIMUM'
+    nt.links.new(streak.outputs['Fac'], mx.inputs[0])
+    nt.links.new(patch.outputs['Fac'], mx.inputs[1])
+    rust_k = node(nt, 'ShaderNodeMapRange', From_Min=0.56, From_Max=0.68)
+    nt.links.new(mx.outputs['Value'], rust_k.inputs['Value'])
+    rust = nt.nodes.new('ShaderNodeValToRGB')
+    rust.color_ramp.elements[0].color = (0.16, 0.05, 0.015, 1)
+    rust.color_ramp.elements[1].color = (0.34, 0.12, 0.03, 1)
+    nt.links.new(mottle.outputs['Fac'], rust.inputs['Fac'])
+    mix = nt.nodes.new('ShaderNodeMix')
+    mix.data_type = 'RGBA'
+    nt.links.new(zinc.outputs['Color'], mix.inputs['A'])
+    nt.links.new(rust.outputs['Color'], mix.inputs['B'])
+    nt.links.new(rust_k.outputs['Result'], mix.inputs['Factor'])
+    nt.links.new(mix.outputs['Result'], bsdf.inputs['Base Color'])
+    return mat
+
+
+def tin_sheet(name, x0, width, y0, length, lift, mat):
+    """A corrugated sheet: grid mesh with a sine profile across x (crests every TIN_PITCH)."""
+    bm = bmesh.new()
+    nx = int(width / (TIN_PITCH / 8)) + 1
+    ny = 4
+    rows = []
+    for j in range(ny + 1):
+        y = y0 + length * j / ny
+        row = []
+        for i in range(nx + 1):
+            x = x0 + width * i / nx
+            row.append(bm.verts.new((x, y, lift + TIN_AMP * math.cos(2 * math.pi * x / TIN_PITCH))))
+        rows.append(row)
+    for j in range(ny):
+        for i in range(nx):
+            bm.faces.new([rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]])
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    sol = ob.modifiers.new('solid', 'SOLIDIFY')
+    sol.thickness = 0.0015
+    ob.data.materials.append(mat)
+    return ob
+
+
+def tin():
+    """Corrugated roofing over a 2 m tile: three sheets across (each lapping the next), an end lap halfway down the
+    slope, rows of screws on the crests at the purlins, rust where water runs. Ridges run along +y (down-slope)."""
+    scene = reset()
+    mat = tin_material()
+    screw = bpy.data.materials.new('screw')
+    screw.use_nodes = True
+    screw.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.1, 0.08, 0.06, 1)
+    high = []
+    sheet_w = TILE / SHEETS
+    for s in range(-1, SHEETS + 1):
+        x0 = s * sheet_w
+        for half in (0, 1):
+            # upper sheet laps over the lower one at mid-slope; side laps overlap by one corrugation
+            lift = 0.0015 * (s % 2) + 0.002 * (1 - half)
+            high.append(tin_sheet(f't{s}_{half}', x0, sheet_w + TIN_PITCH, half * TILE / 2 - 0.05, TILE / 2 + 0.1, lift, mat))
+    for py in (0.25, 0.75, 1.25, 1.75):
+        for k in range(26):
+            if k % 2:
+                continue
+            bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.008, depth=0.006, location=(k * TIN_PITCH, py, TIN_AMP + 0.004))
+            ob = bpy.context.active_object
+            ob.data.materials.append(screw)
+            high.append(ob)
+    world = bpy.data.worlds.new('w')
+    scene.world = world
+    world.light_settings.distance = 0.04
+    low = target_plane(TILE, TILE / 2)
+
+    def tin_rm(r, g, b):
+        rusty = r > g * 1.6  # rust is orange-brown, zinc is grey
+        return (0.9, 0.05) if rusty else (0.45, 0.55)
+
+    bake_set(scene, high, low, os.path.join(GAME, 'public', 'textures'), 'kit_tin', rm=tin_rm)
+
+
+BRICK_ROWS = 13
+BRICKS_PER_ROW = 4
+MORTAR = 0.011
+
+
+def brick_material():
+    mat = bpy.data.materials.new('brick')
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes['Principled BSDF']
+    info = nt.nodes.new('ShaderNodeObjectInfo')
+    tone = nt.nodes.new('ShaderNodeValToRGB')
+    tone.color_ramp.elements[0].color = (0.2, 0.065, 0.035, 1)
+    tone.color_ramp.elements[1].color = (0.38, 0.17, 0.09, 1)
+    nt.links.new(info.outputs['Random'], tone.inputs['Fac'])
+    coord = nt.nodes.new('ShaderNodeTexCoord')
+    grit = node(nt, 'ShaderNodeTexNoise', Scale=60.0, Detail=6.0)
+    nt.links.new(coord.outputs['Object'], grit.inputs['Vector'])
+    shade = node(nt, 'ShaderNodeMapRange', To_Min=0.75, To_Max=1.1)
+    nt.links.new(grit.outputs['Fac'], shade.inputs['Value'])
+    rgb = nt.nodes.new('ShaderNodeCombineColor')
+    for ch in ('Red', 'Green', 'Blue'):
+        nt.links.new(shade.outputs['Result'], rgb.inputs[ch])
+    mul = nt.nodes.new('ShaderNodeMix')
+    mul.data_type = 'RGBA'
+    mul.blend_type = 'MULTIPLY'
+    mul.inputs['Factor'].default_value = 1.0
+    nt.links.new(tone.outputs['Color'], mul.inputs['A'])
+    nt.links.new(rgb.outputs['Color'], mul.inputs['B'])
+    nt.links.new(mul.outputs['Result'], bsdf.inputs['Base Color'])
+    return mat
+
+
+def brick():
+    """Running-bond brick over a 1 m tile: slightly irregular bricks proud of a recessed, sandy mortar bed."""
+    scene = reset()
+    tile = 1.0
+    mat = brick_material()
+    mortar = bpy.data.materials.new('mortar')
+    mortar.use_nodes = True
+    mortar.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.32, 0.29, 0.24, 1)
+    high = []
+    rh = tile / BRICK_ROWS
+    bw = tile / BRICKS_PER_ROW
+    for r in range(-1, BRICK_ROWS + 1):
+        off = (bw / 2) if r % 2 else 0.0
+        for k in range(-1, BRICKS_PER_ROW + 1):
+            x0 = k * bw + off + MORTAR / 2 + random.uniform(-0.002, 0.002)
+            y0 = r * rh + MORTAR / 2
+            ob = box(f'br{r}_{k}', x0, x0 + bw - MORTAR, y0, y0 + rh - MORTAR, 0.0, 0.012 + random.uniform(-0.002, 0.002), 0.003)
+            ob.rotation_euler = (random.uniform(-0.01, 0.01), random.uniform(-0.01, 0.01), random.uniform(-0.004, 0.004))
+            ob.data.materials.append(mat)
+            high.append(ob)
+    bpy.ops.mesh.primitive_plane_add(size=tile * 2, location=(tile / 2, tile / 2, 0.002))
+    bed = bpy.context.active_object
+    bed.data.materials.append(mortar)
+    high.append(bed)
+    world = bpy.data.worlds.new('w')
+    scene.world = world
+    world.light_settings.distance = 0.03
+    # the bricks were built lying in x/y with depth along z, so the bake target sits in the same plane
+    low = target_plane(tile, tile / 2)
+    bake_set(scene, high, low, os.path.join(GAME, 'public', 'textures'), 'kit_brick', rm=lambda r, g, b: (0.85, 0.0), size=512, tile=tile)
+
+
+def chimney_crown():
+    """Top of a 0.8 m brick stack: two corbelled courses (brick), a concrete cap and two clay flue pots. Origin at the
+    top of the plain stack; Blender axes as the other kit pieces (Z up)."""
+    def sq(name, half, z0, z1, bev):
+        return box(name, -half, half, -half, half, z0, z1, bev)
+
+    brickwork = join([sq('cb1', 0.44, -0.16, -0.08, 0.006), sq('cb2', 0.48, -0.08, 0.0, 0.006)], 'chimney_crown')
+    cap = sq('cap', 0.52, 0.0, 0.07, 0.01)
+    pots = []
+    for x in (-0.18, 0.18):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=0.085, depth=0.26, location=(x, 0, 0.07 + 0.13))
+        p = bpy.context.active_object
+        bevel(p, 0.006, 1)
+        pots.append(p)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=0.1, depth=0.04, location=(x, 0, 0.07 + 0.26))
+        pots.append(bpy.context.active_object)
+    return brickwork, join([cap, *pots], 'chimney_cap')
+
+
 if '--siding' in ARGS:
     siding()
+if '--tin' in ARGS:
+    tin()
+if '--brick' in ARGS:
+    brick()
 if '--post' in ARGS:
     post()
 if '--openings' in ARGS:

@@ -3,7 +3,7 @@ import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { detectQuality } from '../scene/atmosphereConfig'
 
-export type Surface = 'planks' | 'plaster' | 'sand' | 'gravel' | 'rock' | 'iron' | 'floor' | 'metal'
+export type Surface = 'planks' | 'plaster' | 'sand' | 'gravel' | 'rock' | 'iron' | 'floor' | 'metal' | 'brick'
 
 const FILES: Record<Surface, string> = {
   planks: 'kit_siding', // lap siding modelled and baked in Blender (scripts/blender/building_kit.py)
@@ -11,14 +11,17 @@ const FILES: Record<Surface, string> = {
   sand: 'sand_01',
   gravel: 'gravelly_sand',
   rock: 'red_laterite_soil_stones',
-  iron: 'corrugated_iron',
+  iron: 'kit_tin', // corrugated roofing modelled and baked in Blender (building_kit.py --tin)
   floor: 'wood_floor',
   metal: 'rusty_metal_02',
+  brick: 'kit_brick', // building_kit.py --brick
 }
 
 /** World metres covered by one texture tile. */
-const TILE_M: Record<Surface, number> = { planks: 2, plaster: 3, sand: 4, gravel: 3, rock: 4, iron: 2, floor: 2, metal: 1.5 }
+const TILE_M: Record<Surface, number> = { planks: 2, plaster: 3, sand: 4, gravel: 3, rock: 4, iron: 2, floor: 2, metal: 1.5, brick: 1 }
 export const LOW_QUALITY = detectQuality() === 'low'
+/** Surfaces whose ARM map carries real metalness (blue channel). */
+const METALS = new Set<Surface>(['metal', 'iron'])
 
 /**
  * Box-projected world UVs: each face samples the texture by its world position along the two axes
@@ -58,7 +61,11 @@ function applyBoxUv(mat: THREE.MeshStandardMaterial, tile: number) {
   mat.customProgramCacheKey = () => `boxuv-${tile}`
 }
 
-export function useSurfaceMaterial(surface: Surface, tint = '#ffffff', roughness = 0.95): THREE.MeshStandardMaterial {
+/**
+ * Textured surface. With `boxUv` (default) the texture is projected from world position, so any box keeps a constant
+ * texel density; without it the geometry's own UVs are used, in tiles (a roof's corrugations must run down its slope).
+ */
+export function useSurfaceMaterial(surface: Surface, tint = '#ffffff', roughness = 0.95, boxUv = true): THREE.MeshStandardMaterial {
   const base = `/textures/${FILES[surface]}`
   // ARM = Poly Haven packed map: R ambient occlusion, G roughness (B metal, unused)
   const [diff, nor, arm] = useTexture([`${base}_diff.jpg`, `${base}_nor.jpg`, `${base}_arm.jpg`])
@@ -76,14 +83,14 @@ export function useSurfaceMaterial(surface: Surface, tint = '#ffffff', roughness
       aoMap: LOW_QUALITY ? null : arm,
       aoMapIntensity: 0.8,
       // ARM's blue channel is metalness, which three reads from the B of metalnessMap
-      metalnessMap: surface === 'metal' && !LOW_QUALITY ? arm : null,
-      metalness: surface === 'metal' ? (LOW_QUALITY ? 0.5 : 1) : 0,
+      metalnessMap: METALS.has(surface) && !LOW_QUALITY ? arm : null,
+      metalness: METALS.has(surface) ? (LOW_QUALITY ? 0.5 : 1) : 0,
       color: tint,
       roughness,
     })
-    applyBoxUv(mat, TILE_M[surface])
+    if (boxUv) applyBoxUv(mat, TILE_M[surface])
     return mat
-  }, [diff, nor, arm, surface, tint, roughness])
+  }, [diff, nor, arm, surface, tint, roughness, boxUv])
 }
 
 /** Which texture a grey-box colour gets. Unknown colours fall back to planks. */
@@ -95,5 +102,6 @@ export function surfaceFor(color: string): Surface {
   if (c === '#4a4038') return 'iron'
   if (c === '#3a3632') return 'metal' // stoves, safes, jail bars (interiors.ts)
   if (c === '#6e5c48') return 'gravel' // wheel ruts (street.ts)
+  if (c === '#8a5a44') return 'brick' // chimneys (detail.ts)
   return 'planks'
 }
