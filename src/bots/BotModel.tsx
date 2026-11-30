@@ -10,7 +10,25 @@ export type BotAnim = 'idle' | 'walk' | 'run' | 'shoot' | 'death'
  * turns the torso back from the legs (so the gun stays on target while strafing); reverse plays the walk backwards;
  * upperAim keeps the gun raised in the shooting pose over a walking or running lower body.
  */
-export type BotLook = { anim: BotAnim; flash: number; muzzle: number; speed: number; turn: number; twist: number; reverse: boolean; upperAim: boolean }
+export type BotLook = {
+  anim: BotAnim
+  flash: number
+  muzzle: number
+  speed: number
+  turn: number
+  twist: number
+  reverse: boolean
+  upperAim: boolean
+  /** gun pitch (rad, + up): blends the aim-up / aim-down poses */
+  aimPitch: number
+  /** crouched: crouch idle / crouch walk legs */
+  crouch: boolean
+  /** mid-reload: the reload clip plays on the upper body */
+  reloading: boolean
+  /** clock time of the last hit taken and whether it was to the head (drives a short flinch) */
+  hitAt: number
+  hitHead: boolean
+}
 
 /** Bones driven by the upper-body layer (aiming pose) when a bot shoots on the move. */
 const UPPER = /^(spine_0[23]|clavicle|upperarm|lowerarm|hand|neck|head|thumb|index|middle|ring|pinky)/i
@@ -35,18 +53,27 @@ function twistBone(bone: THREE.Object3D | undefined, angle: number) {
   bone.quaternion.copy(bone.parent.getWorldQuaternion(qb).invert().multiply(world))
 }
 
-const FADE = 0.2
+/** How quickly clip weights move toward their targets (per second): blends instead of pops. */
+const BLEND_RATE = 10
+const HIT_SEC = 0.4
+/** Bot rifle reload time (s): the reload clip is stretched to match it. */
+const RELOAD_SEC = 2.4
 /** Starting guess; the real scale is measured from the posed mesh on the first frames. */
 const MODEL_SCALE = 0.67
 /** Height incl. hat the cowboy is scaled to, metres (body ~1.82 m; head hitbox centre at 1.75). */
 const TARGET_HEIGHT = 2.0
 /** Ground speed (m/s at TARGET_HEIGHT) at which each clip's feet don't slide. */
-const CLIP_SPEED: Record<string, number> = { walk: 1.5, run: 3.9, walkLower: 1.5, runLower: 3.9 }
+const CLIP_SPEED: Record<string, number> = { walk: 1.5, run: 3.9, sprint: 5.2, crouchWalk: 1.2 }
+/** Upper-body layers made from these clips, lower-body (legs) layers from these. */
+const UPPER_CLIPS = ['shoot', 'aimUp', 'aimDown', 'reload', 'hitChest', 'hitHead']
+const LOWER_CLIPS = ['idle', 'shoot', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk']
 const noRay = () => {}
 
 /** Animated cowboy for one bot. Purely cosmetic: never raycast, the hitbox meshes in Bot stay the truth. */
 export function BotModel({ look, color }: { look: RefObject<BotLook>; color: string }) {
   const gltf = useGLTF('/models/cowboy.glb')
+  // extra clips from the CC0 Quaternius animation library (same skeleton): reload, flinches, aim poses, crouch, sprint
+  const extra = useGLTF('/models/bot_anims.glb')
   const revolver = useGLTF('/models/revolver.glb')
   // stable per-bot variety (shirt shade, bandana colour) from the team colour
   const seed = useMemo(() => [...color].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7), [color])
@@ -81,34 +108,45 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     if (hand) hand.add(gun)
     const flash = gun.getObjectByName('muzzleFlash') as THREE.Sprite | undefined
     const mixer = new THREE.AnimationMixer(root)
-    const clips = [...gltf.animations]
-    const byName = (n: string) => gltf.animations.find((c) => c.name === n)
-    // layered clips for shooting on the move: legs from walk/run, arms and chest from the shooting pose
-    const shoot = byName('shoot')
-    const walk = byName('walk')
-    const run = byName('run')
-    if (shoot) clips.push(split(shoot, true, 'shootUpper'))
-    if (walk) clips.push(split(walk, false, 'walkLower'))
-    if (run) clips.push(split(run, false, 'runLower'))
-    const actions = Object.fromEntries(clips.map((clip) => [clip.name, mixer.clipAction(clip)])) as Record<string, THREE.AnimationAction>
-    const death = actions.death
-    if (death) {
-      death.setLoop(THREE.LoopOnce, 1)
-      death.clampWhenFinished = true
+    const base = [...gltf.animations, ...extra.animations]
+    const byName = (n: string) => base.find((c) => c.name === n)
+    const clips = [...base]
+    // layers: legs from a locomotion clip, chest and arms from an aim / reload / flinch clip
+    for (const n of UPPER_CLIPS) {
+      const c = byName(n)
+      if (c) clips.push(split(c, true, `${n}Upper`))
     }
+    for (const n of LOWER_CLIPS) {
+      const c = byName(n)
+      if (c) clips.push(split(c, false, `${n}Lower`))
+    }
+    const actions = Object.fromEntries(clips.map((clip) => [clip.name, mixer.clipAction(clip)])) as Record<string, THREE.AnimationAction>
+    for (const n of ['death', 'hitChestUpper', 'hitHeadUpper']) {
+      const a = actions[n]
+      if (!a) continue
+      a.setLoop(THREE.LoopOnce, 1)
+      a.clampWhenFinished = true
+    }
+    if (actions.reloadUpper) actions.reloadUpper.timeScale = actions.reloadUpper.getClip().duration / RELOAD_SEC
+    for (const n of ['hitChestUpper', 'hitHeadUpper']) if (actions[n]) actions[n].timeScale = 1.4
     const spine = [root.getObjectByName('spine_02') ?? undefined, root.getObjectByName('spine_03') ?? undefined]
     return { root, mixer, actions, mats, flash, spine }
-  }, [gltf, revolver, color, seed])
+  }, [gltf, extra, revolver, color, seed])
 
-  /** actions playing now (a single clip, or legs + upper-body layer) */
-  const active = useRef(new Set<string>())
+  /** current blend weight of every action that is fading in, playing or fading out */
+  const weights = useRef(new Map<string, number>())
+  const lastHit = useRef(0)
+  /** model-clock time the current flinch started (the bot only signals that a new hit happened) */
+  const hitStart = useRef(-Infinity)
+  const wasDead = useRef(false)
+  const clock = useRef(0)
   const twist = useRef(0)
   const measured = useRef(0)
   const holder = useRef<THREE.Group>(null)
   useEffect(
     () => () => {
       mixer.stopAllAction()
-      active.current.clear() // so a remount (StrictMode) starts the clips again
+      weights.current.clear() // so a remount (StrictMode) starts the clips again
     },
     [mixer],
   )
@@ -116,23 +154,57 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   useFrame((_, dt) => {
     const l = look.current
     if (!l) return
-    // which clips should be playing: moving with the gun up layers the shooting pose over the legs
-    const legsMoving = l.anim === 'walk' || l.anim === 'run'
-    const want = legsMoving && l.upperAim && actions.shootUpper ? [`${l.anim}Lower`, 'shootUpper'] : [l.anim]
-    for (const name of want) {
-      if (active.current.has(name) || !actions[name]) continue
-      actions[name].reset().fadeIn(FADE).play()
-      active.current.add(name)
+    clock.current += dt
+    // what should be playing, as target weights: legs + an upper-body layer while aiming or reloading,
+    // a short flinch on top when hit; every weight then eases toward its target so nothing pops
+    const target = new Map<string, number>()
+    const add = (n: string, w: number) => {
+      if (actions[n] && w > 0) target.set(n, (target.get(n) ?? 0) + w)
     }
-    for (const name of [...active.current]) {
-      if (want.includes(name)) continue
-      actions[name].fadeOut(FADE)
-      active.current.delete(name)
+    const dead = l.anim === 'death'
+    if (dead) {
+      if (!wasDead.current) actions.death?.reset().play()
+      add('death', 1)
+    } else {
+      const moving = l.anim === 'walk' || l.anim === 'run'
+      const legs = moving
+        ? l.crouch && actions.crouchWalk ? 'crouchWalk' : l.anim === 'run' && l.speed > 4.3 && actions.sprint ? 'sprint' : l.anim
+        : l.crouch && actions.crouchIdle ? 'crouchIdle' : l.anim === 'shoot' ? 'shoot' : 'idle'
+      if (l.upperAim || l.reloading) {
+        add(`${legs}Lower`, 1)
+        if (l.reloading && actions.reloadUpper) add('reloadUpper', 1)
+        else {
+          // aim pose follows the gun's pitch
+          const k = THREE.MathUtils.clamp(l.aimPitch / 0.6, -1, 1)
+          add('shootUpper', 1 - Math.abs(k))
+          add(k > 0 ? 'aimUpUpper' : 'aimDownUpper', Math.abs(k))
+        }
+      } else add(legs, 1)
+      // flinch: restart the hit clip on each new hit and let it fade out
+      if (l.hitAt !== lastHit.current) {
+        lastHit.current = l.hitAt
+        hitStart.current = clock.current
+        actions[l.hitHead ? 'hitHeadUpper' : 'hitChestUpper']?.reset().play()
+      }
+      const since = clock.current - hitStart.current
+      if (since < HIT_SEC) add(l.hitHead ? 'hitHeadUpper' : 'hitChestUpper', 1.5 * (1 - since / HIT_SEC))
     }
-    for (const name of active.current) {
-      const native = CLIP_SPEED[name]
+    wasDead.current = dead
+    const rate = Math.min(1, dt * BLEND_RATE)
+    for (const name of new Set([...weights.current.keys(), ...target.keys()])) {
+      const a = actions[name]
+      const w = (weights.current.get(name) ?? 0) + ((target.get(name) ?? 0) - (weights.current.get(name) ?? 0)) * (name === 'death' ? 1 : rate)
+      if (w < 0.002 && !target.has(name)) {
+        a.stop()
+        weights.current.delete(name)
+        continue
+      }
+      if (!a.isRunning() && !a.getClip().name.startsWith('hit') && name !== 'death') a.play()
+      a.setEffectiveWeight(w)
+      weights.current.set(name, w)
+      const native = CLIP_SPEED[name.replace(/Lower$/, '')]
       // legs keep pace with the ground, and run backwards when retreating
-      if (native) actions[name].timeScale = THREE.MathUtils.clamp(l.speed / native, 0.6, 1.6) * (l.reverse ? -1 : 1)
+      if (native) a.timeScale = THREE.MathUtils.clamp(l.speed / native, 0.6, 1.6) * (l.reverse ? -1 : 1)
     }
     const e = l.flash > 0 ? 0.6 : 0
     for (const m of mats) m.emissive.setRGB(e, 0, 0)

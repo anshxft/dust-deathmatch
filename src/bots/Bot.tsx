@@ -31,6 +31,7 @@ type Props = {
 
 const RESPAWN_SEC = 5
 const EYE_H = 1.6
+const CROUCH_EYE_H = 1.15
 const RUN_SPEED = 4.6
 const WALK_SPEED = 1.8
 const ENGAGE_SPEED = 2.2
@@ -86,7 +87,10 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const body = useRef<THREE.Mesh>(null)
   const head = useRef<THREE.Mesh>(null)
   const footShadow = useRef<THREE.Mesh>(null)
-  const look = useRef<BotLook>({ anim: 'idle', flash: 0, muzzle: 0, speed: 0, turn: 0, twist: 0, reverse: false, upperAim: false })
+  const look = useRef<BotLook>({ anim: 'idle', flash: 0, muzzle: 0, speed: 0, turn: 0, twist: 0, reverse: false, upperAim: false, aimPitch: 0, crouch: false, reloading: false, hitAt: 0, hitHead: false })
+  /** crouched for a planted long-range burst: eye and hitboxes drop with the pose */
+  const crouched = useRef(false)
+  const eyeH = () => (crouched.current ? CROUCH_EYE_H : EYE_H)
   const lastPos = useRef(new THREE.Vector3(start[0], 0, start[2]))
 
   const pos = useRef(new THREE.Vector3(start[0], 0, start[2]))
@@ -113,6 +117,8 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const persona = useRef(makePersonality(Math.random))
   /** side and forward foot speed in a fight, eased so moves start and stop like a person's */
   const vel = useRef({ side: 0, fwd: 0 })
+  /** same clock the model's mixer counts with, so hit times line up with its flinch */
+  const animClock = useRef(0)
   /** animation state with hysteresis, so a bot easing through walking pace doesn't flicker between clips */
   const animMoving = useRef(false)
   const alertUntil = useRef(0)
@@ -120,9 +126,12 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
   const investigated = useRef<Point2 | null>(null)
 
   useEffect(() => {
-    const offTarget = registerTarget(id, (damage) => {
+    const offTarget = registerTarget(id, (damage, isHead) => {
       if (deadFor.current >= 0) return 'ignored'
       hp.current -= damage
+      // flinch: the model plays a chest or head hit on the upper body
+      look.current.hitAt = animClock.current
+      look.current.hitHead = !!isHead
       hitFlash.current = 0.12
       taggedUntil.current = performance.now() / 1000 + TAG_SEC
       underFireUntil.current = performance.now() / 1000 + 1.5
@@ -138,7 +147,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       kind: 'bot',
       alive: () => deadFor.current < 0,
       feet: () => pos.current.clone(),
-      eye: () => pos.current.clone().setY(pos.current.y + EYE_H),
+      eye: () => pos.current.clone().setY(pos.current.y + eyeH()),
       facing: () => [-Math.sin(yaw.current), -Math.cos(yaw.current)],
       blind: (sec) => {
         blindUntil.current = performance.now() / 1000 + sec
@@ -321,6 +330,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const now = state.clock.elapsedTime
     const nowSec = performance.now() / 1000
 
+    animClock.current += dt
     hitFlash.current = Math.max(0, hitFlash.current - dt)
     look.current.flash = hitFlash.current
     look.current.muzzle = muzzle.current
@@ -335,7 +345,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       return
     }
 
-    const eye = pos.current.clone().setY(pos.current.y + EYE_H)
+    const eye = pos.current.clone().setY(pos.current.y + eyeH())
     senseTimer.current -= dt
     if (senseTimer.current <= 0) {
       senseTimer.current = 1 / SENSE_HZ
@@ -371,6 +381,8 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       // a cautious bot gets crowded. Speeds ease in and out instead of snapping.
       const bursting = brain.current.wantsFire && burst.current.pause <= 0 && burst.current.left > 0
       const plant = bursting && plantsForBurst(t.dist, p)
+      // patient bots drop to a crouch for a planted long burst, and stand to move again
+      crouched.current = plant && t.dist > 14 && p.patience > 0.25
       const sideTarget = plant ? 0 : strafe.current.dir * ENGAGE_SPEED * slow
       let fwdTarget = 0
       if (!plant && t.dist > ADVANCE_DIST * (1.25 - p.aggression * 0.6)) fwdTarget = ENGAGE_SPEED * slow * (0.5 + p.aggression * 0.5)
@@ -393,6 +405,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
       path.current = []
     } else if (mode === 'cover' || mode === 'flee') {
       vel.current = { side: 0, fwd: 0 }
+      crouched.current = false
       if (!path.current.length) {
         const threat = lastSeen.current ?? pos.current
         if (mode === 'flee') {
@@ -424,6 +437,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
         lastSeen.current = null
       }
       vel.current = { side: 0, fwd: 0 }
+      crouched.current = false
       // a nearby shot is approached carefully at a walk; a far one or plain roaming at a run
       const careful = mode === 'investigate' && !!investigated.current && Math.hypot(investigated.current[0] - pos.current.x, investigated.current[1] - pos.current.z) < CAREFUL_M
       if (!walk((careful ? WALK_SPEED : RUN_SPEED) * slow, dt)) {
@@ -519,6 +533,15 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     look.current.twist = engaging || sound ? twist : 0
     look.current.upperAim = alert
     look.current.anim = !animMoving.current ? (alert ? 'shoot' : 'idle') : moved > 3.2 ? 'run' : 'walk'
+    look.current.aimPitch = aim.current[1]
+    look.current.crouch = crouched.current
+    look.current.reloading = gun.current.reloadLeft > 0
+    // hitboxes follow the pose: lower and shorter when crouched
+    if (body.current && head.current) {
+      body.current.position.y = crouched.current ? 0.72 : 0.95
+      body.current.scale.y = crouched.current ? 0.72 : 1
+      head.current.position.y = crouched.current ? 1.28 : 1.75
+    }
     g.position.copy(pos.current)
     g.rotation.set(0, yaw.current, 0)
   })
