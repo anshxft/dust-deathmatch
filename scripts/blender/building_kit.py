@@ -56,9 +56,9 @@ def bevel(ob, width, segments=2):
     m.limit_method = 'ANGLE'
 
 
-def wood_material():
-    """Weathered softwood: grain along the board, per-board tint (Object Info random)."""
-    mat = bpy.data.materials.new('siding')
+def wood_material(dark=(0.13, 0.085, 0.055), light=(0.36, 0.26, 0.17), name='siding'):
+    """Softwood: grain along the board, per-board tint (Object Info random). Defaults: weathered siding."""
+    mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = nt.nodes['Principled BSDF']
@@ -73,8 +73,8 @@ def wood_material():
     grain.inputs['Distortion'].default_value = 1.5
     nt.links.new(mapping.outputs['Vector'], grain.inputs['Vector'])
     ramp = nt.nodes.new('ShaderNodeValToRGB')
-    ramp.color_ramp.elements[0].color = (0.13, 0.085, 0.055, 1)  # linear: weathered brown, dark grain
-    ramp.color_ramp.elements[1].color = (0.36, 0.26, 0.17, 1)
+    ramp.color_ramp.elements[0].color = (*dark, 1)  # linear
+    ramp.color_ramp.elements[1].color = (*light, 1)
     nt.links.new(grain.outputs['Fac'], ramp.inputs['Fac'])
     shade = nt.nodes.new('ShaderNodeMapRange')
     shade.inputs['To Min'].default_value = 0.72
@@ -478,7 +478,7 @@ def cornice_bracket():
 
 def openings():
     reset()
-    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown(), *props()]
+    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown(), *props(), *site_pieces()]
     for o in bpy.data.objects:
         o.select_set(o in pieces)
     path = os.path.join(GAME, 'public', 'models', 'kit', 'town.glb')
@@ -871,6 +871,53 @@ def props():
     return [*crate(), *trough(), *lamppost(), *lantern(), *well()]
 
 
+def lumber():
+    """Fresh-sawn pine for the construction site: clean grain, no laps (1 m tile)."""
+    scene = reset()
+    mat = wood_material(dark=(0.3, 0.17, 0.07), light=(0.62, 0.42, 0.22), name='lumber')
+    plank = box('plank', -0.5, 1.5, -0.5, 1.5, -0.01, 0.0, 0)
+    plank.data.materials.append(mat)
+    world = bpy.data.worlds.new('w')
+    scene.world = world
+    world.light_settings.distance = 0.02
+    low = target_plane(1.0, 0.5)
+    bake_set(scene, [plank], low, os.path.join(GAME, 'public', 'textures'), 'kit_lumber', rm=lambda r, g, b: (0.75, 0.0), size=512, tile=1.0)
+
+
+def site_pieces():
+    """Construction-site timber that boxes can't do: a cross-brace panel (1 x 1 m, scaled to each bay) and a timber
+    derrick crane with its rope and hook."""
+    brace = []
+    for k, ang in enumerate((45, -45)):
+        b = box(f'xb{k}', -0.72, 0.72, -0.03 - k * 0.04, 0.01 - k * 0.04, -0.05, 0.05, 0.006)
+        b.rotation_euler = (0, math.radians(ang), 0)
+        b.location = (0, 0, 0.5)
+        apply_tf(b)
+        brace.append(b)
+    xbrace = join(brace, 'xbrace')
+    # derrick: a mast with a foot cross, a boom leaning out to +x, a stay to its tip, a pulley block
+    wood = [chamfered_box('dk_mast', 0.22, 0.22, 5.0, 0.012)]
+    wood += [box('dk_foot1', -0.9, 0.9, -0.1, 0.1, 0.0, 0.18, 0.01), box('dk_foot2', -0.1, 0.1, -0.9, 0.9, 0.0, 0.18, 0.01)]
+    boom = box('dk_boom', -0.08, 0.08, -0.08, 0.08, 0.0, math.hypot(3.4, 3.6), 0.008)
+    boom.rotation_euler = (0, math.atan2(3.4, 3.6), 0)
+    boom.location = (0.12, 0, 1.2)
+    apply_tf(boom)
+    wood.append(boom)
+    stay = box('dk_stay', -0.05, 0.05, -0.05, 0.05, 0.0, math.hypot(3.4, 0.2))
+    stay.rotation_euler = (0, math.radians(90) - math.atan2(0.2, 3.4), 0)
+    stay.location = (0.1, 0, 4.85)
+    apply_tf(stay)
+    wood.append(stay)
+    wood.append(box('dk_block', 3.4, 3.75, -0.1, 0.1, 4.55, 4.9, 0.01))
+    rope = [cyl('dk_rope', 0.012, 1.6, 4.6, x=3.6, verts=6)]
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.09, minor_radius=0.02, location=(3.6, 0, 1.5), rotation=(math.pi / 2, 0, 0))
+    rope.append(bpy.context.active_object)
+    # a bundle of beams hanging from the hook
+    wood += [box(f'dk_load{i}', 2.4, 4.8, -0.25 + i * 0.17, -0.1 + i * 0.17, 1.05, 1.2, 0.006) for i in range(3)]
+    rope.append(cyl('dk_sling', 0.01, 1.2, 1.45, x=3.6, verts=6))
+    return xbrace, join(wood, 'derrick'), join(rope, 'derrick_rope')
+
+
 if '--siding' in ARGS:
     siding()
 if '--tin' in ARGS:
@@ -881,3 +928,5 @@ if '--post' in ARGS:
     post()
 if '--openings' in ARGS:
     openings()
+if '--lumber' in ARGS:
+    lumber()

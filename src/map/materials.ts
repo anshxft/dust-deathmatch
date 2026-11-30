@@ -3,7 +3,7 @@ import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { detectQuality } from '../scene/atmosphereConfig'
 
-export type Surface = 'planks' | 'plaster' | 'sand' | 'gravel' | 'rock' | 'iron' | 'floor' | 'metal' | 'brick'
+export type Surface = 'planks' | 'plaster' | 'sand' | 'gravel' | 'rock' | 'iron' | 'floor' | 'metal' | 'brick' | 'lumber'
 
 const FILES: Record<Surface, string> = {
   planks: 'kit_siding', // lap siding modelled and baked in Blender (scripts/blender/building_kit.py)
@@ -15,10 +15,11 @@ const FILES: Record<Surface, string> = {
   floor: 'wood_floor',
   metal: 'rusty_metal_02',
   brick: 'kit_brick', // building_kit.py --brick
+  lumber: 'kit_lumber', // fresh-sawn pine, building_kit.py --lumber
 }
 
 /** World metres covered by one texture tile. */
-const TILE_M: Record<Surface, number> = { planks: 2, plaster: 3, sand: 4, gravel: 3, rock: 4, iron: 2, floor: 2, metal: 1.5, brick: 1 }
+const TILE_M: Record<Surface, number> = { planks: 2, plaster: 3, sand: 4, gravel: 3, rock: 4, iron: 2, floor: 2, metal: 1.5, brick: 1, lumber: 1 }
 export const LOW_QUALITY = detectQuality() === 'low'
 /** Surfaces whose ARM map carries real metalness (blue channel). */
 const METALS = new Set<Surface>(['metal', 'iron'])
@@ -103,5 +104,6 @@ export function surfaceFor(color: string): Surface {
   if (c === '#3a3632') return 'metal' // stoves, safes, jail bars (interiors.ts)
   if (c === '#6e5c48') return 'gravel' // wheel ruts (street.ts)
   if (c === '#8a5a44') return 'brick' // chimneys (detail.ts)
+  if (c === '#d4b48a') return 'lumber' // construction site (landmarks.ts)
   return 'planks'
 }

@@ -121,7 +121,7 @@ const RAIL_Y = BOARDWALK_H + 0.85
  * rail out on the street. One-storey shops get a sloping lean-to roof; on two-storey ones the posts carry the balcony.
  */
 /** A Blender kit piece (public/models/kit/town.glb): where, facing out of the wall (yaw), and its x/y scale. */
-export type KitKind = 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney' | 'crate' | 'trough' | 'lamppost' | 'lantern' | 'well'
+export type KitKind = 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney' | 'crate' | 'trough' | 'lamppost' | 'lantern' | 'well' | 'xbrace' | 'derrick'
 export type KitPiece = { kind: KitKind; pos: Vec3; yaw: number; sx: number; sy: number; sz?: number }
 /** Turns the kit's +z (out of the wall) to face out of each side. */
 const FACING: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
@@ -349,7 +349,7 @@ export function townDetail(): TownDetailParts {
     roofs.push({ pos: [def.x, top + 0.02, def.z], w: (ridgeX ? def.d : def.w) + 0.6, d: (ridgeX ? def.w : def.d) + 0.6, rise, alongX: ridgeX })
     if (i % 3 !== 1) boxes.push(...chimney(def, ridgeX ? 'n' : 'e', rise, pieces))
   })
-  // landmarks: the church gets the usual frames, trim, glass and floor; then their own decoration
+  // landmark buildings get the usual frames, trim, glass and floor; then their own decoration
   for (const def of LANDMARKS.buildings) {
     pieces.push(...frames(def))
     boxes.push(...trim(def, pieces), plankFloor(def))
@@ -360,7 +360,7 @@ export function townDetail(): TownDetailParts {
   const street = streetProps()
   boxes.push(...street.boxes)
   lamps.push(...street.lamps)
-  pieces.push(...street.pieces)
+  pieces.push(...street.pieces, ...LANDMARKS.pieces)
   // every lamp, street or indoor, is the Blender lantern
   pieces.push(...lamps.map((p): KitPiece => ({ kind: 'lantern', pos: p, yaw: 0, sx: 1, sy: 1 })))
   boxes.push(...LANDMARKS.boxes)

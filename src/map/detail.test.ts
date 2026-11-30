@@ -22,9 +22,11 @@ describe('town detail', () => {
 })
 
 describe('landmarks', () => {
-  it('the bell tower stairs reach its top so the perch is climbable', () => {
-    const steps = LANDMARKS.solids.filter((s) => s.color === '#7a6248' && s.size[0] === 1.4)
-    const top = Math.max(...steps.map((s) => s.pos[1] + s.size[1] / 2))
-    expect(top).toBeCloseTo(6, 5)
+  it('the construction scaffold climbs flight by flight to the 9.6 m top deck', () => {
+    const tops = LANDMARKS.hidden.map((s) => s.pos[1] + s.size[1] / 2)
+    // three flights, each ending at a deck level
+    for (const deck of [3.2, 6.4, 9.6]) expect(tops.some((t) => Math.abs(t - deck) < 1e-6)).toBe(true)
+    // and the top deck is there to stand on
+    expect(LANDMARKS.solids.some((s) => Math.abs(s.pos[1] + s.size[1] / 2 - 9.6) < 1e-6 && s.size[0] > 5)).toBe(true)
   })
 })

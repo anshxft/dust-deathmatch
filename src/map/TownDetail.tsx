@@ -65,9 +65,11 @@ const KIT_MESH: Record<KitKind, string[]> = {
   lamppost: ['lamppost_wood', 'lamppost_iron'],
   lantern: ['lantern_frame', 'lantern_glass'],
   well: ['well_stone', 'well_wood', 'well_roof', 'well_iron'],
+  xbrace: ['xbrace'],
+  derrick: ['derrick', 'derrick_rope'],
 }
 /** Kinds that cast shadows (small trim never shows one at range). */
-const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well'])
+const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'xbrace', 'derrick'])
 const tintOf = (c: string) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.55).getHexString()
 
 /** Every kit piece of the town: one instanced draw per mesh, painted like the trim it replaced. */
@@ -82,6 +84,7 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
   const troughWood = useSurfaceMaterial('planks', tintOf('#7a6248'))
   const stone = useSurfaceMaterial('rock', '#d6c8b4')
   const roofWood = useSurfaceMaterial('planks', tintOf('#5e4a38'))
+  const lumber = useSurfaceMaterial('lumber')
   const special = useMemo(
     () => ({
       water: new THREE.MeshStandardMaterial({ color: '#23302c', roughness: 0.06, metalness: 0.2, envMapIntensity: 1.2 }),
@@ -106,6 +109,9 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
       well_stone: stone,
       well_roof: roofWood,
       well_iron: iron,
+      xbrace: lumber,
+      derrick: lumber,
+      derrick_rope: iron,
     }
     const matFor = (mesh: string) => byMesh[mesh] ?? trim
     const m = new THREE.Matrix4()
@@ -127,7 +133,7 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
         return [im]
       })
     })
-  }, [scene, trim, shutter, iron, brick, concrete, crateWood, troughWood, stone, roofWood, special, pieces])
+  }, [scene, trim, shutter, iron, brick, concrete, crateWood, troughWood, stone, roofWood, lumber, special, pieces])
   return (
     <>
       {parts.map((m, i) => (
