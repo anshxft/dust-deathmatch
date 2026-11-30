@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { townDetail, type DoorLeaf, type Grime, type Lean, type Pane, type Roof, type Sign } from './detail'
+import { townDetail, type DoorLeaf, type Grime, type Lean, type Pane, type Post, type Roof, type Sign } from './detail'
 import type { Vec3 } from './building'
 import { groundScatter, type Scatter } from './scatter'
 import { CACTUS, TOWN_SOLIDS } from './town'
@@ -17,6 +17,54 @@ const WAGONS = TOWN_SOLIDS.filter(isWagon).map(
   (s) => ({ x: s.pos[0], z: s.pos[2], alongX: s.size[0] > s.size[2] }),
 )
 const noRay = () => {}
+
+/** Porch post from Blender (scripts/blender/building_kit.py): plinth, 1 m shaft scaled to height, capital + knee braces. */
+const POST_MODEL = '/models/kit/porch_post.glb'
+const POST_FOOT_H = 0.15
+const POST_HEAD_H = 0.06
+const POST_TRIM = '#5a4532'
+
+/** All porch posts as three instanced draws (foot, shaft, head), in the trim's planed-wood finish. */
+function PostSet({ posts }: { posts: Post[] }) {
+  const { scene } = useGLTF(POST_MODEL)
+  const tint = useMemo(() => '#' + new THREE.Color(POST_TRIM).lerp(new THREE.Color('#ffffff'), 0.55).getHexString(), [])
+  const wood = useSurfaceMaterial('planks', tint)
+  const parts = useMemo(() => {
+    const geo = (name: string) => (scene.getObjectByName(name) as THREE.Mesh | undefined)?.geometry
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const up = new THREE.Vector3(0, 1, 0)
+    // part -> where it sits on a post and how tall it is drawn
+    const place: Array<[string, (p: Post) => [number, number]]> = [
+      ['post_foot', (p) => [p.pos[1], 1]],
+      ['post_shaft', (p) => [p.pos[1] + POST_FOOT_H, p.h - POST_FOOT_H - POST_HEAD_H]],
+      ['post_head', (p) => [p.pos[1] + p.h, 1]],
+    ]
+    return place.flatMap(([name, at]) => {
+      const g = geo(name)
+      if (!g) return []
+      const im = new THREE.InstancedMesh(g, wood, posts.length)
+      posts.forEach((p, i) => {
+        const [y, sy] = at(p)
+        // knee braces run along the beam: the model's braces lie on its x axis
+        m.compose(new THREE.Vector3(p.pos[0], y, p.pos[2]), q.setFromAxisAngle(up, p.alongX ? 0 : Math.PI / 2), new THREE.Vector3(1, sy, 1))
+        im.setMatrixAt(i, m)
+      })
+      im.castShadow = true
+      im.receiveShadow = true
+      im.raycast = noRay
+      im.computeBoundingSphere()
+      return [im]
+    })
+  }, [scene, wood, posts])
+  return (
+    <>
+      {parts.map((m, i) => (
+        <primitive key={i} object={m} />
+      ))}
+    </>
+  )
+}
 
 function roofGeometry(r: Roof): THREE.BufferGeometry {
   // triangle in the x/y plane, extruded along z
@@ -296,7 +344,7 @@ function DoorSet({ doors, material }: { doors: DoorLeaf[]; material: THREE.Mater
 }
 
 export function TownDetail() {
-  const { boxes, roofs, signs, grime, doors, leans, panes, lamps } = useMemo(townDetail, [])
+  const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts } = useMemo(townDetail, [])
   const doorWood = useSurfaceMaterial('planks', '#a07a55')
   const grimeMap = useMemo(grimeTexture, [])
   const iron = useSurfaceMaterial('iron', '#b59a82', 0.7)
@@ -341,6 +389,7 @@ export function TownDetail() {
         <SignBoard key={s.text} sign={s} />
       ))}
       <PropSet url={BARREL_MODEL} at={barrelsAt} />
+      <PostSet posts={posts} />
       <DoorSet doors={doors} material={doorWood} />
       <LeanSet leans={leans} material={iron} />
       <PaneSet panes={panes} />
@@ -355,3 +404,5 @@ export function TownDetail() {
     </group>
   )
 }
+
+useGLTF.preload(POST_MODEL)

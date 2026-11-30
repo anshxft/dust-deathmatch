@@ -2,7 +2,6 @@
 
 | File | Source | Processing |
 |---|---|---|
-| textures/weathered_brown_planks_{diff,nor}.jpg | Poly Haven — Weathered Brown Planks (polyhaven.com) | 1k → 512 jpg |
 | textures/plastered_wall_{diff,nor}.jpg | Poly Haven — Plastered Wall | 1k → 512 jpg |
 | textures/sand_01_{diff,nor}.jpg | Poly Haven — Sand 01 | 1k → 512 jpg |
 | textures/gravelly_sand_{diff,nor}.jpg | Poly Haven — Gravelly Sand | 1k → 512 jpg |
@@ -44,3 +43,6 @@
 
 ## Uniform and glove textures (public/textures/kit_*.jpg)
 - Original, baked from procedural shaders in Blender by scripts/blender/cloth_textures.py (ripstop camo, pebbled leather).
+
+## Building kit (public/textures/kit_siding_*.jpg, public/models/kit/)
+- Original, modelled and baked in Blender by scripts/blender/building_kit.py (lap siding, porch posts).

@@ -99,7 +99,6 @@ function grime(def: BuildingDef): Grime[] {
 }
 
 const PORCH_H = 2.8
-const POST = 0.16
 const FRAME = 0.1
 const TRIM = '#5a4532'
 
@@ -121,13 +120,16 @@ const RAIL_Y = BOARDWALK_H + 0.85
  * Covered front: posts along the boardwalk edge, a railing between them (open in front of doors), a hitching
  * rail out on the street. One-storey shops get a sloping lean-to roof; on two-storey ones the posts carry the balcony.
  */
-function porch(def: BuildingDef, side: Side, leans: Lean[]): Solid[] {
+/** A porch post: base on the boardwalk, height to the beam, and whether its brackets run along x. */
+export type Post = { pos: Vec3; h: number; alongX: boolean }
+
+function porch(def: BuildingDef, side: Side, leans: Lean[], postsOut: Post[]): Solid[] {
   const len = alongX(side) ? def.w : def.d
   const postH = def.floors === 2 ? FLOOR_H - 0.2 - BOARDWALK_H : PORCH_H
   const out: Solid[] = []
   const n = Math.max(2, Math.round(len / POST_GAP) + 1)
   const posts = Array.from({ length: n }, (_, i) => -len / 2 + 0.2 + (i * (len - 0.4)) / (n - 1))
-  for (const a of posts) out.push({ pos: onSide(def, side, a, FRONTAGE_D - 0.1, BOARDWALK_H + postH / 2), size: [POST, postH, POST], color: TRIM })
+  for (const a of posts) postsOut.push({ pos: onSide(def, side, a, FRONTAGE_D - 0.1, BOARDWALK_H), h: postH, alongX: alongX(side) })
   // railing between neighbouring posts, except where it would block a door
   const doorAt = def.doors.filter((d) => d.side === side).map((d) => d.at)
   for (let i = 0; i + 1 < posts.length; i += 1) {
@@ -272,7 +274,7 @@ function fences(): Solid[] {
   return out
 }
 
-export type TownDetailParts = { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[]; leans: Lean[]; panes: Pane[]; lamps: Vec3[] }
+export type TownDetailParts = { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[]; leans: Lean[]; panes: Pane[]; lamps: Vec3[]; posts: Post[] }
 
 export function townDetail(): TownDetailParts {
   const boxes: Solid[] = [...fences()]
@@ -283,9 +285,10 @@ export function townDetail(): TownDetailParts {
   const leans: Lean[] = []
   const panes: Pane[] = []
   const lamps: Vec3[] = []
+  const posts: Post[] = []
   const yawFor: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
   const shopFront = (def: BuildingDef, name: string, front: Side, i: number, rise: number) => {
-    boxes.push(...porch(def, front, leans))
+    boxes.push(...porch(def, front, leans, posts))
     const ff = falseFront(def, front, i, FACADE_PAINT[i % FACADE_PAINT.length], rise)
     boxes.push(...ff.boxes)
     const len = alongX(front) ? def.w : def.d
@@ -348,5 +351,5 @@ export function townDetail(): TownDetailParts {
   roofs.push(...LANDMARKS.roofs)
   leans.push(...LANDMARKS.leans)
   signs.push(...LANDMARKS.signs)
-  return { boxes, roofs, signs, grime: grimes, doors, leans, panes, lamps }
+  return { boxes, roofs, signs, grime: grimes, doors, leans, panes, lamps, posts }
 }

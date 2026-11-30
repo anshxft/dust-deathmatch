@@ -6,7 +6,7 @@ import { detectQuality } from '../scene/atmosphereConfig'
 export type Surface = 'planks' | 'plaster' | 'sand' | 'gravel' | 'rock' | 'iron' | 'floor' | 'metal'
 
 const FILES: Record<Surface, string> = {
-  planks: 'weathered_brown_planks',
+  planks: 'kit_siding', // lap siding modelled and baked in Blender (scripts/blender/building_kit.py)
   plaster: 'plastered_wall',
   sand: 'sand_01',
   gravel: 'gravelly_sand',
@@ -17,7 +17,7 @@ const FILES: Record<Surface, string> = {
 }
 
 /** World metres covered by one texture tile. */
-const TILE_M: Record<Surface, number> = { planks: 2.5, plaster: 3, sand: 4, gravel: 3, rock: 4, iron: 2, floor: 2, metal: 1.5 }
+const TILE_M: Record<Surface, number> = { planks: 2, plaster: 3, sand: 4, gravel: 3, rock: 4, iron: 2, floor: 2, metal: 1.5 }
 export const LOW_QUALITY = detectQuality() === 'low'
 
 /**
