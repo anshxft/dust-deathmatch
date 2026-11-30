@@ -478,10 +478,10 @@ def cornice_bracket():
 
 def openings():
     reset()
-    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown()]
+    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown(), *props()]
     for o in bpy.data.objects:
         o.select_set(o in pieces)
-    path = os.path.join(GAME, 'public', 'models', 'kit', 'openings.glb')
+    path = os.path.join(GAME, 'public', 'models', 'kit', 'town.glb')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_materials='NONE', export_yup=True)
     print('EXPORTED', path, os.path.getsize(path), [p.name for p in pieces])
@@ -492,8 +492,8 @@ def openings():
         offs = {'win_casing': (-2, 0, 0), 'win_sash': (-2, 0, 0), 'door_casing': (0.6, 0, -1.0), 'shutter': (-3.0, 0, 0.5),
                 'shutter_iron': (-3.0, 0, 0.5), 'cornice': (1.5, 0, 2.6), 'cornice_bracket': (1.3, 0, 2.6),
                 'chimney_crown': (3.0, -0.8, 1.6), 'chimney_cap': (3.0, -0.8, 1.6)}
-        for p in pieces:
-            p.location = offs[p.name]
+        for k, p in enumerate(pieces):
+            p.location = offs.get(p.name, (-6 + (k % 6) * 2.4, -2.5, -1.2))
         pieces[pieces.index(next(x for x in pieces if x.name == 'shutter'))].scale = (0.55, 1, 1)
         pieces[pieces.index(next(x for x in pieces if x.name == 'shutter_iron'))].scale = (0.55, 1, 1)
         pieces[pieces.index(next(x for x in pieces if x.name == 'cornice'))].scale = (2.0, 1, 1)
@@ -719,6 +719,156 @@ def chimney_crown():
         bpy.ops.mesh.primitive_cylinder_add(vertices=14, radius=0.1, depth=0.04, location=(x, 0, 0.07 + 0.26))
         pots.append(bpy.context.active_object)
     return brickwork, join([cap, *pots], 'chimney_cap')
+
+
+def cyl(name, r, z0, z1, x=0.0, y=0.0, verts=12, bev=0.0):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=z1 - z0, location=(x, y, (z0 + z1) / 2))
+    ob = bpy.context.active_object
+    ob.name = name
+    if bev > 0:
+        bevel(ob, bev, 1)
+    return ob
+
+
+def apply_tf(ob):
+    for o in bpy.data.objects:
+        o.select_set(False)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+
+def ring(name, r_out, r_in, z0, z1, segs=20):
+    """Thick ring (a well wall): one block per segment, each a little uneven so it reads as laid stone."""
+    parts = []
+    for k in range(segs):
+        w = 2 * math.pi * r_out / segs * 0.96
+        b = box(f'{name}{k}', -w / 2, w / 2, r_in, r_out, z0, z1 + random.uniform(-0.02, 0.02), 0.015)
+        b.rotation_euler = (0, 0, 2 * math.pi * k / segs)
+        apply_tf(b)
+        parts.append(b)
+    return parts
+
+
+def crate():
+    """1.2 m shipping crate (feet at 0): plank body, framed edges, a diagonal brace on each side, iron corners."""
+    s = 1.2
+    h = s / 2
+    fw = 0.11
+    wood = [box('cr_body', -h + 0.03, h - 0.03, -h + 0.03, h - 0.03, 0.03, s - 0.03, 0.006)]
+    # upright corner posts
+    for x in (-1, 1):
+        for y in (-1, 1):
+            x0, x1 = sorted((x * h, x * (h - fw)))
+            y0, y1 = sorted((y * h, y * (h - fw)))
+            wood.append(box('cr_v', x0, x1, y0, y1, 0, s, 0.008))
+    # top and bottom frame rails on all four sides
+    for z in (0.0, s - fw):
+        wood += [box('cr_hx0', -h, h, -h, -h + 0.03, z, z + fw, 0.008), box('cr_hx1', -h, h, h - 0.03, h, z, z + fw, 0.008),
+                 box('cr_hy0', -h, -h + 0.03, -h, h, z, z + fw, 0.008), box('cr_hy1', h - 0.03, h, -h, h, z, z + fw, 0.008)]
+    # a diagonal brace across each side
+    diag = math.hypot(s - 2 * fw, s - 2 * fw)
+    for k in range(4):
+        b = box(f'cr_d{k}', -diag / 2, diag / 2, -h - 0.015, -h + 0.02, -0.045, 0.045, 0.006)
+        b.rotation_euler = (0, math.radians(45 if k % 2 else -45), 0)
+        b.location = (0, 0, h)
+        apply_tf(b)
+        b.rotation_euler = (0, 0, k * math.pi / 2)
+        apply_tf(b)
+        wood.append(b)
+    iron = []
+    for x in (-1, 1):
+        for y in (-1, 1):
+            for z in (-0.004, s - 0.13):
+                x0, x1 = sorted((x * (h + 0.006), x * (h - 0.13)))
+                y0, y1 = sorted((y * (h + 0.006), y * (h - 0.13)))
+                iron.append(box('cr_c', x0, x1, y0, y1, z, z + 0.134, 0.004))
+    return join(wood, 'crate_wood'), join(iron, 'crate_iron')
+
+
+def trough():
+    """Water trough, 1 x 1 x 1 m (length along x; the game scales it to each trough): thick plank walls with a rim,
+    two iron bands, and the water a hand below the rim."""
+    t = 0.09
+    wood = [
+        box('tr_bot', -0.5, 0.5, -0.5, 0.5, 0.0, 0.1, 0.01),
+        box('tr_n', -0.5, 0.5, -0.5, -0.5 + t, 0.0, 0.92, 0.01),
+        box('tr_s', -0.5, 0.5, 0.5 - t, 0.5, 0.0, 0.92, 0.01),
+        box('tr_w', -0.5, -0.5 + t, -0.5, 0.5, 0.0, 0.92, 0.01),
+        box('tr_e', 0.5 - t, 0.5, -0.5, 0.5, 0.0, 0.92, 0.01),
+        box('tr_rim1', -0.52, 0.52, -0.53, -0.5 + t, 0.92, 1.0, 0.01),
+        box('tr_rim2', -0.52, 0.52, 0.5 - t, 0.53, 0.92, 1.0, 0.01),
+        box('tr_rim3', -0.53, -0.5 + t, -0.52, 0.52, 0.92, 1.0, 0.01),
+        box('tr_rim4', 0.5 - t, 0.53, -0.52, 0.52, 0.92, 1.0, 0.01),
+    ]
+    iron = []
+    for x in (-0.3, 0.3):
+        iron.append(box('tr_b', x - 0.03, x + 0.03, -0.515, 0.515, 0.12, 0.2, 0.003))
+        iron.append(box('tr_c', x - 0.03, x + 0.03, -0.515, 0.515, 0.7, 0.78, 0.003))
+    water = box('tr_water', -0.5 + t, 0.5 - t, -0.5 + t, 0.5 - t, 0.1, 0.82, 0)
+    return join(wood, 'trough_wood'), join(iron, 'trough_iron'), join([water], 'trough_water')
+
+
+LAMP_H = 3.4  # src/map/street.ts
+
+
+def lamppost():
+    """Street lamp post (feet at 0): plinth, chamfered post, an arm out along +x with a knee brace, iron hook at its end."""
+    wood = [chamfered_box('lp_plinth', 0.24, 0.24, 0.2, 0.015), chamfered_box('lp_post', 0.14, 0.14, LAMP_H, 0.015)]
+    wood.append(box('lp_arm', 0.0, 0.68, -0.045, 0.045, LAMP_H - 0.12, LAMP_H - 0.03, 0.008))
+    brace = box('lp_brace', -0.03, 0.03, -0.035, 0.035, -0.22, 0.22, 0.006)
+    brace.rotation_euler = (0, math.radians(45), 0)
+    brace.location = (0.2, 0, LAMP_H - 0.3)
+    apply_tf(brace)
+    wood += [brace, chamfered_box('lp_cap', 0.18, 0.18, 0.05, 0.01, LAMP_H)]
+    hook = [cyl('lp_hook', 0.012, LAMP_H - 0.3, LAMP_H - 0.12, x=0.55, verts=8), box('lp_eye', 0.52, 0.58, -0.012, 0.012, LAMP_H - 0.34, LAMP_H - 0.3, 0.004)]
+    return join(wood, 'lamppost_wood'), join(hook, 'lamppost_iron')
+
+
+def lantern():
+    """Oil lantern centred on its glass (0.3 m tall): iron frame of four rods, base and top plates, a cone cap and a
+    carrying ring; the glass is its own mesh so the game can make it glow."""
+    frame = [cyl('ln_base', 0.12, -0.17, -0.13, verts=12, bev=0.005), cyl('ln_top', 0.11, 0.13, 0.16, verts=12, bev=0.005)]
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        frame.append(cyl(f'ln_rod{k}', 0.009, -0.13, 0.13, x=0.1 * math.cos(a), y=0.1 * math.sin(a), verts=6))
+    bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.12, radius2=0.03, depth=0.1, location=(0, 0, 0.21))
+    frame.append(bpy.context.active_object)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.05, minor_radius=0.008, location=(0, 0, 0.3), rotation=(math.pi / 2, 0, 0))
+    frame.append(bpy.context.active_object)
+    glass = cyl('ln_glass', 0.085, -0.13, 0.13, verts=14)
+    return join(frame, 'lantern_frame'), join([glass], 'lantern_glass')
+
+
+def well():
+    """Town well on a 2 x 2 m footing (its collider is 1 m tall): a stone wall with a cap course, two posts carrying a
+    little gable roof, a crank axle with a rope and a bucket."""
+    stone = ring('wl_s', 0.95, 0.72, 0.0, 0.86, 18) + ring('wl_cap', 1.0, 0.7, 0.86, 1.0, 14)
+    wood = [box(f'wl_post{x}', x - 0.06, x + 0.06, -0.06, 0.06, 0.6, 2.25, 0.008) for x in (-0.86, 0.86)]
+    wood.append(box('wl_beam', -1.0, 1.0, -0.06, 0.06, 2.15, 2.27, 0.008))
+    wood.append(box('wl_ridge', -1.2, 1.2, -0.04, 0.04, 2.27, 2.64, 0.006))
+    roof = []
+    for side in (-1, 1):
+        sl = box(f'wl_roof{side}', -1.2, 1.2, 0.0, 0.85, -0.025, 0.025, 0.006)
+        # each slope hangs from the ridge, tipped 32 degrees down to its side
+        sl.rotation_euler = (math.radians(-32), 0, 0 if side > 0 else math.pi)
+        sl.location = (0, 0, 2.62)
+        apply_tf(sl)
+        roof.append(sl)
+    axle = cyl('wl_axle', 0.035, -0.95, 0.95, verts=10)
+    axle.rotation_euler = (0, math.pi / 2, 0)
+    axle.location = (0, 0, 1.75)
+    apply_tf(axle)
+    iron = [axle, box('wl_crank', 0.95, 1.0, -0.02, 0.02, 1.55, 1.78, 0.004), box('wl_handle', 0.95, 1.15, -0.02, 0.02, 1.53, 1.57, 0.004),
+            cyl('wl_rope', 0.012, 1.15, 1.75, verts=6)]
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.14, minor_radius=0.008, location=(0, 0, 1.18))
+    iron.append(bpy.context.active_object)
+    wood.append(cyl('wl_bucket', 0.14, 0.95, 1.18, verts=14, bev=0.01))
+    return join(stone, 'well_stone'), join(wood, 'well_wood'), join(roof, 'well_roof'), join(iron, 'well_iron')
+
+
+def props():
+    return [*crate(), *trough(), *lamppost(), *lantern(), *well()]
 
 
 if '--siding' in ARGS:

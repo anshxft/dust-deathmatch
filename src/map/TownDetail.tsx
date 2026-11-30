@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { townDetail, type DoorLeaf, type Grime, type KitPiece, type Lean, type Pane, type Post, type Sign } from './detail'
-import type { Vec3 } from './building'
+import { townDetail, type DoorLeaf, type Grime, type KitKind, type KitPiece, type Lean, type Pane, type Post, type Sign } from './detail'
+import type { Solid, Vec3 } from './building'
 import { groundScatter, type Scatter } from './scatter'
 import { CACTUS, TOWN_SOLIDS } from './town'
 import { useGLTF } from '@react-three/drei'
@@ -19,15 +19,40 @@ const WAGONS = TOWN_SOLIDS.filter(isWagon).map(
 )
 const noRay = () => {}
 
+/** Collider boxes that are drawn as Blender props instead (TownMap skips them). */
+const CRATE = '#8a6a44'
+const WOOD = '#a88a64'
+const ADOBE = '#c4a27a'
+const dims = (s: { size: number[] }) => [...s.size].sort((a, b) => a - b).map((v) => Math.round(v * 100) / 100).join()
+export const isCrate = (s: Solid) => s.color === CRATE && s.size[0] === s.size[1] && s.size[1] === s.size[2]
+export const isTrough = (s: Solid) => s.color === WOOD && (dims(s) === '0.8,0.9,2.2' || dims(s) === '1.2,1.4,2')
+export const isWell = (s: Solid) => s.color === ADOBE && dims(s) === '1,2,2' && s.size[1] === 1
+/** Model sizes in metres (building_kit.py): crate 1.2 cube, trough 1 m cube long along x. */
+const CRATE_M = 1.2
+function propPieces(): KitPiece[] {
+  const out: KitPiece[] = []
+  for (const s of TOWN_SOLIDS) {
+    const base: [number, number, number] = [s.pos[0], s.pos[1] - s.size[1] / 2, s.pos[2]]
+    if (isCrate(s)) {
+      const k = s.size[0] / CRATE_M
+      out.push({ kind: 'crate', pos: base, yaw: (Math.abs(Math.round(s.pos[0] + s.pos[2])) % 4) * (Math.PI / 2), sx: k, sy: k, sz: k })
+    } else if (isTrough(s)) {
+      const alongX = s.size[0] >= s.size[2]
+      out.push({ kind: 'trough', pos: base, yaw: alongX ? 0 : Math.PI / 2, sx: alongX ? s.size[0] : s.size[2], sy: s.size[1], sz: alongX ? s.size[2] : s.size[0] })
+    } else if (isWell(s)) out.push({ kind: 'well', pos: base, yaw: 0, sx: 1, sy: 1 })
+  }
+  return out
+}
+
 /** Porch post from Blender (scripts/blender/building_kit.py): plinth, 1 m shaft scaled to height, capital + knee braces. */
 const POST_MODEL = '/models/kit/porch_post.glb'
 const POST_FOOT_H = 0.15
 const POST_HEAD_H = 0.06
 const POST_TRIM = '#5a4532'
 
-/** Window / door casings, sashes, shutters and cornices from Blender (scripts/blender/building_kit.py --openings). */
-const OPENINGS_MODEL = '/models/kit/openings.glb'
-const KIT_MESH: Record<KitPiece['kind'], string[]> = {
+/** Town kit from Blender (scripts/blender/building_kit.py --openings): trim, shutters, cornices, chimney crowns, props. */
+const OPENINGS_MODEL = '/models/kit/town.glb'
+const KIT_MESH: Record<KitKind, string[]> = {
   window: ['win_casing'],
   sash: ['win_sash'],
   door: ['door_casing'],
@@ -35,7 +60,14 @@ const KIT_MESH: Record<KitPiece['kind'], string[]> = {
   cornice: ['cornice'],
   bracket: ['cornice_bracket'],
   chimney: ['chimney_crown', 'chimney_cap'],
+  crate: ['crate_wood', 'crate_iron'],
+  trough: ['trough_wood', 'trough_iron', 'trough_water'],
+  lamppost: ['lamppost_wood', 'lamppost_iron'],
+  lantern: ['lantern_frame', 'lantern_glass'],
+  well: ['well_stone', 'well_wood', 'well_roof', 'well_iron'],
 }
+/** Kinds that cast shadows (small trim never shows one at range). */
+const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well'])
 const tintOf = (c: string) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.55).getHexString()
 
 /** Every kit piece of the town: one instanced draw per mesh, painted like the trim it replaced. */
@@ -46,9 +78,36 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
   const iron = useSurfaceMaterial('metal', '#6a625a', 0.7)
   const brick = useSurfaceMaterial('brick')
   const concrete = useSurfaceMaterial('plaster', '#b8b2a6')
+  const crateWood = useSurfaceMaterial('planks', tintOf(CRATE))
+  const troughWood = useSurfaceMaterial('planks', tintOf('#7a6248'))
+  const stone = useSurfaceMaterial('rock', '#d6c8b4')
+  const roofWood = useSurfaceMaterial('planks', tintOf('#5e4a38'))
+  const special = useMemo(
+    () => ({
+      water: new THREE.MeshStandardMaterial({ color: '#23302c', roughness: 0.06, metalness: 0.2, envMapIntensity: 1.2 }),
+      glow: new THREE.MeshStandardMaterial({ color: '#ffd08a', emissive: '#ffb347', emissiveIntensity: 2.2, roughness: 0.3, transparent: true, opacity: 0.92 }),
+    }),
+    [],
+  )
   const parts = useMemo(() => {
-    const matFor = (mesh: string) =>
-      mesh === 'shutter' ? shutter : mesh === 'shutter_iron' ? iron : mesh === 'chimney_crown' ? brick : mesh === 'chimney_cap' ? concrete : trim
+    const byMesh: Record<string, THREE.Material> = {
+      shutter,
+      shutter_iron: iron,
+      chimney_crown: brick,
+      chimney_cap: concrete,
+      crate_wood: crateWood,
+      crate_iron: iron,
+      trough_wood: troughWood,
+      trough_iron: iron,
+      trough_water: special.water,
+      lamppost_iron: iron,
+      lantern_frame: iron,
+      lantern_glass: special.glow,
+      well_stone: stone,
+      well_roof: roofWood,
+      well_iron: iron,
+    }
+    const matFor = (mesh: string) => byMesh[mesh] ?? trim
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const up = new THREE.Vector3(0, 1, 0)
@@ -59,16 +118,16 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
         const geo = (scene.getObjectByName(name) as THREE.Mesh | undefined)?.geometry
         if (!geo) return []
         const im = new THREE.InstancedMesh(geo, matFor(name), list.length)
-        list.forEach((p, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...p.pos), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.sx, p.sy, 1))))
+        list.forEach((p, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...p.pos), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.sx, p.sy, p.sz ?? 1))))
         // small trim: its shadow never reads at range, so only the big pieces draw into the shadow map
-        im.castShadow = kind === 'cornice' || kind === 'door' || kind === 'chimney'
+        im.castShadow = SHADOWED.has(kind) && name !== 'lantern_glass' && name !== 'trough_water'
         im.receiveShadow = true
         im.raycast = noRay
         im.computeBoundingSphere()
         return [im]
       })
     })
-  }, [scene, trim, shutter, iron, brick, concrete, pieces])
+  }, [scene, trim, shutter, iron, brick, concrete, crateWood, troughWood, stone, roofWood, special, pieces])
   return (
     <>
       {parts.map((m, i) => (
@@ -333,21 +392,16 @@ function GroundScatter() {
 /** Hanging oil lamps: a short chain and a glowing glass body (emissive, no real light: lights cost frames). */
 function LampSet({ lamps }: { lamps: Vec3[] }) {
   const parts = useMemo(() => {
-    const glow = new THREE.MeshStandardMaterial({ color: '#ffd08a', emissive: '#ffb347', emissiveIntensity: 2.2, roughness: 0.4 })
     const chain = new THREE.MeshStandardMaterial({ color: '#2a2622', roughness: 0.6, metalness: 0.6 })
-    const body = new THREE.InstancedMesh(UNIT, glow, lamps.length)
     const rod = new THREE.InstancedMesh(UNIT, chain, lamps.length)
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     lamps.forEach((p, i) => {
-      body.setMatrixAt(i, m.compose(new THREE.Vector3(...p), q, new THREE.Vector3(0.22, 0.3, 0.22)))
       rod.setMatrixAt(i, m.compose(new THREE.Vector3(p[0], p[1] + 0.4, p[2]), q, new THREE.Vector3(0.03, 0.5, 0.03)))
     })
-    for (const im of [body, rod]) {
-      im.raycast = noRay
-      im.computeBoundingSphere()
-    }
-    return [body, rod]
+    rod.raycast = noRay
+    rod.computeBoundingSphere()
+    return [rod]
   }, [lamps])
   return (
     <>
@@ -390,7 +444,8 @@ function DoorSet({ doors, material }: { doors: DoorLeaf[]; material: THREE.Mater
 }
 
 export function TownDetail() {
-  const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts, pieces } = useMemo(townDetail, [])
+  const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts, pieces: buildingPieces } = useMemo(townDetail, [])
+  const pieces = useMemo(() => [...buildingPieces, ...propPieces()], [buildingPieces])
   const doorWood = useSurfaceMaterial('planks', '#a07a55')
   const grimeMap = useMemo(grimeTexture, [])
   const iron = useSurfaceMaterial('iron', '#d8d4cc', 0.6)
