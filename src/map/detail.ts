@@ -120,6 +120,12 @@ const RAIL_Y = BOARDWALK_H + 0.85
  * Covered front: posts along the boardwalk edge, a railing between them (open in front of doors), a hitching
  * rail out on the street. One-storey shops get a sloping lean-to roof; on two-storey ones the posts carry the balcony.
  */
+/** A Blender kit piece (public/models/kit/openings.glb): where, facing out of the wall (yaw), and its x/y scale. */
+export type KitPiece = { kind: 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket'; pos: Vec3; yaw: number; sx: number; sy: number }
+/** Turns the kit's +z (out of the wall) to face out of each side. */
+const FACING: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
+const piece = (kind: KitPiece['kind'], pos: Vec3, side: Side, sx = 1, sy = 1): KitPiece => ({ kind, pos, yaw: FACING[side], sx, sy })
+
 /** A porch post: base on the boardwalk, height to the beam, and whether its brackets run along x. */
 export type Post = { pos: Vec3; h: number; alongX: boolean }
 
@@ -160,13 +166,21 @@ const CAP = '#5a4532'
  * Western false front: the street wall rises past the roof and ends in a capped parapet, flat, stepped or
  * peaked by `style`. It hides the gable and carries the shop's big painted sign.
  */
-function falseFront(def: BuildingDef, side: Side, style: number, paint: string, rise: number): { boxes: Solid[]; signY: number } {
+function falseFront(def: BuildingDef, side: Side, style: number, paint: string, rise: number): { boxes: Solid[]; pieces: KitPiece[]; signY: number } {
   const len = (alongX(side) ? def.w : def.d) + 0.4
   const y0 = def.floors * FLOOR_H
   const h = rise + 1.1
   const boxes: Solid[] = [{ pos: onSide(def, side, 0, -WALL_T / 2, y0 + h / 2), size: sized(side, len, 0.3, h), color: paint }]
-  const capAt = (w: number, y: number) => boxes.push({ pos: onSide(def, side, 0, 0.05, y), size: sized(side, w, 0.5, 0.22), color: CAP })
+  const pieces: KitPiece[] = []
+  // each parapet top: a thin cap over the wall, a moulded cornice under it on the street face
+  const capAt = (w: number, y: number) => {
+    boxes.push({ pos: onSide(def, side, 0, -0.08, y + 0.04), size: sized(side, w, 0.44, 0.08), color: CAP })
+    pieces.push(piece('cornice', onSide(def, side, 0, 0, y - 0.21), side, w))
+  }
   capAt(len + 0.5, y0 + h)
+  // scroll brackets under the main cornice
+  const nb = Math.max(2, Math.round(len / 1.3) + 1)
+  for (let i = 0; i < nb; i += 1) pieces.push(piece('bracket', onSide(def, side, -len / 2 + 0.2 + (i * (len - 0.4)) / (nb - 1), 0, y0 + h - 0.21), side))
   if (style % 3 === 1) {
     // stepped centre
     boxes.push({ pos: onSide(def, side, 0, -WALL_T / 2, y0 + h + 0.4), size: sized(side, len * 0.45, 0.3, 0.8), color: paint })
@@ -180,7 +194,7 @@ function falseFront(def: BuildingDef, side: Side, style: number, paint: string, 
   }
   // a cornice board where the parapet meets the wall
   boxes.push({ pos: onSide(def, side, 0, 0.04, y0 + 0.12), size: sized(side, len + 0.2, 0.16, 0.24), color: CAP })
-  return { boxes, signY: y0 + h * 0.55 }
+  return { boxes, pieces, signY: y0 + h * 0.55 }
 }
 
 const GLASS_T = 0.03
@@ -194,8 +208,6 @@ function glazing(def: BuildingDef): { panes: Pane[]; bars: Solid[] } {
     const y0 = w.floor * FLOOR_H + WIN_SILL
     const h = WIN_TOP - WIN_SILL
     panes.push({ pos: onSide(def, w.side, w.at, -WALL_T / 2, y0 + h / 2), size: sized(w.side, WIN_W, GLASS_T, h) })
-    bars.push({ pos: onSide(def, w.side, w.at, -WALL_T / 2 + 0.03, y0 + h / 2), size: sized(w.side, 0.05, 0.05, h), color: TRIM })
-    bars.push({ pos: onSide(def, w.side, w.at, -WALL_T / 2 + 0.03, y0 + h / 2), size: sized(w.side, WIN_W, 0.05, 0.05), color: TRIM })
   }
   return { panes, bars }
 }
@@ -216,27 +228,23 @@ function chimney(def: BuildingDef, back: Side, rise: number): Solid[] {
 
 const OPPOSITE: Record<Side, Side> = { n: 's', s: 'n', e: 'w', w: 'e' }
 
-function frames(def: BuildingDef): Solid[] {
-  const out: Solid[] = []
-  const add = (side: Side, at: number, y0: number, y1: number, w: number) => {
-    const o = WALL_T / 2 + 0.02
-    out.push(
-      { pos: onSide(def, side, at - w / 2 - FRAME / 2, o, (y0 + y1) / 2), size: sized(side, FRAME, 0.06, y1 - y0 + FRAME), color: TRIM },
-      { pos: onSide(def, side, at + w / 2 + FRAME / 2, o, (y0 + y1) / 2), size: sized(side, FRAME, 0.06, y1 - y0 + FRAME), color: TRIM },
-      { pos: onSide(def, side, at, o, y1 + FRAME / 2), size: sized(side, w + FRAME * 2, 0.06, FRAME), color: TRIM },
-    )
-    if (y0 > 0.01) out.push({ pos: onSide(def, side, at, o + 0.03, y0 - FRAME / 2), size: sized(side, w + FRAME * 2, 0.12, FRAME), color: TRIM })
+/** Window casings with six-over-six sashes, and door casings (tall windows are doors onto a balcony). */
+function frames(def: BuildingDef): KitPiece[] {
+  const out: KitPiece[] = []
+  const face = WALL_T / 2 // the kit's origin sits on the wall's outer face
+  for (const w of def.windows ?? []) {
+    const y = w.floor * FLOOR_H
+    if (w.tall) out.push(piece('door', onSide(def, w.side, w.at, face, y), w.side))
+    else out.push(piece('window', onSide(def, w.side, w.at, face, y + WIN_SILL), w.side), piece('sash', onSide(def, w.side, w.at, face, y + WIN_SILL), w.side))
   }
-  for (const w of def.windows ?? []) add(w.side, w.at, w.floor * FLOOR_H + WIN_SILL, w.floor * FLOOR_H + WIN_TOP, WIN_W)
-  for (const d of def.doors) add(d.side, d.at, 0, 2.3, DOOR_W)
+  for (const d of def.doors) out.push(piece('door', onSide(def, d.side, d.at, face, 0), d.side))
   return out
 }
 
 const STONE = '#8e7a64'
-const SHUTTER = '#6b4f36'
 
 /** Corner posts, stone plinth, floor band, eave fascia and window shutters: breaks up the flat box walls. */
-function trim(def: BuildingDef): Solid[] {
+function trim(def: BuildingDef, pieces: KitPiece[]): Solid[] {
   const top = def.floors * FLOOR_H
   const out: Solid[] = []
   for (const sx of [-1, 1]) {
@@ -256,7 +264,7 @@ function trim(def: BuildingDef): Solid[] {
   for (const w of def.windows ?? []) {
     const y = w.floor * FLOOR_H + (WIN_SILL + WIN_TOP) / 2
     for (const dir of [-1, 1]) {
-      out.push({ pos: onSide(def, w.side, w.at + dir * (WIN_W / 2 + 0.38), WALL_T / 2 + 0.03, y), size: sized(w.side, 0.55, 0.05, WIN_TOP - WIN_SILL), color: SHUTTER })
+      pieces.push(piece('shutter', onSide(def, w.side, w.at + dir * (WIN_W / 2 + 0.38), WALL_T / 2, y), w.side, 0.55, WIN_TOP - WIN_SILL))
     }
   }
   return out
@@ -274,7 +282,7 @@ function fences(): Solid[] {
   return out
 }
 
-export type TownDetailParts = { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[]; leans: Lean[]; panes: Pane[]; lamps: Vec3[]; posts: Post[] }
+export type TownDetailParts = { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[]; leans: Lean[]; panes: Pane[]; lamps: Vec3[]; posts: Post[]; pieces: KitPiece[] }
 
 export function townDetail(): TownDetailParts {
   const boxes: Solid[] = [...fences()]
@@ -286,11 +294,13 @@ export function townDetail(): TownDetailParts {
   const panes: Pane[] = []
   const lamps: Vec3[] = []
   const posts: Post[] = []
+  const pieces: KitPiece[] = []
   const yawFor: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
   const shopFront = (def: BuildingDef, name: string, front: Side, i: number, rise: number) => {
     boxes.push(...porch(def, front, leans, posts))
     const ff = falseFront(def, front, i, FACADE_PAINT[i % FACADE_PAINT.length], rise)
     boxes.push(...ff.boxes)
+    pieces.push(...ff.pieces)
     const len = alongX(front) ? def.w : def.d
     signs.push({ pos: onSide(def, front, 0, 0.12, ff.signY), yaw: yawFor[front], text: name, w: Math.min(len - 1.2, 6.5) })
   }
@@ -300,7 +310,8 @@ export function townDetail(): TownDetailParts {
     boxes.push(...g.bars)
   }
   TOWN_BUILDINGS.forEach(({ def, name, front }, i) => {
-    boxes.push(...frames(def), ...trim(def))
+    pieces.push(...frames(def))
+    boxes.push(...trim(def, pieces))
     grimes.push(...grime(def))
     if (name === 'SALOON') {
       // swinging batwing doors on the street, ordinary doors elsewhere
@@ -325,7 +336,8 @@ export function townDetail(): TownDetailParts {
     shopFront(def, name, front, i + TOWN_BUILDINGS.length, rise)
   })
   DISTRICT_BUILDINGS.forEach((def, i) => {
-    boxes.push(...frames(def), ...trim(def))
+    pieces.push(...frames(def))
+    boxes.push(...trim(def, pieces))
     grimes.push(...grime(def))
     doors.push(...doorLeaves(def))
     boxes.push(...furniture(def))
@@ -339,7 +351,8 @@ export function townDetail(): TownDetailParts {
   })
   // landmarks: the church gets the usual frames, trim, glass and floor; then their own decoration
   for (const def of LANDMARKS.buildings) {
-    boxes.push(...frames(def), ...trim(def), plankFloor(def))
+    pieces.push(...frames(def))
+    boxes.push(...trim(def, pieces), plankFloor(def))
     grimes.push(...grime(def))
     doors.push(...doorLeaves(def))
     glaze(def)
@@ -351,5 +364,5 @@ export function townDetail(): TownDetailParts {
   roofs.push(...LANDMARKS.roofs)
   leans.push(...LANDMARKS.leans)
   signs.push(...LANDMARKS.signs)
-  return { boxes, roofs, signs, grime: grimes, doors, leans, panes, lamps, posts }
+  return { boxes, roofs, signs, grime: grimes, doors, leans, panes, lamps, posts, pieces }
 }

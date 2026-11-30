@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { townDetail, type DoorLeaf, type Grime, type Lean, type Pane, type Post, type Roof, type Sign } from './detail'
+import { townDetail, type DoorLeaf, type Grime, type KitPiece, type Lean, type Pane, type Post, type Roof, type Sign } from './detail'
 import type { Vec3 } from './building'
 import { groundScatter, type Scatter } from './scatter'
 import { CACTUS, TOWN_SOLIDS } from './town'
@@ -23,6 +23,55 @@ const POST_MODEL = '/models/kit/porch_post.glb'
 const POST_FOOT_H = 0.15
 const POST_HEAD_H = 0.06
 const POST_TRIM = '#5a4532'
+
+/** Window / door casings, sashes, shutters and cornices from Blender (scripts/blender/building_kit.py --openings). */
+const OPENINGS_MODEL = '/models/kit/openings.glb'
+const KIT_MESH: Record<KitPiece['kind'], string[]> = {
+  window: ['win_casing'],
+  sash: ['win_sash'],
+  door: ['door_casing'],
+  shutter: ['shutter', 'shutter_iron'],
+  cornice: ['cornice'],
+  bracket: ['cornice_bracket'],
+}
+const tintOf = (c: string) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.55).getHexString()
+
+/** Every kit piece of the town: one instanced draw per mesh, painted like the trim it replaced. */
+function KitSet({ pieces }: { pieces: KitPiece[] }) {
+  const { scene } = useGLTF(OPENINGS_MODEL)
+  const trim = useSurfaceMaterial('planks', tintOf(POST_TRIM))
+  const shutter = useSurfaceMaterial('planks', tintOf('#6b4f36'))
+  const iron = useSurfaceMaterial('metal', '#6a625a', 0.7)
+  const parts = useMemo(() => {
+    const matFor = (mesh: string) => (mesh === 'shutter' ? shutter : mesh === 'shutter_iron' ? iron : trim)
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const up = new THREE.Vector3(0, 1, 0)
+    return (Object.keys(KIT_MESH) as KitPiece['kind'][]).flatMap((kind) => {
+      const list = pieces.filter((p) => p.kind === kind)
+      if (!list.length) return []
+      return KIT_MESH[kind].flatMap((name) => {
+        const geo = (scene.getObjectByName(name) as THREE.Mesh | undefined)?.geometry
+        if (!geo) return []
+        const im = new THREE.InstancedMesh(geo, matFor(name), list.length)
+        list.forEach((p, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...p.pos), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.sx, p.sy, 1))))
+        // small trim: its shadow never reads at range, so only the big pieces draw into the shadow map
+        im.castShadow = kind === 'cornice' || kind === 'door'
+        im.receiveShadow = true
+        im.raycast = noRay
+        im.computeBoundingSphere()
+        return [im]
+      })
+    })
+  }, [scene, trim, shutter, iron, pieces])
+  return (
+    <>
+      {parts.map((m, i) => (
+        <primitive key={i} object={m} />
+      ))}
+    </>
+  )
+}
 
 /** All porch posts as three instanced draws (foot, shaft, head), in the trim's planed-wood finish. */
 function PostSet({ posts }: { posts: Post[] }) {
@@ -344,7 +393,7 @@ function DoorSet({ doors, material }: { doors: DoorLeaf[]; material: THREE.Mater
 }
 
 export function TownDetail() {
-  const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts } = useMemo(townDetail, [])
+  const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts, pieces } = useMemo(townDetail, [])
   const doorWood = useSurfaceMaterial('planks', '#a07a55')
   const grimeMap = useMemo(grimeTexture, [])
   const iron = useSurfaceMaterial('iron', '#b59a82', 0.7)
@@ -390,6 +439,7 @@ export function TownDetail() {
       ))}
       <PropSet url={BARREL_MODEL} at={barrelsAt} />
       <PostSet posts={posts} />
+      <KitSet pieces={pieces} />
       <DoorSet doors={doors} material={doorWood} />
       <LeanSet leans={leans} material={iron} />
       <PaneSet panes={panes} />
@@ -406,3 +456,4 @@ export function TownDetail() {
 }
 
 useGLTF.preload(POST_MODEL)
+useGLTF.preload(OPENINGS_MODEL)

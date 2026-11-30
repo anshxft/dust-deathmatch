@@ -333,7 +333,180 @@ def post():
         bpy.ops.render.render(write_still=True)
 
 
+def box(name, x0, x1, y0, y1, z0, z1, bev=0.004):
+    """Axis box by its extents. Blender axes here: X along the wall, -Y out of the wall, Z up."""
+    bpy.ops.mesh.primitive_cube_add(size=1, location=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+    ob = bpy.context.active_object
+    ob.name = name
+    ob.scale = (x1 - x0, y1 - y0, z1 - z0)
+    bpy.ops.object.transform_apply(scale=True)
+    if bev > 0:
+        bevel(ob, bev, 1)
+    return ob
+
+
+def prism(name, prof, x0, x1, bev=0.004):
+    """Moulding: a Y-Z profile (y out of the wall is negative) extruded along X from x0 to x1."""
+    bm = bmesh.new()
+    a = [bm.verts.new((x0, y, z)) for y, z in prof]
+    b = [bm.verts.new((x1, y, z)) for y, z in prof]
+    bm.faces.new(a)
+    bm.faces.new(list(reversed(b)))
+    for i in range(len(prof)):
+        j = (i + 1) % len(prof)
+        bm.faces.new([a[i], a[j], b[j], b[i]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    if bev > 0:
+        bevel(ob, bev, 1)
+    return ob
+
+
+# opening sizes, mirrored from src/map/building.ts
+WIN_W, WIN_H = 1.2, 1.0
+DOOR_W, DOOR_H = 1.4, 2.3
+SASH_Y = 0.15  # the sash sits this far into the wall from its outer face (glass plane)
+
+
+def window_casing():
+    """Outer trim round a window opening; origin at the opening's bottom centre on the wall face."""
+    hw = WIN_W / 2
+    t = 0.035
+    parts = [
+        box('wc_l', -hw - 0.1, -hw, -t, 0, -0.02, WIN_H + 0.02),
+        box('wc_r', hw, hw + 0.1, -t, 0, -0.02, WIN_H + 0.02),
+        box('wc_head', -hw - 0.12, hw + 0.12, -t, 0, WIN_H + 0.02, WIN_H + 0.16),
+        # drip cap: a sloped moulding that throws rain off the head
+        prism('wc_drip', [(0, WIN_H + 0.16), (-0.075, WIN_H + 0.16), (-0.075, WIN_H + 0.18), (0, WIN_H + 0.22)], -hw - 0.16, hw + 0.16),
+        # sill: a sloped nose standing proud, an apron under it and two small brackets
+        prism('wc_sill', [(0.0, 0.0), (0.0, -0.045), (-0.09, -0.045), (-0.09, -0.015)], -hw - 0.16, hw + 0.16),
+        box('wc_apron', -hw - 0.06, hw + 0.06, -0.03, 0, -0.17, -0.045),
+        box('wc_brk_l', -hw - 0.02, -hw + 0.03, -0.075, -0.03, -0.14, -0.045, 0.006),
+        box('wc_brk_r', hw - 0.03, hw + 0.02, -0.075, -0.03, -0.14, -0.045, 0.006),
+    ]
+    return join(parts, 'win_casing')
+
+
+def window_sash():
+    """Six-over-six sash in the opening: frame, meeting rail and muntins round the glass."""
+    hw = WIN_W / 2
+    y0, y1 = SASH_Y - 0.03, SASH_Y + 0.02
+    f = 0.05
+    m = 0.022
+    parts = [
+        box('ws_l', -hw, -hw + f, y0, y1, 0, WIN_H, 0.003),
+        box('ws_r', hw - f, hw, y0, y1, 0, WIN_H, 0.003),
+        box('ws_b', -hw, hw, y0, y1, 0, 0.07, 0.003),
+        box('ws_t', -hw, hw, y0, y1, WIN_H - f, WIN_H, 0.003),
+        box('ws_meet', -hw, hw, y0 - 0.01, y1, WIN_H / 2 - 0.025, WIN_H / 2 + 0.025, 0.003),
+    ]
+    for x in (-WIN_W / 6, WIN_W / 6):
+        parts.append(box(f'ws_v{x}', x - m / 2, x + m / 2, y0 + 0.01, y1 - 0.01, 0, WIN_H, 0.002))
+    for z in (WIN_H * 0.25, WIN_H * 0.75):
+        parts.append(box(f'ws_h{z}', -hw, hw, y0 + 0.01, y1 - 0.01, z - m / 2, z + m / 2, 0.002))
+    return join(parts, 'win_sash')
+
+
+def door_casing():
+    """Door trim: side casings on plinth blocks, a head board and a drip cap. Origin at the threshold centre."""
+    hw = DOOR_W / 2
+    t = 0.04
+    parts = [
+        box('dc_l', -hw - 0.13, -hw, -t, 0, 0.2, DOOR_H + 0.02),
+        box('dc_r', hw, hw + 0.13, -t, 0, 0.2, DOOR_H + 0.02),
+        box('dc_pl', -hw - 0.15, -hw + 0.01, -t - 0.012, 0, 0, 0.2),
+        box('dc_pr', hw - 0.01, hw + 0.15, -t - 0.012, 0, 0, 0.2),
+        box('dc_head', -hw - 0.16, hw + 0.16, -t, 0, DOOR_H + 0.02, DOOR_H + 0.2),
+        prism('dc_drip', [(0, DOOR_H + 0.2), (-0.085, DOOR_H + 0.2), (-0.085, DOOR_H + 0.225), (0, DOOR_H + 0.27)], -hw - 0.2, hw + 0.2),
+    ]
+    return join(parts, 'door_casing')
+
+
+def shutter():
+    """Board-and-batten shutter, 1 x 1 m centred (the game scales it to 0.55 x the window height): four boards,
+    two battens and a diagonal brace; the iron strap hinges are a separate mesh."""
+    boards = []
+    for i in range(4):
+        x0 = -0.5 + i * 0.25 + 0.006
+        boards.append(box(f'sh_b{i}', x0, x0 + 0.238, -0.025, 0, -0.5, 0.5, 0.004))
+    battens = [box('sh_t', -0.46, 0.46, -0.045, -0.025, 0.28, 0.4, 0.004), box('sh_bt', -0.46, 0.46, -0.045, -0.025, -0.4, -0.28, 0.004)]
+    brace = box('sh_z', -0.06, 0.06, -0.043, -0.025, -0.36, 0.36, 0.004)
+    brace.rotation_euler = (0, math.atan2(0.8, 0.56), 0)
+    bpy.context.view_layer.objects.active = brace
+    wood = join(boards + battens + [brace], 'shutter')
+    iron = join([box('sh_h1', -0.5, 0.15, -0.052, -0.044, 0.31, 0.37, 0.002), box('sh_h2', -0.5, 0.15, -0.052, -0.044, -0.37, -0.31, 0.002)], 'shutter_iron')
+    return wood, iron
+
+
+def cornice():
+    """1 m of crown cornice (scaled along X to the parapet's width): a frieze board, a cove and an overhanging cap."""
+    prof = [(0.0, 0.0), (-0.05, 0.0), (-0.05, 0.08), (-0.16, 0.16), (-0.16, 0.19), (-0.26, 0.19), (-0.26, 0.25), (0.0, 0.25)]
+    return join([prism('cornice', prof, -0.5, 0.5, 0.006)], 'cornice')
+
+
+def cornice_bracket():
+    """Scroll bracket under the cornice cap, 6 cm thick, its back on the wall."""
+    prof = [(0.0, 0.0), (-0.04, 0.0), (-0.06, 0.05), (-0.1, 0.1), (-0.15, 0.13), (-0.16, 0.19), (0.0, 0.19)]
+    bm = bmesh.new()
+    a = [bm.verts.new((-0.03, y, z - 0.19)) for y, z in prof]
+    b = [bm.verts.new((0.03, y, z - 0.19)) for y, z in prof]
+    bm.faces.new(a)
+    bm.faces.new(list(reversed(b)))
+    for i in range(len(prof)):
+        j = (i + 1) % len(prof)
+        bm.faces.new([a[i], a[j], b[j], b[i]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new('cornice_bracket')
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new('cornice_bracket', me)
+    bpy.context.scene.collection.objects.link(ob)
+    bevel(ob, 0.005, 1)
+    return join([ob], 'cornice_bracket')
+
+
+def openings():
+    reset()
+    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket()]
+    for o in bpy.data.objects:
+        o.select_set(o in pieces)
+    path = os.path.join(GAME, 'public', 'models', 'kit', 'openings.glb')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_materials='NONE', export_yup=True)
+    print('EXPORTED', path, os.path.getsize(path), [p.name for p in pieces])
+    if PREVIEW:
+        # lay them out on a wall for a look
+        scene = bpy.context.scene
+        wall = box('wall', -3, 3.5, 0, 0.3, -1.2, 3.2, 0)
+        offs = {'win_casing': (-2, 0, 0), 'win_sash': (-2, 0, 0), 'door_casing': (0.6, 0, -1.0), 'shutter': (-3.0, 0, 0.5),
+                'shutter_iron': (-3.0, 0, 0.5), 'cornice': (1.5, 0, 2.6), 'cornice_bracket': (1.3, 0, 2.6)}
+        for p in pieces:
+            p.location = offs[p.name]
+        pieces[pieces.index(next(x for x in pieces if x.name == 'shutter'))].scale = (0.55, 1, 1)
+        pieces[pieces.index(next(x for x in pieces if x.name == 'shutter_iron'))].scale = (0.55, 1, 1)
+        pieces[pieces.index(next(x for x in pieces if x.name == 'cornice'))].scale = (2.0, 1, 1)
+        wall.hide_render = False
+        cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+        scene.collection.objects.link(cam)
+        scene.camera = cam
+        cam.location = (1.8, -5.5, 2.2)
+        cam.rotation_euler = (math.radians(84), 0, math.radians(14))
+        cam.data.lens = 30
+        scene.render.engine = 'BLENDER_WORKBENCH'
+        scene.display.shading.light = 'STUDIO'
+        scene.render.resolution_x = 900
+        scene.render.resolution_y = 560
+        scene.render.filepath = os.path.join(PREVIEW, 'openings.png')
+        bpy.ops.render.render(write_still=True)
+
+
 if '--siding' in ARGS:
     siding()
 if '--post' in ARGS:
     post()
+if '--openings' in ARGS:
+    openings()
