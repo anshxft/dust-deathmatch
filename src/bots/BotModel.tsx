@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { armRig, botGunUrl, carryGun, gripOffset, holdGun, makeBotGun, type BotGunKind, type HoldState } from './rifleHold'
 
 export type BotAnim = 'idle' | 'walk' | 'run' | 'shoot' | 'death'
 /**
@@ -74,10 +75,12 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   const gltf = useGLTF('/models/cowboy.glb')
   // extra clips from the CC0 Quaternius animation library (same skeleton): reload, flinches, aim poses, crouch, sprint
   const extra = useGLTF('/models/bot_anims.glb')
-  const revolver = useGLTF('/models/revolver.glb')
-  // stable per-bot variety (shirt shade, bandana colour) from the team colour
+  // stable per-bot variety (shirt shade, which gun) from the team colour
   const seed = useMemo(() => [...color].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7), [color])
-  const { root, mixer, actions, mats, flash, spine } = useMemo(() => {
+  // most bots carry the assault rifle, every third an SMG (both automatic, matching how bots fire)
+  const gunKind: BotGunKind = seed % 3 === 0 ? 'smg' : 'rifle'
+  const gunModel = useGLTF(botGunUrl(gunKind))
+  const { root, mixer, actions, mats, botGun, arms, spine } = useMemo(() => {
     const root = cloneSkinned(gltf.scene)
     root.scale.setScalar(MODEL_SCALE)
     const mats: THREE.MeshStandardMaterial[] = []
@@ -103,10 +106,10 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     if (chest) chest.add(makePlateCarrier())
     const arm = root.getObjectByName('upperarm_l')
     if (arm) arm.add(makeArmband(color))
-    const hand = root.getObjectByName('hand_r')
-    const gun = makeGun(revolver.scene)
-    if (hand) hand.add(gun)
-    const flash = gun.getObjectByName('muzzleFlash') as THREE.Sprite | undefined
+    const botGun = makeBotGun(gunModel.scene, gunKind, FLASH_TEX)
+    const right = armRig(root, 'r')
+    const left = armRig(root, 'l')
+    const arms = right && left ? { right, left } : null
     const mixer = new THREE.AnimationMixer(root)
     const base = [...gltf.animations, ...extra.animations]
     const byName = (n: string) => base.find((c) => c.name === n)
@@ -130,8 +133,8 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     if (actions.reloadUpper) actions.reloadUpper.timeScale = actions.reloadUpper.getClip().duration / RELOAD_SEC
     for (const n of ['hitChestUpper', 'hitHeadUpper']) if (actions[n]) actions[n].timeScale = 1.4
     const spine = [root.getObjectByName('spine_02') ?? undefined, root.getObjectByName('spine_03') ?? undefined]
-    return { root, mixer, actions, mats, flash, spine }
-  }, [gltf, extra, revolver, color, seed])
+    return { root, mixer, actions, mats, botGun, arms, spine }
+  }, [gltf, extra, gunModel, gunKind, color, seed])
 
   /** current blend weight of every action that is fading in, playing or fading out */
   const weights = useRef(new Map<string, number>())
@@ -143,6 +146,9 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   const twist = useRef(0)
   const measured = useRef(0)
   const holder = useRef<THREE.Group>(null)
+  const hold = useRef<HoldState>({ pitch: -0.55, reloadT: 0 })
+  /** hand → gun offset from the last live frame, so on death the gun falls with the body */
+  const grip = useRef<THREE.Matrix4 | null>(null)
   useEffect(
     () => () => {
       mixer.stopAllAction()
@@ -208,12 +214,11 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     }
     const e = l.flash > 0 ? 0.6 : 0
     for (const m of mats) m.emissive.setRGB(e, 0, 0)
-    if (flash) {
-      flash.visible = l.muzzle > 0
-      if (flash.visible) {
-        flash.material.rotation = Math.random() * Math.PI
-        flash.scale.setScalar(0.18 + Math.random() * 0.08)
-      }
+    const flash = botGun.flash
+    flash.visible = l.muzzle > 0
+    if (flash.visible) {
+      flash.material.rotation = Math.random() * Math.PI
+      flash.scale.setScalar(0.22 + Math.random() * 0.1)
     }
     mixer.update(Math.min(dt, 0.1))
     // turn the chest back toward the target (or the noise being checked) after the clip has posed it
@@ -221,6 +226,17 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     if (Math.abs(twist.current) > 0.01) for (const bone of spine) twistBone(bone, twist.current / spine.length)
     const h = holder.current
     if (h) h.rotation.y += (Math.PI + l.turn - h.rotation.y) * Math.min(1, dt * 10)
+    // the clips hold a pistol: put the long gun at the shoulder and both hands on it
+    if (h && arms) {
+      if (dead) {
+        if (grip.current) carryGun(botGun, arms.right.hand, grip.current)
+      } else {
+        h.updateMatrixWorld(true)
+        const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion())).applyAxisAngle(UP, twist.current)
+        holdGun(botGun, arms.right, arms.left, facing, l.upperAim || l.anim === 'shoot', l.aimPitch, l.reloading, dt, hold.current)
+        grip.current = gripOffset(botGun, arms.right.hand)
+      }
+    }
     // measure the posed character once and scale it to a real person's height
     if (measured.current < 3) {
       measured.current += 1
@@ -236,6 +252,7 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   return (
     <group ref={holder} rotation-y={Math.PI}>
       <primitive object={root} />
+      <primitive object={botGun.gun} />
     </group>
   )
 }
@@ -416,24 +433,6 @@ const FLASH_TEX = (() => {
 })()
 
 
-function makeGun(src: THREE.Object3D): THREE.Object3D {
-  const g = src.clone()
-  const box = new THREE.Box3().setFromObject(g)
-  const size = box.getSize(new THREE.Vector3())
-  g.scale.setScalar(0.4 / Math.max(size.x, size.y, size.z))
-  g.traverse((o) => ((o as THREE.Mesh).raycast = noRay))
-  const holder = new THREE.Group()
-  holder.add(g)
-  holder.position.set(0, 0.08, 0.03)
-  // muzzle flash at the barrel tip; Bot drives it through look.muzzle
-  const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: FLASH_TEX, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
-  flash.name = 'muzzleFlash'
-  flash.visible = false
-  flash.position.set(0, 0.05, 0.25)
-  flash.raycast = noRay
-  holder.add(flash)
-  return holder
-}
-
 useGLTF.preload('/models/cowboy.glb')
-useGLTF.preload('/models/revolver.glb')
+useGLTF.preload(botGunUrl('rifle'))
+useGLTF.preload(botGunUrl('smg'))
