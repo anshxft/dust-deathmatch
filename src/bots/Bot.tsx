@@ -9,6 +9,7 @@ import { applySpread, castShot, DEAD_LAYER, SHOOTABLE_LAYER } from '../weapons/h
 import { RIFLE } from '../weapons/rifle'
 import { damageTarget, registerTarget } from '../weapons/targets'
 import { spawnWorldTracer } from '../weapons/fxBus'
+import { impact } from '../weapons/particles'
 import { TAG_SEC, tagSpeedMult } from '../weapons/wallbang'
 import { lobVelocity, smokeBlocks } from '../weapons/grenade'
 import { smokes, throwGrenade } from '../weapons/grenadeStore'
@@ -278,6 +279,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
     const right = new THREE.Vector3(Math.cos(yaw.current), 0, -Math.sin(yaw.current))
     const gun = eye.clone().addScaledVector(right, 0.22).add(new THREE.Vector3(0, -0.3, 0)).addScaledVector(dir, 0.5)
     spawnWorldTracer(gun, eye.clone().addScaledVector(dir, Math.min(wall, TRACER_MAX)))
+    if (wall < 300 && !hit?.targetId) impact('dust', eye.clone().addScaledVector(dir, wall - 0.05).toArray() as [number, number, number], dir.clone().negate().toArray() as [number, number, number])
     emitShot(eye.toArray() as [number, number, number], id, performance.now() / 1000)
     // gunshot sound is played positionally by audio/SpatialAudio from the shot log
     if (!hit?.targetId) return

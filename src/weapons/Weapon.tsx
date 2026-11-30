@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { MOVE } from '../player/movement'
 import { RELOAD_CUES, reloadPose } from './reloadPose'
 import { registerTracer } from './fxBus'
+import { casing, impact, impactFor, muzzleSmoke, type Vec3 } from './particles'
 import { ViewArms, type ArmsUpdate } from './ViewArms'
 import { dressGun, makeRail } from './gunLook'
 import { useGLTF } from '@react-three/drei'
@@ -32,8 +33,6 @@ const PUFFS = 24
 const MUZZLE_SEC = 0.05
 const TRACERS = 12
 const TRACER_SEC = 0.06
-const SPARKS = 48
-const SPARK_SEC = 0.28
 /** Viewmodel gun lengths (m) and where each muzzle sits, in viewmodel space. */
 const GUN_MODELS: Record<GunId | 'knife', { url: string; len: number; muzzleZ: number }> = {
   rifle: { url: '/models/rifle.glb', len: 0.62, muzzleZ: -0.36 },
@@ -316,17 +315,6 @@ export function Weapon({ player }: Props) {
     [],
   )
   const nextPuff = useRef(0)
-  const sparks = useMemo<Spark[]>(() => {
-    const geo = new THREE.BoxGeometry(0.02, 0.02, 0.08)
-    const mat = new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
-    return Array.from({ length: SPARKS }, () => {
-      const m = new THREE.Mesh(geo, mat)
-      m.visible = false
-      m.layers.set(FX_LAYER)
-      return { mesh: m, vel: new THREE.Vector3(), life: 0 }
-    })
-  }, [])
-  const nextSpark = useRef(0)
   const tracers = useMemo<Tracer[]>(
     () =>
       Array.from({ length: TRACERS }, () => {
@@ -347,7 +335,6 @@ export function Weapon({ player }: Props) {
     const fx = new THREE.Group()
     fx.add(decals)
     puffs.forEach((p) => fx.add(p.mesh))
-    sparks.forEach((p) => fx.add(p.mesh))
     blood.forEach((p) => fx.add(p.mesh))
     tracers.forEach((t) => fx.add(t.line))
     scene.add(fx)
@@ -365,10 +352,14 @@ export function Weapon({ player }: Props) {
       offGrant()
       scene.remove(fx)
     }
-  }, [camera, scene, decals, puffs, sparks, blood, tracers])
+  }, [camera, scene, decals, puffs, blood, tracers])
 
-  const spawnImpact = (point: THREE.Vector3, normal: THREE.Vector3 | null, onTarget: boolean) => {
-    if (!onTarget && normal) {
+  const spawnImpact = (point: THREE.Vector3, normal: THREE.Vector3 | null, onTarget: boolean, surface?: string) => {
+    const at = point.toArray() as Vec3
+    if (!onTarget) {
+      // world: what the surface throws (sand dust, wood splinters, stone chips, metal sparks) and a bullet hole
+      impact(impactFor(surface), at, (normal ?? new THREE.Vector3(0, 1, 0)).toArray() as Vec3)
+      if (!normal) return
       decalSlot.position.copy(point).addScaledVector(normal, 0.01)
       decalSlot.lookAt(point.clone().add(normal))
       decalSlot.updateMatrix()
@@ -376,36 +367,25 @@ export function Weapon({ player }: Props) {
       decals.instanceMatrix.needsUpdate = true
       nextDecal.current = (nextDecal.current + 1) % DECALS
       decals.count = Math.min(DECALS, decals.count + 1)
+      return
     }
+    // flesh: red mist plus droplets thrown out of the far side
+    impact('flesh', at, camera.position.clone().sub(point).normalize().toArray() as Vec3)
     const p = puffs[nextPuff.current]
     nextPuff.current = (nextPuff.current + 1) % PUFFS
     p.mesh.position.copy(point)
-    p.mesh.scale.setScalar(onTarget ? 0.35 : 0.3)
-    p.mesh.material.color.set(onTarget ? '#9b1410' : '#cbb08a')
+    p.mesh.scale.setScalar(0.35)
+    p.mesh.material.color.set('#9b1410')
     p.life = 0.45
     p.mesh.visible = true
-    // flesh: red mist plus droplets thrown out of the far side; hard surfaces: sparks
-    if (onTarget) {
-      const away = camera.position.clone().sub(point).normalize().negate()
-      for (let i = 0; i < 6; i += 1) {
-        const b = blood[nextBlood.current]
-        nextBlood.current = (nextBlood.current + 1) % BLOOD_DROPS
-        b.mesh.position.copy(point)
-        b.vel.copy(away).multiplyScalar(1.5 + Math.random() * 2).add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 1.5, Math.random() - 0.5).multiplyScalar(2))
-        b.life = 0.7
-        b.mesh.visible = true
-      }
-      return
-    }
-    const n = normal ?? new THREE.Vector3(0, 1, 0)
-    for (let i = 0; i < 4; i += 1) {
-      const sp = sparks[nextSpark.current]
-      nextSpark.current = (nextSpark.current + 1) % SPARKS
-      sp.mesh.position.copy(point)
-      const jitter = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.2, Math.random() - 0.5).multiplyScalar(4)
-      sp.vel.copy(n).multiplyScalar(2 + Math.random() * 2).add(jitter)
-      sp.life = SPARK_SEC
-      sp.mesh.visible = true
+    const away = camera.position.clone().sub(point).normalize().negate()
+    for (let i = 0; i < 6; i += 1) {
+      const b = blood[nextBlood.current]
+      nextBlood.current = (nextBlood.current + 1) % BLOOD_DROPS
+      b.mesh.position.copy(point)
+      b.vel.copy(away).multiplyScalar(1.5 + Math.random() * 2).add(new THREE.Vector3(Math.random() - 0.5, Math.random() * 1.5, Math.random() - 0.5).multiplyScalar(2))
+      b.life = 0.7
+      b.mesh.visible = true
     }
   }
 
@@ -487,13 +467,17 @@ export function Weapon({ player }: Props) {
         muzzle.current = MUZZLE_SEC
         // tracer starts a little below-right of the eye, roughly at the muzzle
         const muzzleWorld = eye.position.clone().add(new THREE.Vector3(0.12, -0.1, -0.5).applyQuaternion(camera.quaternion))
+        if (!scoped) muzzleSmoke(muzzleWorld.toArray() as Vec3, eye.direction.toArray() as Vec3)
+        // spent case flicks out of the ejection port, to the right of the gun
+        const rightDir = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
+        casing(eye.position.clone().add(new THREE.Vector3(0.1, -0.12, -0.3).applyQuaternion(camera.quaternion)).toArray() as Vec3, rightDir.toArray() as Vec3)
         const world = shootables()
         for (let p = 0; p < (spec.pellets ?? 1); p += 1) {
           const dir = applySpread(eye.direction, spread, Math.random)
           const hit = castShot(eye.position, dir, world, 300, 'player', MAX_PIERCES)
           if (p < 3) spawnTracer(muzzleWorld, hit ? hit.point : eye.position.clone().addScaledVector(dir, 120))
           if (!hit) continue
-          spawnImpact(hit.point, hit.normal, hit.targetId !== null)
+          spawnImpact(hit.point, hit.normal, hit.targetId !== null, hit.surface)
           if (!hit.targetId) continue
           const dmg = Math.round(damageFor(spec, hit.distance, hit.isHead) * damageMult() * WALLBANG_MULT ** hit.wallbangs)
           report(damageTarget(hit.targetId, dmg, hit.isHead, 'player'), hit.isHead)
@@ -516,7 +500,7 @@ export function Weapon({ player }: Props) {
         sfx.play('switch')
         const eye = pl.getEye()
         const hit = castShot(eye.position, eye.direction, shootables(), KNIFE_RANGE_M, 'player')
-        if (hit) spawnImpact(hit.point, hit.normal, hit.targetId !== null)
+        if (hit) spawnImpact(hit.point, hit.normal, hit.targetId !== null, hit.surface)
         if (hit?.targetId) {
           const victim = livingActors().find((a) => a.id === hit.targetId)
           const face = victim?.facing?.()
@@ -540,14 +524,6 @@ export function Weapon({ player }: Props) {
       p.mesh.scale.multiplyScalar(1 + dt * 4)
       ;p.mesh.material.opacity = Math.max(0, p.life / 0.45) * 0.7
       if (p.life <= 0) p.mesh.visible = false
-    }
-    for (const sp of sparks) {
-      if (sp.life <= 0) continue
-      sp.life -= dt
-      sp.vel.y -= 9.8 * dt
-      sp.mesh.position.addScaledVector(sp.vel, dt)
-      sp.mesh.lookAt(sp.mesh.position.clone().add(sp.vel))
-      if (sp.life <= 0) sp.mesh.visible = false
     }
     for (const b of blood) {
       if (b.life <= 0) continue

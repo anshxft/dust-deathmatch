@@ -14,6 +14,8 @@ export type Hit = {
   isHead: boolean
   /** thin wooden solids the bullet passed through */
   wallbangs: number
+  /** texture surface of the world piece hit (map/materials), undefined for ground and hitboxes */
+  surface?: string
 }
 
 /** Layer 0 holds shootable world + hitboxes; viewmodel and effects live on other layers. */
@@ -54,7 +56,7 @@ export function castShot(
     return true
   })
   if (!first) return null
-  const data = first.object.userData as { targetId?: string; part?: string }
+  const data = first.object.userData as { targetId?: string; part?: string; surface?: string }
   return {
     point: first.point.clone(),
     normal: first.face ? first.face.normal.clone().transformDirection(first.object.matrixWorld) : null,
@@ -62,6 +64,7 @@ export function castShot(
     targetId: data.targetId ?? null,
     isHead: data.part === 'head',
     wallbangs,
+    surface: data.surface,
   }
 }
 

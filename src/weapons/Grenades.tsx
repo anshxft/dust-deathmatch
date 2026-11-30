@@ -8,11 +8,12 @@ import { isMatchOver } from '../game/matchStore'
 import { sfx } from '../audio/sfx'
 import { setHud } from '../ui/hudStore'
 import { castShot, FX_LAYER } from './hitscan'
+import { explosion, fireTick, type Vec3 } from './particles'
 import { damageTarget } from './targets'
 import { GRENADE_KINDS, GRENADE_SLOT, type GrenadeKind } from './loadout'
 import { arsenal } from './arsenal'
 import {
-  BOT_BLIND_SEC, FIRE_DPS, FIRE_RADIUS, FIRE_SEC, flashAmount, FLASH_MAX_SEC, FUSE_SEC, heDamage, HE_RADIUS, inFire,
+  BOT_BLIND_SEC, FIRE_DPS, FIRE_RADIUS, FIRE_SEC, flashAmount, FLASH_MAX_SEC, FUSE_SEC, heDamage, inFire,
   SMOKE_RADIUS, SMOKE_SEC, THROW_SPEED,
 } from './grenade'
 import { registerThrower, smokes, throwGrenade } from './grenadeStore'
@@ -144,7 +145,7 @@ export function Grenades({ player }: { player: RefObject<PlayerHandle | null> })
     if (g.kind === 'smoke') return smoke(g, pos, now)
     if (g.kind === 'flash') return flash(pos)
     if (g.kind === 'he') {
-      blast(pos, '#ffb347', HE_RADIUS)
+      explosion(g.mesh.position.toArray() as Vec3)
       sfx.playAt('boom', pos.toArray() as [number, number, number])
       for (const a of livingActors()) {
         const body = a.feet().add(new THREE.Vector3(0, 1, 0))
@@ -208,6 +209,8 @@ export function Grenades({ player }: { player: RefObject<PlayerHandle | null> })
     fires.current = fires.current.filter((f) => {
       ;(f.mesh.material as THREE.MeshBasicMaterial).opacity = 0.45 + Math.sin(state.clock.elapsedTime * 17 + f.pos.x) * 0.15
       f.tick -= dt
+      // flames licking up from the burning circle, with smoke above
+      if (Math.random() < dt * 14) fireTick(f.pos.toArray() as Vec3, FIRE_RADIUS)
       if (f.tick <= 0) {
         f.tick = FIRE_TICK
         const at = f.pos.toArray() as [number, number, number]

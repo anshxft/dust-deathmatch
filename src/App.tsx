@@ -18,6 +18,7 @@ import { BountyBanner, ChainBadge, CratePrompt, CrateReveal, Toast } from './ui/
 import { getSettings } from './ui/settings'
 import { SpatialAudio } from './audio/SpatialAudio'
 import { Radar } from './ui/Radar'
+import { ParticleLayer } from './weapons/ParticleLayer'
 import { Weapon } from './weapons/Weapon'
 import { Loader } from './ui/Loader'
 import { TouchControls } from './ui/TouchControls'
@@ -89,6 +90,7 @@ export default function App() {
           <Grenades player={player} />
         </Physics>
         <Weapon player={player} />
+        <ParticleLayer />
         <MatchClock />
         <SpatialAudio />
         <Crates player={player} />

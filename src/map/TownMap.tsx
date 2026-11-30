@@ -42,8 +42,11 @@ export function ColorBatch({ color, solids, decor = false }: { color: string; so
     m.computeBoundingSphere()
     // decorations have no colliders, so they must not stop bullets or bot sight either
     if (decor) m.raycast = () => {}
-    else m.userData.penetrable = solids.map(isPenetrable)
-  }, [solids, decor])
+    else {
+      m.userData.penetrable = solids.map(isPenetrable)
+      m.userData.surface = surfaceFor(color) // bullet impacts pick dust / splinters / sparks from it
+    }
+  }, [solids, decor, color])
   return (
     <instancedMesh ref={mesh} args={[unitBox, material, solids.length]} castShadow={castsShadow} receiveShadow />
   )
