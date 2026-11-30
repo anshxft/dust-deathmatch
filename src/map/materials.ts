@@ -3,7 +3,7 @@ import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
 import { detectQuality } from '../scene/atmosphereConfig'
 
-export type Surface = 'planks' | 'plaster' | 'sand' | 'gravel' | 'rock' | 'iron' | 'floor'
+export type Surface = 'planks' | 'plaster' | 'sand' | 'gravel' | 'rock' | 'iron' | 'floor' | 'metal'
 
 const FILES: Record<Surface, string> = {
   planks: 'weathered_brown_planks',
@@ -13,10 +13,11 @@ const FILES: Record<Surface, string> = {
   rock: 'red_laterite_soil_stones',
   iron: 'corrugated_iron',
   floor: 'wood_floor',
+  metal: 'rusty_metal_02',
 }
 
 /** World metres covered by one texture tile. */
-const TILE_M: Record<Surface, number> = { planks: 2.5, plaster: 3, sand: 4, gravel: 3, rock: 4, iron: 2, floor: 2 }
+const TILE_M: Record<Surface, number> = { planks: 2.5, plaster: 3, sand: 4, gravel: 3, rock: 4, iron: 2, floor: 2, metal: 1.5 }
 export const LOW_QUALITY = detectQuality() === 'low'
 
 /**
@@ -74,6 +75,9 @@ export function useSurfaceMaterial(surface: Surface, tint = '#ffffff', roughness
       roughnessMap: LOW_QUALITY ? null : arm,
       aoMap: LOW_QUALITY ? null : arm,
       aoMapIntensity: 0.8,
+      // ARM's blue channel is metalness, which three reads from the B of metalnessMap
+      metalnessMap: surface === 'metal' && !LOW_QUALITY ? arm : null,
+      metalness: surface === 'metal' ? (LOW_QUALITY ? 0.5 : 1) : 0,
       color: tint,
       roughness,
     })
@@ -89,6 +93,7 @@ export function surfaceFor(color: string): Surface {
   if (c === '#8e7a64') return 'rock'
   if (c === '#9a8670' || c === '#7d6a52' || c === '#8c7a62') return 'floor'
   if (c === '#4a4038') return 'iron'
+  if (c === '#3a3632') return 'metal' // stoves, safes, jail bars (interiors.ts)
   if (c === '#6e5c48') return 'gravel' // wheel ruts (street.ts)
   return 'planks'
 }

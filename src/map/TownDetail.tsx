@@ -52,6 +52,9 @@ function signTexture(text: string): THREE.CanvasTexture {
 /** Props cut from the CC0 "Old West Town" pack (scripts/extract-props.mjs). Feet at y=0, centred. */
 const CACTI = ['cactus_a', 'cactus_b', 'cactus_c'].map((n) => `/models/props/${n}.glb`)
 const WAGON_MODELS = ['wagon_covered', 'wagon_a', 'wagon_b'].map((n) => `/models/props/${n}.glb`)
+const BARREL_MODEL = '/models/props/barrel.glb'
+/** source barrel is 0.70 m tall */
+const BARREL_H = 0.7
 /** source wagons are ~1.5 x 3.1 m; our wagon colliders are 2 x 4 m */
 const WAGON_SCALE = 1.3
 
@@ -89,8 +92,6 @@ function PropSet({ url, at }: { url: string; at: Placement[] }) {
     </>
   )
 }
-
-const BARREL_GEO = new THREE.CylinderGeometry(0.5, 0.45, 1, 14)
 
 function grimeTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
@@ -162,20 +163,6 @@ function SignBoard({ sign }: { sign: Sign }) {
       </mesh>
     </group>
   )
-}
-
-function BarrelSet({ barrels, material }: { barrels: Array<{ pos: [number, number, number]; size: [number, number, number] }>; material: THREE.Material }) {
-  const mesh = useMemo(() => {
-    const im = new THREE.InstancedMesh(BARREL_GEO, material, barrels.length)
-    const m = new THREE.Matrix4()
-    barrels.forEach((b, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...b.pos), new THREE.Quaternion(), new THREE.Vector3(b.size[0], b.size[1], b.size[0]))))
-    im.castShadow = true
-    im.receiveShadow = true
-    im.raycast = noRay
-    im.computeBoundingSphere()
-    return im
-  }, [barrels, material])
-  return <primitive object={mesh} />
 }
 
 const DOOR_GEO = new THREE.BoxGeometry(1, 2.2, 0.06)
@@ -313,7 +300,6 @@ export function TownDetail() {
   const doorWood = useSurfaceMaterial('planks', '#a07a55')
   const grimeMap = useMemo(grimeTexture, [])
   const iron = useSurfaceMaterial('iron', '#b59a82', 0.7)
-  const planks = useSurfaceMaterial('planks', '#c9ab8a')
   // all roofs baked into one geometry: one draw call instead of one per building
   const roofGeo = useMemo(
     () =>
@@ -327,7 +313,16 @@ export function TownDetail() {
       ),
     [roofs],
   )
-  const barrels = useMemo(() => TOWN_SOLIDS.filter((s) => s.color === BARREL), [])
+  // the barrel model stands on its collider box's floor, scaled to the box height, each turned a little differently
+  const barrelsAt = useMemo<Placement[]>(
+    () =>
+      TOWN_SOLIDS.filter((s) => s.color === BARREL).map((b, i) => ({
+        pos: [b.pos[0], b.pos[1] - b.size[1] / 2, b.pos[2]],
+        yaw: (i * 1.7) % (Math.PI * 2),
+        scale: b.size[1] / BARREL_H,
+      })),
+    [],
+  )
   const cactiAt = useMemo<Placement[]>(
     () => TOWN_SOLIDS.filter((s) => s.color === CACTUS).map((c, i) => ({ pos: [c.pos[0], 0, c.pos[2]], yaw: (i * 2.39) % (Math.PI * 2), scale: 0.9 + (i % 4) * 0.08 })),
     [],
@@ -345,7 +340,7 @@ export function TownDetail() {
       {signs.map((s) => (
         <SignBoard key={s.text} sign={s} />
       ))}
-      <BarrelSet barrels={barrels} material={planks} />
+      <PropSet url={BARREL_MODEL} at={barrelsAt} />
       <DoorSet doors={doors} material={doorWood} />
       <LeanSet leans={leans} material={iron} />
       <PaneSet panes={panes} />

@@ -9,6 +9,7 @@
 | textures/red_laterite_soil_stones_{diff,nor}.jpg | Poly Haven — Red Laterite Soil Stones | 1k → 512 jpg |
 | textures/corrugated_iron_{diff,nor}.jpg | Poly Haven — Corrugated Iron | 1k → 512 jpg |
 | textures/wood_floor_{diff,nor}.jpg | Poly Haven — Wood Floor | 1k → 512 jpg |
+| textures/rusty_metal_02_{diff,nor,arm}.jpg | Poly Haven — Rusty Metal 02 | 1k → 512 jpg |
 | models/cowboy.glb | Quaternius — Universal Base Characters (Superhero_Male) + Universal Animation Library (UAL1_Standard: Pistol_Idle_Loop, Walk_Loop, Jog_Fwd_Loop, Pistol_Shoot, Death01) | merged in Blender, textures removed, flat western colours |
 | models/revolver.glb | Quaternius — Ultimate Gun Pack (Revolver_1) | FBX → GLB |
 | models/rifle.glb | Quaternius — Ultimate Gun Pack (AssaultRifle_1) | FBX → GLB |
@@ -27,7 +28,7 @@
 - `*_arm.jpg` (AO/roughness/metal packs) for the same Poly Haven textures, CC0, resized to 512 px.
 
 ## Props (public/models/props)
-- Cacti and wagons cut from "CC0 ASSET PACK - OLD WEST TOWN" by NaiveGoblin, CC0 — https://naivegoblin.itch.io/old-west-asset-pack (extracted with scripts/extract-props.mjs)
+- Cacti, wagons and the barrel cut from "CC0 ASSET PACK - OLD WEST TOWN" by NaiveGoblin, CC0 — https://naivegoblin.itch.io/old-west-asset-pack (extracted with scripts/extract-props.mjs)
 
 ## Reload sounds (public/sounds/reload_*.ogg)
 - `reload_magout`, `reload_magin`: cut from "assaultriflereload1.wav" in "Gun Reload Sounds" (OpenGameArt, CC0) — https://opengameart.org/content/gun-reload-sounds
