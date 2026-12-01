@@ -478,7 +478,7 @@ def cornice_bracket():
 
 def openings():
     reset()
-    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown(), *props(), *site_pieces(), *mine_pieces()]
+    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown(), *props(), *site_pieces(), *mine_pieces(), balustrade()]
     for o in bpy.data.objects:
         o.select_set(o in pieces)
     path = os.path.join(GAME, 'public', 'models', 'kit', 'town.glb')
@@ -916,6 +916,40 @@ def site_pieces():
     wood += [box(f'dk_load{i}', 2.4, 4.8, -0.25 + i * 0.17, -0.1 + i * 0.17, 1.05, 1.2, 0.006) for i in range(3)]
     rope.append(cyl('dk_sling', 0.01, 1.2, 1.45, x=3.6, verts=6))
     return xbrace, join(wood, 'derrick'), join(rope, 'derrick_rope')
+
+
+def lathe(name, profile, x=0.0, y=0.0, segs=10):
+    """A turned part: `profile` is [(z, radius), ...] from bottom to top, spun round the z axis (capped both ends)."""
+    import bmesh
+    bm = bmesh.new()
+    rings = [[bm.verts.new((x + r * math.cos(2 * math.pi * k / segs), y + r * math.sin(2 * math.pi * k / segs), z)) for k in range(segs)]
+             for z, r in profile]
+    for a, b in zip(rings, rings[1:]):
+        for k in range(segs):
+            bm.faces.new((a[k], a[(k + 1) % segs], b[(k + 1) % segs], b[k]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    for p in me.polygons:
+        p.use_smooth = True
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    return ob
+
+
+def balustrade():
+    """One metre of balcony railing (feet at 0, 1 m tall, along +x): a moulded handrail, a bottom rail lifted off the deck,
+    and eight lathe-turned spindles - square blocks top and bottom, a vase and a bead between."""
+    spindle = [(0.11, 0.022), (0.2, 0.022), (0.2, 0.016), (0.24, 0.014), (0.3, 0.024), (0.42, 0.03), (0.52, 0.026),
+               (0.6, 0.016), (0.66, 0.013), (0.7, 0.02), (0.73, 0.013), (0.8, 0.016), (0.8, 0.022), (0.89, 0.022)]
+    parts = [box('bal_bottom', -0.5, 0.5, -0.045, 0.045, 0.03, 0.11, 0.006)]
+    parts.append(box('bal_rail', -0.5, 0.5, -0.05, 0.05, 0.89, 0.95, 0.008))
+    parts.append(box('bal_cap', -0.5, 0.5, -0.065, 0.065, 0.95, 1.0, 0.012))
+    for k in range(8):
+        parts.append(lathe(f'bal_sp{k}', spindle, x=-0.5 + 0.0625 + k * 0.125, segs=8))
+    return join(parts, 'balustrade')
 
 
 def mine_pieces():

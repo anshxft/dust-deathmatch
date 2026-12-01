@@ -70,9 +70,10 @@ const KIT_MESH: Record<KitKind, string[]> = {
   mineset: ['mine_set'],
   rail: ['rail_ties', 'rail_iron'],
   minecart: ['minecart_wood', 'minecart_iron', 'minecart_ore'],
+  balustrade: ['balustrade'],
 }
 /** Kinds that cast shadows (small trim never shows one at range). */
-const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'xbrace', 'derrick', 'mineset', 'minecart'])
+const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'xbrace', 'derrick', 'mineset', 'minecart', 'balustrade'])
 const tintOf = (c: string) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.55).getHexString()
 
 /** Every kit piece of the town: one instanced draw per mesh, painted like the trim it replaced. */

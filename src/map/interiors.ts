@@ -134,15 +134,19 @@ function sheriff(f: Frame) {
 
 function hotel(f: Frame) {
   const { len, depth } = f
-  // reception desk downstairs, two guest beds upstairs
+  // reception desk and a lobby bench downstairs, guest beds and wash stands on both upper floors
   f.put(len * 0.15, depth * 0.55, 0.55, 2.4, 0.7, 1.1, DARK)
   f.put(len * 0.15, depth - 0.25, 1.6, 1.6, 0.1, 1, WOOD) // key board
-  for (const u of [-len * 0.25, len * 0.25]) {
-    f.put(u, depth - 1.2, FLOOR_H + 0.25, 1.1, 2, 0.3, DARK)
-    f.put(u, depth - 1.2, FLOOR_H + 0.45, 1, 1.9, 0.12, CLOTH)
+  f.put(-len * 0.3, 1.2, 0.25, 2, 0.5, 0.45, DARK) // lobby bench
+  for (const y of [FLOOR_H, FLOOR_H * 2]) {
+    for (const u of [-len * 0.3, len * 0.3]) {
+      f.put(u, depth - 1.2, y + 0.25, 1.1, 2, 0.3, DARK)
+      f.put(u, depth - 1.2, y + 0.45, 1, 1.9, 0.12, CLOTH)
+      f.put(u + 1, depth - 0.4, y + 0.45, 0.5, 0.4, 0.9, WOOD) // wash stand
+    }
+    f.lamp(0, depth / 2, y + FLOOR_H - 0.55)
   }
   f.lamp(0, depth / 2, FLOOR_H - 0.55)
-  f.lamp(0, depth / 2, FLOOR_H * 2 - 0.55)
 }
 
 function barber(f: Frame) {
@@ -169,7 +173,7 @@ const ROOMS: Record<string, (f: Frame) => void> = {
   BANK: bank,
   STABLE: stable,
   SHERIFF: sheriff,
-  HOTEL: hotel,
+  'GRAND HOTEL': hotel,
   BARBER: barber,
   TELEGRAPH: telegraph,
 }

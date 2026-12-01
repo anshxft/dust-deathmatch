@@ -122,7 +122,7 @@ const RAIL_Y = BOARDWALK_H + 0.85
  * rail out on the street. One-storey shops get a sloping lean-to roof; on two-storey ones the posts carry the balcony.
  */
 /** A Blender kit piece (public/models/kit/town.glb): where, facing out of the wall (yaw), and its x/y scale. */
-export type KitKind = 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney' | 'crate' | 'trough' | 'lamppost' | 'lantern' | 'well' | 'xbrace' | 'derrick' | 'mineset' | 'rail' | 'minecart'
+export type KitKind = 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney' | 'crate' | 'trough' | 'lamppost' | 'lantern' | 'well' | 'xbrace' | 'derrick' | 'mineset' | 'rail' | 'minecart' | 'balustrade'
 export type KitPiece = { kind: KitKind; pos: Vec3; yaw: number; sx: number; sy: number; sz?: number }
 /** Turns the kit's +z (out of the wall) to face out of each side. */
 const FACING: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
@@ -131,13 +131,18 @@ const piece = (kind: KitKind, pos: Vec3, side: Side, sx = 1, sy = 1): KitPiece =
 /** A porch post: base on the boardwalk, height to the beam, and whether its brackets run along x. */
 export type Post = { pos: Vec3; h: number; alongX: boolean }
 
-function porch(def: BuildingDef, side: Side, leans: Lean[], postsOut: Post[]): Solid[] {
+function porch(def: BuildingDef, side: Side, leans: Lean[], postsOut: Post[], pieces: KitPiece[]): Solid[] {
   const len = alongX(side) ? def.w : def.d
-  const postH = def.floors === 2 ? FLOOR_H - 0.2 - BOARDWALK_H : PORCH_H
+  const postH = def.floors >= 2 ? FLOOR_H - 0.2 - BOARDWALK_H : PORCH_H
   const out: Solid[] = []
   const n = Math.max(2, Math.round(len / POST_GAP) + 1)
   const posts = Array.from({ length: n }, (_, i) => -len / 2 + 0.2 + (i * (len - 0.4)) / (n - 1))
   for (const a of posts) postsOut.push({ pos: onSide(def, side, a, FRONTAGE_D - 0.1, BOARDWALK_H), h: postH, alongX: alongX(side) })
+  // upper balconies: posts standing on the balcony below carry the next one; turned balustrades round each deck
+  for (let f = 1; f < def.floors; f += 1) {
+    if (f + 1 < def.floors) for (const a of posts) postsOut.push({ pos: onSide(def, side, a, FRONTAGE_D - 0.1, f * FLOOR_H), h: FLOOR_H - 0.2, alongX: alongX(side) })
+    pieces.push(...balustrades(def, side, f * FLOOR_H))
+  }
   // railing between neighbouring posts, except where it would block a door
   const doorAt = def.doors.filter((d) => d.side === side).map((d) => d.at)
   for (let i = 0; i + 1 < posts.length; i += 1) {
@@ -157,6 +162,20 @@ function porch(def: BuildingDef, side: Side, leans: Lean[], postsOut: Post[]): S
     const depth = Math.hypot(FRONTAGE_D + 0.25, LEAN_DROP)
     leans.push({ pos: onSide(def, side, 0, (FRONTAGE_D + 0.25) / 2, BOARDWALK_H + PORCH_H + LEAN_DROP / 2), len: len + 0.5, depth, pitch, side })
   }
+  return out
+}
+
+/** Turned balustrade round a balcony deck at height `y`: the long run along the front and a short return at each end. */
+function balustrades(def: BuildingDef, side: Side, y: number): KitPiece[] {
+  const len = alongX(side) ? def.w : def.d
+  const out: KitPiece[] = []
+  const run = (from: number, to: number, at: (u: number) => Vec3, face: Side) => {
+    const n = Math.max(1, Math.round(to - from))
+    for (let i = 0; i < n; i += 1) out.push(piece('balustrade', at(from + ((i + 0.5) * (to - from)) / n), face, (to - from) / n))
+  }
+  run(-len / 2 + 0.1, len / 2 - 0.1, (u) => onSide(def, side, u, FRONTAGE_D - 0.05, y), side)
+  const across: Side = alongX(side) ? 'e' : 's' // kit +x then runs out from the wall
+  for (const end of [-1, 1]) run(0.15, FRONTAGE_D - 0.1, (v) => onSide(def, side, (end * (len - 0.1)) / 2, v, y), across)
   return out
 }
 
@@ -260,7 +279,7 @@ function trim(def: BuildingDef, pieces: KitPiece[]): Solid[] {
       out.push({ pos: onSide(def, side, (a + b) / 2, WALL_T / 2 + 0.05, 0.25), size: sized(side, b - a, 0.16, 0.5), color: STONE })
     }
     out.push({ pos: onSide(def, side, 0, WALL_T / 2 + 0.07, top - 0.12), size: sized(side, len + 0.5, 0.2, 0.24), color: TRIM })
-    if (def.floors === 2) out.push({ pos: onSide(def, side, 0, WALL_T / 2 + 0.04, FLOOR_H), size: sized(side, len + 0.1, 0.12, 0.18), color: TRIM })
+    for (let f = 1; f < def.floors; f += 1) out.push({ pos: onSide(def, side, 0, WALL_T / 2 + 0.04, f * FLOOR_H), size: sized(side, len + 0.1, 0.12, 0.18), color: TRIM })
   }
   for (const w of def.windows ?? []) {
     const y = w.floor * FLOOR_H + (WIN_SILL + WIN_TOP) / 2
@@ -298,7 +317,7 @@ export function townDetail(): TownDetailParts {
   const pieces: KitPiece[] = []
   const yawFor: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
   const shopFront = (def: BuildingDef, name: string, front: Side, i: number, rise: number) => {
-    boxes.push(...porch(def, front, leans, posts))
+    boxes.push(...porch(def, front, leans, posts, pieces))
     const ff = falseFront(def, front, i, FACADE_PAINT[i % FACADE_PAINT.length], rise)
     boxes.push(...ff.boxes)
     pieces.push(...ff.pieces)

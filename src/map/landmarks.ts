@@ -120,7 +120,7 @@ function siteParts() {
   // yard: stacked beams and a sawhorse (the stacks are cover)
   solids.push({ pos: [x0 - 2, 0.35, 66], size: [1.2, 0.7, 4.2], color: LUMBER }, { pos: [x0 - 2, 0.85, 66.3], size: [0.9, 0.3, 3.6], color: LUMBER })
   boxes.push({ pos: [cx, 0.75, z0 - 3], size: [1.6, 0.08, 0.12], color: LUMBER }, { pos: [cx - 0.7, 0.37, z0 - 3], size: [0.1, 0.74, 0.5], color: LUMBER }, { pos: [cx + 0.7, 0.37, z0 - 3], size: [0.1, 0.74, 0.5], color: LUMBER })
-  const signs: LandmarkSign[] = [{ pos: [cx, DECKS[0] + 1.6, z0 - 0.15], yaw: Math.PI, text: 'GRAND HOTEL - COMING SOON', w: 6 }]
+  const signs: LandmarkSign[] = [{ pos: [cx, DECKS[0] + 1.6, z0 - 0.15], yaw: Math.PI, text: 'HOTEL ANNEX - COMING SOON', w: 6 }]
   return { solids, hidden, boxes, pieces, signs }
 }
 

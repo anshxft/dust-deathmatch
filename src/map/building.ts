@@ -9,10 +9,10 @@ export type BuildingDef = {
   w: number
   /** size along z */
   d: number
-  floors: 1 | 2
+  floors: 1 | 2 | 3
   doors: Array<{ side: Side; at: number }>
   /** `tall` makes a door-height opening on that floor (e.g. onto a balcony) instead of a window. */
-  windows?: Array<{ side: Side; at: number; floor: 0 | 1; tall?: boolean }>
+  windows?: Array<{ side: Side; at: number; floor: 0 | 1 | 2; tall?: boolean }>
   color: string
 }
 
@@ -34,12 +34,12 @@ export function overlaps(a: { pos: Vec3; size: Vec3 }, b: { pos: Vec3; size: Vec
   return true
 }
 
-/** Solid-block stairs climbing `rise` metres, starting at (x, z) and running along dirZ. */
-export function stairs(x: number, z: number, dirZ: 1 | -1, rise: number, width: number, color: string): Solid[] {
+/** Solid-block stairs climbing `rise` metres from height `base`, starting at (x, z) and running along dirZ. */
+export function stairs(x: number, z: number, dirZ: 1 | -1, rise: number, width: number, color: string, base = 0): Solid[] {
   const count = Math.round(rise / STEP_RISE)
   return Array.from({ length: count }, (_, i) => {
     const h = (i + 1) * (rise / count)
-    return { pos: [x, h / 2, z + dirZ * (i + 0.5) * STEP_RUN], size: [width, h, STEP_RUN], color }
+    return { pos: [x, base + h / 2, z + dirZ * (i + 0.5) * STEP_RUN], size: [width, h, STEP_RUN], color }
   })
 }
 
@@ -113,7 +113,41 @@ export function buildBuilding(def: BuildingDef): Solid[] {
     const restD = def.z + innerD / 2 - holeZ1
     if (restD > 0.05) solids.push({ pos: [stairX, slabY, holeZ1 + restD / 2], size: [STAIR_W, 0.2, restD], color: '#7d6a52' })
   }
+  if (def.floors === 3) solids.push(...switchback(def))
   return solids
+}
+
+/**
+ * Three storeys: a switchback in two lanes along the inner west wall. The first flight climbs +z in the wall lane,
+ * the second turns back up -z in the lane beside it; each floor slab is open only over the flight that rises
+ * through it, so the landings at both turns are solid floor.
+ */
+function switchback(def: BuildingDef): Solid[] {
+  const innerW = def.w - WALL_T
+  const innerD = def.d - WALL_T
+  const z0 = def.z - innerD / 2 + 0.2
+  const z1 = z0 + (FLOOR_H / STEP_RISE) * STEP_RUN
+  const zBack = def.z + innerD / 2
+  const zFront = def.z - innerD / 2
+  const laneX = [0, 1].map((i) => def.x - innerW / 2 + STAIR_W * (i + 0.5))
+  const out: Solid[] = [
+    ...stairs(laneX[0], z0, 1, FLOOR_H, STAIR_W, '#8c7a62'),
+    ...stairs(laneX[1], z1, -1, FLOOR_H, STAIR_W, '#8c7a62', FLOOR_H),
+  ]
+  const restW = innerW - STAIR_W * 2
+  for (let f = 1; f < 3; f += 1) {
+    const y = f * FLOOR_H - 0.1
+    const slab = (x: number, w: number, za: number, zb: number) => out.push({ pos: [x, y, (za + zb) / 2], size: [w, 0.2, zb - za], color: '#7d6a52' })
+    slab(def.x - innerW / 2 + STAIR_W * 2 + restW / 2, restW, zFront, zBack)
+    laneX.forEach((x, lane) => {
+      if (lane !== f - 1) return slab(x, STAIR_W, zFront, zBack)
+      slab(x, STAIR_W, zFront, z0) // the stairwell over this floor's flight
+      slab(x, STAIR_W, z1, zBack)
+    })
+  }
+  // a rail on the top floor along the open stairwell, so nobody walks off into it
+  out.push({ pos: [laneX[1] + STAIR_W / 2 + 0.05, 2 * FLOOR_H + 0.5, (z0 + z1) / 2], size: [0.1, 1, z1 - z0], color: '#7a6248' })
+  return out
 }
 
 /** Depth of a shop's frontage (boardwalk below, balcony above) out from its front wall. */
@@ -121,7 +155,6 @@ export const FRONTAGE_D = 2.2
 /** Boardwalk deck height: low enough to step onto (autostep 0.4 m) and for bots to walk over. */
 export const BOARDWALK_H = 0.25
 const BOARDWALK = '#8c7a62'
-const RAIL = '#7a6248'
 
 /** Centre of a box hugging `side` of the building: `along` metres along it, `out` metres out from the wall face. */
 export function besideWall(def: BuildingDef, side: Side, along: number, out: number, y: number): Vec3 {
@@ -140,22 +173,30 @@ export function frontage(def: BuildingDef, front: Side): Solid[] {
   const len = alongX ? def.w : def.d
   const sized = (along: number, out: number, h: number): Vec3 => (alongX ? [along, h, out] : [out, h, along])
   const out: Solid[] = [{ pos: besideWall(def, front, 0, FRONTAGE_D / 2, BOARDWALK_H / 2), size: sized(len + 0.6, FRONTAGE_D, BOARDWALK_H), color: BOARDWALK }]
-  if (def.floors === 2) {
-    const deckY = FLOOR_H - 0.1
+  // a railed balcony on every upper floor; the rails collide but are drawn by the balustrade kit (detail.ts)
+  for (let f = 1; f < def.floors; f += 1) {
+    const deckY = f * FLOOR_H - 0.1
     out.push({ pos: besideWall(def, front, 0, FRONTAGE_D / 2, deckY), size: sized(len, FRONTAGE_D, 0.2), color: BOARDWALK })
-    const railY = FLOOR_H + 0.5
-    out.push({ pos: besideWall(def, front, 0, FRONTAGE_D - 0.05, railY), size: sized(len, 0.1, 1), color: RAIL })
-    for (const end of [-1, 1]) out.push({ pos: besideWall(def, front, (end * (len - 0.1)) / 2, FRONTAGE_D / 2, railY), size: sized(0.1, FRONTAGE_D, 1), color: RAIL })
+    const railY = f * FLOOR_H + 0.5
+    out.push({ pos: besideWall(def, front, 0, FRONTAGE_D - 0.05, railY), size: sized(len, 0.1, 1), color: HIDDEN_RAIL })
+    for (const end of [-1, 1]) out.push({ pos: besideWall(def, front, (end * (len - 0.1)) / 2, FRONTAGE_D / 2, railY), size: sized(0.1, FRONTAGE_D, 1), color: HIDDEN_RAIL })
   }
   return out
 }
 
+/** Colour of colliders that the town batches don't draw (something else shows them). */
+export const HIDDEN_RAIL = 'none'
+
 /** Footprint of a two-storey building's inner staircase (full height), or null. Furniture keeps out of it. */
 export function stairZone(def: BuildingDef): { pos: Vec3; size: Vec3 } | null {
-  if (def.floors !== 2) return null
+  if (def.floors === 1) return null
   const innerW = def.w - WALL_T
   const innerD = def.d - WALL_T
   const z0 = def.z - innerD / 2 + 0.2
   const z1 = z0 + (FLOOR_H / STEP_RISE) * STEP_RUN
-  return { pos: [def.x - innerW / 2 + STAIR_W / 2, FLOOR_H, (z0 + z1) / 2], size: [STAIR_W + 0.4, FLOOR_H * 2, z1 - z0 + 0.6] }
+  const lanes = def.floors === 3 ? 2 : 1
+  return {
+    pos: [def.x - innerW / 2 + (STAIR_W * lanes) / 2, (FLOOR_H * def.floors) / 2, (z0 + z1) / 2],
+    size: [STAIR_W * lanes + 0.4, FLOOR_H * def.floors, z1 - z0 + 0.6],
+  }
 }

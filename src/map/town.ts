@@ -25,7 +25,20 @@ const westRow: BuildingDef[] = [
 // East row faces the street through west-side doors; back doors open to the east alley.
 const eastRow: BuildingDef[] = [
   { x: 13, z: -28, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'w', at: 0 }, { side: 'e', at: 2 }], windows: [{ side: 'w', at: 3, floor: 0 }] }, // sheriff office
-  { x: 13, z: -10, w: 10, d: 14, floors: 2, color: WOOD, doors: [{ side: 'w', at: 0 }, { side: 'e', at: -3 }], windows: [{ side: 'w', at: -4, floor: 1 }, { side: 'w', at: 4, floor: 1 }, { side: 'w', at: 0, floor: 1, tall: true }, { side: 's', at: 0, floor: 1 }] }, // hotel (upstairs door onto the balcony)
+  // the Grand Hotel: three storeys, a switchback stair inside, a balcony on each upper floor over the boardwalk
+  {
+    x: 14, z: -10, w: 12, d: 16, floors: 3, color: WOOD,
+    doors: [{ side: 'w', at: 0 }, { side: 'e', at: -3 }],
+    windows: [
+      { side: 'w', at: -4.5, floor: 0 }, { side: 'w', at: 4.5, floor: 0 },
+      ...([1, 2] as const).flatMap((floor) => [
+        ...[-5.6, -2.8, 2.8, 5.6].map((at) => ({ side: 'w' as const, at, floor })),
+        { side: 'w' as const, at: 0, floor, tall: true },
+        ...[-3, 3].flatMap((at) => [{ side: 'n' as const, at, floor }, { side: 's' as const, at, floor }]),
+        ...[-4.5, 4.5].map((at) => ({ side: 'e' as const, at, floor })),
+      ]),
+    ],
+  },
   { x: 13, z: 8, w: 8, d: 8, floors: 1, color: WOOD_DARK, doors: [{ side: 'w', at: 0 }], windows: [{ side: 's', at: 0, floor: 0 }] }, // barber
   { x: 13, z: 24, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'w', at: -2 }, { side: 'n', at: 0 }], windows: [{ side: 'w', at: 2, floor: 0 }] }, // telegraph
 ]
@@ -76,7 +89,7 @@ function streetCover(): Solid[] {
 /** Street-facing buildings with their sign names (west row then east row). */
 export const TOWN_BUILDINGS: Array<{ def: BuildingDef; name: string; front: 'e' | 'w' }> = [
   ...['SALOON', 'GENERAL STORE', 'BANK', 'STABLE'].map((name, i) => ({ def: westRow[i], name, front: 'e' as const })),
-  ...['SHERIFF', 'HOTEL', 'BARBER', 'TELEGRAPH'].map((name, i) => ({ def: eastRow[i], name, front: 'w' as const })),
+  ...['SHERIFF', 'GRAND HOTEL', 'BARBER', 'TELEGRAPH'].map((name, i) => ({ def: eastRow[i], name, front: 'w' as const })),
 ]
 
 const DISTRICTS = buildDistricts()
