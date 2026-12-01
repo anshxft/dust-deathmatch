@@ -1,5 +1,6 @@
 import type { Vec3 } from './building'
 import { TOWN_BOUNDS, TOWN_SOLIDS, TOWN_SPAWNS } from './town'
+import { inMesaZone } from './mesa'
 
 /**
  * Ground clutter that makes the desert floor read as real ground instead of flat sand: small stones and tufts of
@@ -19,6 +20,7 @@ function rng(seed: number) {
 
 function clearAt(x: number, z: number, margin: number): boolean {
   if (Math.abs(x) < 3.5) return false // the worn middle of the main street stays bare
+  if (inMesaZone(x, z, 0)) return false
   for (const s of TOWN_SOLIDS) {
     if (Math.abs(x - s.pos[0]) < s.size[0] / 2 + margin && Math.abs(z - s.pos[2]) < s.size[2] / 2 + margin) return false
   }

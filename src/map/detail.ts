@@ -2,6 +2,7 @@ import { BOARDWALK_H, DOOR_W, FLOOR_H, FRONTAGE_D, WALL_T, WIN_SILL, WIN_TOP, WI
 import { DISTRICT_BUILDINGS, DISTRICT_NAMED, LANDMARKS, TOWN_BUILDINGS } from './town'
 import { batwings, hasInterior, interior } from './interiors'
 import { streetProps } from './street'
+import { minePieces } from './mesa'
 
 /** Decorative-only geometry (no colliders): porches, frames, fences. Colours pick the texture via surfaceFor. */
 export type Roof = { pos: Vec3; w: number; d: number; rise: number; alongX: boolean }
@@ -121,7 +122,7 @@ const RAIL_Y = BOARDWALK_H + 0.85
  * rail out on the street. One-storey shops get a sloping lean-to roof; on two-storey ones the posts carry the balcony.
  */
 /** A Blender kit piece (public/models/kit/town.glb): where, facing out of the wall (yaw), and its x/y scale. */
-export type KitKind = 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney' | 'crate' | 'trough' | 'lamppost' | 'lantern' | 'well' | 'xbrace' | 'derrick'
+export type KitKind = 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney' | 'crate' | 'trough' | 'lamppost' | 'lantern' | 'well' | 'xbrace' | 'derrick' | 'mineset' | 'rail' | 'minecart'
 export type KitPiece = { kind: KitKind; pos: Vec3; yaw: number; sx: number; sy: number; sz?: number }
 /** Turns the kit's +z (out of the wall) to face out of each side. */
 const FACING: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
@@ -360,7 +361,7 @@ export function townDetail(): TownDetailParts {
   const street = streetProps()
   boxes.push(...street.boxes)
   lamps.push(...street.lamps)
-  pieces.push(...street.pieces, ...LANDMARKS.pieces)
+  pieces.push(...street.pieces, ...LANDMARKS.pieces, ...minePieces())
   // every lamp, street or indoor, is the Blender lantern
   pieces.push(...lamps.map((p): KitPiece => ({ kind: 'lantern', pos: p, yaw: 0, sx: 1, sy: 1 })))
   boxes.push(...LANDMARKS.boxes)

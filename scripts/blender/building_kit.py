@@ -478,7 +478,7 @@ def cornice_bracket():
 
 def openings():
     reset()
-    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown(), *props(), *site_pieces()]
+    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown(), *props(), *site_pieces(), *mine_pieces()]
     for o in bpy.data.objects:
         o.select_set(o in pieces)
     path = os.path.join(GAME, 'public', 'models', 'kit', 'town.glb')
@@ -916,6 +916,49 @@ def site_pieces():
     wood += [box(f'dk_load{i}', 2.4, 4.8, -0.25 + i * 0.17, -0.1 + i * 0.17, 1.05, 1.2, 0.006) for i in range(3)]
     rope.append(cyl('dk_sling', 0.01, 1.2, 1.45, x=3.6, verts=6))
     return xbrace, join(wood, 'derrick'), join(rope, 'derrick_rope')
+
+
+def mine_pieces():
+    """Silver-mine timber for the adits in the mesa (tunnel 3.2 m wide, 3.4 m high; axis along +x):
+    a set of ground sills, two battered posts, a cap with lagging boards over it; a 2 m length of narrow-gauge track
+    on sleepers; and an ore cart on its wheels, half full."""
+    w, h = 3.2, 3.4
+    post_h = h - 0.9
+    sets = [box('ms_sill', -0.12, 0.12, -w / 2 + 0.15, w / 2 - 0.15, 0.0, 0.14, 0.01)]
+    for side in (-1, 1):
+        p = box(f'ms_post{side}', -0.11, 0.11, -0.11, 0.11, 0.0, post_h, 0.012)
+        p.rotation_euler = (side * math.radians(-6), 0, 0)  # battered: leaning in a little at the top
+        p.location = (0, side * (w / 2 - 0.35), 0.05)
+        apply_tf(p)
+        sets.append(p)
+    sets.append(box('ms_cap', -0.13, 0.13, -w / 2 + 0.15, w / 2 - 0.15, post_h, post_h + 0.24, 0.012))
+    for k in range(-3, 4):
+        sets.append(box(f'ms_lag{k}', -0.6, 0.6, k * 0.4 - 0.17, k * 0.4 + 0.17, post_h + 0.24, post_h + 0.29, 0.006))
+    mineset = join(sets, 'mine_set')
+    ties = [box(f'rt{k}', k * 0.5 - 0.06 - 0.75, k * 0.5 + 0.06 - 0.75, -0.42, 0.42, 0.0, 0.06, 0.006) for k in range(4)]
+    rails = [box(f'rr{s}', -1.0, 1.0, s * 0.3 - 0.022, s * 0.3 + 0.022, 0.06, 0.12, 0.003) for s in (-1, 1)]
+    rail_wood = join(ties, 'rail_ties')
+    rail_iron = join(rails, 'rail_iron')
+    tub = []
+    tub.append(box('mc_floor', -0.6, 0.6, -0.38, 0.38, 0.28, 0.33, 0.006))
+    for x0, x1, y0, y1 in ((-0.62, 0.62, -0.4, -0.36), (-0.62, 0.62, 0.36, 0.4), (-0.62, -0.58, -0.4, 0.4), (0.58, 0.62, -0.4, 0.4)):
+        tub.append(box('mc_side', x0, x1, y0, y1, 0.28, 0.9, 0.006))
+    iron = [box(f'mc_band{x}', x - 0.03, x + 0.03, -0.41, 0.41, 0.84, 0.9, 0.003) for x in (-0.62, 0.62)]
+    for x in (-0.4, 0.4):
+        for s in (-1, 1):
+            wh = cyl(f'mc_wheel{x}{s}', 0.16, -0.025, 0.025, verts=14)
+            wh.rotation_euler = (math.pi / 2, 0, 0)
+            wh.location = (x, s * 0.3, 0.16)
+            apply_tf(wh)
+            iron.append(wh)
+    # silver ore heaped in the tub: a squashed lumpy dome
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.5, location=(0, 0, 0.82))
+    ore = bpy.context.active_object
+    ore.scale = (1.1, 0.7, 0.32)
+    apply_tf(ore)
+    for v in ore.data.vertices:
+        v.co.z += 0.03 * math.sin(v.co.x * 23 + v.co.y * 17)
+    return mineset, rail_wood, rail_iron, join(tub, 'minecart_wood'), join(iron, 'minecart_iron'), join([ore], 'minecart_ore')
 
 
 if '--siding' in ARGS:

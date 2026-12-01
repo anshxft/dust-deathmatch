@@ -1,4 +1,5 @@
 import { buildBuilding, stairs, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
+import { inMesaZone } from './mesa'
 
 /**
  * Outer districts around the core town: a 9×9 lattice of 16 m blocks with 6 m streets.
@@ -33,6 +34,7 @@ export function isReserved(cx: number, cz: number): boolean {
   if (cx === -44 && (cz === -22 || cz === 0)) return true // windmill yard
   if (cx === 88) return true // train line
   if (cx === -22 && cz === 66) return true // hotel construction site (landmarks.ts)
+  if (cx <= -66 && cz >= 66) return true // the mesa and its mine (mesa.ts)
   return false
 }
 
@@ -175,6 +177,6 @@ export function buildDistricts(seed = 7): { solids: Solid[]; buildings: Building
       if (layout.named && named.length < SHOP_NAMES.length) named.push({ def: placed[0], name: SHOP_NAMES[named.length], front: placed[0].doors[0].side })
     }
   }
-  solids.push(...trainLine(), ...barricades(r))
+  solids.push(...trainLine(), ...barricades(r).filter((b) => !inMesaZone(b.pos[0], b.pos[2], 0)))
   return { solids, buildings, named }
 }

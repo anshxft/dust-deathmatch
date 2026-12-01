@@ -2,6 +2,7 @@ import { CRATE_SPOTS } from '../game/crateSpots'
 import { buildBuilding, frontage, stairs, type BuildingDef, type Solid, type Vec3 } from './building'
 import { buildDistricts } from './districts'
 import { landmarks } from './landmarks'
+import { inMesaZone } from './mesa'
 
 /** Grey-box western town. North = -z, south = +z. Main street runs N–S along x = 0. */
 
@@ -125,6 +126,7 @@ function cacti(): Solid[] {
   const out: Solid[] = []
   const clear = (x: number, z: number) =>
     Math.abs(x) > 9 &&
+    !inMesaZone(x, z) &&
     BASE_SOLIDS.every((s) => Math.abs(x - s.pos[0]) > s.size[0] / 2 + 2.2 || Math.abs(z - s.pos[2]) > s.size[2] / 2 + 2.2) &&
     out.every((c) => Math.hypot(x - c.pos[0], z - c.pos[2]) > 12) &&
     [...TOWN_SPAWNS.map((p) => p.pos), ...CRATE_SPOTS].every((p) => Math.hypot(x - p[0], z - p[2]) > 4)

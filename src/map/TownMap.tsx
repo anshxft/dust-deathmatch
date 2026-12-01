@@ -7,6 +7,7 @@ import { TownDetail, BARREL, isCrate, isTrough, isWagon, isWell } from './TownDe
 import { surfaceFor, useSurfaceMaterial } from './materials'
 import { isPenetrable } from '../weapons/wallbang'
 import { terrainHeight } from './terrain'
+import { Mesa } from './MesaRock'
 
 const GROUND_SIZE = 900
 const GROUND_SEGS = 150
@@ -86,6 +87,7 @@ export function TownMap() {
           <CuboidCollider key={`b${i}`} args={[s.size[0] / 2, s.size[1] / 2, s.size[2] / 2]} position={s.pos} />
         ))}
       </RigidBody>
+      <Mesa />
       <mesh geometry={groundGeo} receiveShadow name="ground">
         <primitive object={sand} attach="material" />
       </mesh>

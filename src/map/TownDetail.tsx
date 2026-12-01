@@ -67,9 +67,12 @@ const KIT_MESH: Record<KitKind, string[]> = {
   well: ['well_stone', 'well_wood', 'well_roof', 'well_iron'],
   xbrace: ['xbrace'],
   derrick: ['derrick', 'derrick_rope'],
+  mineset: ['mine_set'],
+  rail: ['rail_ties', 'rail_iron'],
+  minecart: ['minecart_wood', 'minecart_iron', 'minecart_ore'],
 }
 /** Kinds that cast shadows (small trim never shows one at range). */
-const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'xbrace', 'derrick'])
+const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'xbrace', 'derrick', 'mineset', 'minecart'])
 const tintOf = (c: string) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.55).getHexString()
 
 /** Every kit piece of the town: one instanced draw per mesh, painted like the trim it replaced. */
@@ -112,6 +115,12 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
       xbrace: lumber,
       derrick: lumber,
       derrick_rope: iron,
+      mine_set: troughWood,
+      rail_ties: troughWood,
+      rail_iron: iron,
+      minecart_wood: crateWood,
+      minecart_iron: iron,
+      minecart_ore: stone,
     }
     const matFor = (mesh: string) => byMesh[mesh] ?? trim
     const m = new THREE.Matrix4()
