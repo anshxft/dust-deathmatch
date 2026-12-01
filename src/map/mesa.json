@@ -1,14 +1,17 @@
 {
-  "center": [-80, 80],
-  "radius": 15.5,
-  "height": 13,
-  "tunnelWidth": 3.2,
-  "tunnelHeight": 3.4,
+  "center": [-90, 90],
+  "radius": 24,
+  "height": 28,
+  "cliffBand": 3,
+  "talusTop": 11,
+  "talusSlope": 32,
+  "tunnelWidth": 4.2,
+  "tunnelHeight": 4.4,
   "tunnels": [
-    { "name": "east adit", "points": [[-55, 80], [-70, 80], [-80, 80]] },
-    { "name": "north adit", "points": [[-80, 80], [-82, 70], [-80, 56]] },
-    { "name": "ore gallery", "points": [[-80, 80], [-86, 86], [-88, 88.5]] }
+    { "name": "east adit", "points": [[-45, 72], [-58, 74], [-70, 77], [-78.7, 78.7]] },
+    { "name": "south adit", "points": [[-70, 45], [-72, 58], [-76, 70], [-78.7, 78.7]] },
+    { "name": "ore gallery", "points": [[-78.7, 78.7], [-86, 84], [-92, 92]] }
   ],
-  "chamber": { "center": [-80, 80], "radius": 6, "height": 5.5 },
-  "trail": { "fromDeg": 25, "toDeg": 215, "width": 2.6, "inset": 1.6 }
+  "chamber": { "center": [-78.7, 78.7], "radius": 11, "height": 9 },
+  "trail": { "fromDeg": -105, "toDeg": 15, "width": 3.0 }
 }

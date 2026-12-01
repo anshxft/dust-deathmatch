@@ -1,5 +1,5 @@
 import { CRATE_SPOTS } from '../game/crateSpots'
-import { buildBuilding, frontage, stairs, type BuildingDef, type Solid, type Vec3 } from './building'
+import { buildBuilding, frontage, overlaps, stairs, type BuildingDef, type Solid, type Vec3 } from './building'
 import { buildDistricts } from './districts'
 import { landmarks } from './landmarks'
 import { inLandmarkZone } from './zones'
@@ -119,6 +119,40 @@ export const TOWN_BARRIERS: Solid[] = (() => {
   ]
 })()
 
+const Y = 1.0
+export const TOWN_SPAWNS: Array<{ pos: Vec3; yaw: number }> = [
+  { pos: [0, Y, -32], yaw: Math.PI },
+  { pos: [0, Y, 20], yaw: 0 },
+  { pos: [0, Y, 52], yaw: 0 },
+  { pos: [-21, Y, -40], yaw: Math.PI },
+  { pos: [-21, Y, -5], yaw: 0 },
+  { pos: [-21, Y, 32], yaw: 0 },
+  { pos: [21, Y, -40], yaw: Math.PI },
+  { pos: [21, Y, 0], yaw: 0 },
+  { pos: [21, Y, 34], yaw: 0 },
+  { pos: [-45, Y, 12], yaw: Math.PI / 2 },
+  { pos: [-48, Y, -32], yaw: Math.PI / 2 },
+  { pos: [30, Y, -48], yaw: -Math.PI / 2 },
+  { pos: [32, Y, 30], yaw: -Math.PI / 2 },
+  { pos: [-14, Y, 50], yaw: 0 },
+  // outer districts: street intersections
+  { pos: [-77, Y, -77], yaw: -Math.PI / 4 },
+  { pos: [-77, Y, -11], yaw: Math.PI / 2 },
+  { pos: [-77, Y, 33], yaw: Math.PI / 2 }, // (the mesa's talus covers -77, 55 and -55, 77)
+  { pos: [-33, Y, 77], yaw: 0 },
+  { pos: [0, Y, -88], yaw: Math.PI },
+  { pos: [0, Y, 88], yaw: 0 },
+  { pos: [33, Y, -66], yaw: Math.PI },
+  { pos: [55, Y, -33], yaw: -Math.PI / 2 },
+  { pos: [55, Y, 33], yaw: -Math.PI / 2 },
+  { pos: [33, Y, 77], yaw: 0 },
+  { pos: [-33, Y, -77], yaw: Math.PI },
+  { pos: [77, Y, -77], yaw: -Math.PI / 2 },
+]
+
+/** District props (barricades, fences, carts) never stand where a player spawns. */
+const clearOfSpawns = (s: Solid) => !TOWN_SPAWNS.some(({ pos }) => overlaps(s, { pos: [pos[0], 0.95, pos[2]], size: [1.2, 1.8, 1.2] }))
+
 const BASE_SOLIDS: Solid[] = [
   ...westRow.flatMap(buildBuilding),
   ...eastRow.flatMap(buildBuilding),
@@ -132,7 +166,7 @@ const BASE_SOLIDS: Solid[] = [
   ...waterTower(),
   ...windmillYard(),
   ...streetCover(),
-  ...DISTRICTS.solids,
+  ...DISTRICTS.solids.filter(clearOfSpawns),
 ]
 
 export const CACTUS = '#4f6b3a'
@@ -162,36 +196,6 @@ function cacti(): Solid[] {
 
 export const TOWN_SOLIDS: Solid[] = [...BASE_SOLIDS]
 
-const Y = 1.0
-export const TOWN_SPAWNS: Array<{ pos: Vec3; yaw: number }> = [
-  { pos: [0, Y, -32], yaw: Math.PI },
-  { pos: [0, Y, 20], yaw: 0 },
-  { pos: [0, Y, 52], yaw: 0 },
-  { pos: [-21, Y, -40], yaw: Math.PI },
-  { pos: [-21, Y, -5], yaw: 0 },
-  { pos: [-21, Y, 32], yaw: 0 },
-  { pos: [21, Y, -40], yaw: Math.PI },
-  { pos: [21, Y, 0], yaw: 0 },
-  { pos: [21, Y, 34], yaw: 0 },
-  { pos: [-45, Y, 12], yaw: Math.PI / 2 },
-  { pos: [-48, Y, -32], yaw: Math.PI / 2 },
-  { pos: [30, Y, -48], yaw: -Math.PI / 2 },
-  { pos: [32, Y, 30], yaw: -Math.PI / 2 },
-  { pos: [-14, Y, 50], yaw: 0 },
-  // outer districts: street intersections
-  { pos: [-77, Y, -77], yaw: -Math.PI / 4 },
-  { pos: [-77, Y, -11], yaw: Math.PI / 2 },
-  { pos: [-77, Y, 55], yaw: Math.PI / 2 },
-  { pos: [-55, Y, 77], yaw: 0 },
-  { pos: [0, Y, -88], yaw: Math.PI },
-  { pos: [0, Y, 88], yaw: 0 },
-  { pos: [33, Y, -66], yaw: Math.PI },
-  { pos: [55, Y, -33], yaw: -Math.PI / 2 },
-  { pos: [55, Y, 33], yaw: -Math.PI / 2 },
-  { pos: [33, Y, 77], yaw: 0 },
-  { pos: [-33, Y, -77], yaw: Math.PI },
-  { pos: [77, Y, -77], yaw: -Math.PI / 2 },
-]
 
 // after TOWN_SPAWNS so cacti can keep clear of them
 TOWN_SOLIDS.push(...cacti())

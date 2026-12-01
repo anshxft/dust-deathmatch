@@ -1,5 +1,6 @@
 import { buildBuilding, HIDDEN, stairs, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
 import { inLandmarkZone } from './zones'
+import { inMesaZone } from './mesa'
 
 /**
  * Outer districts around the core town: a 9×9 lattice of 16 m blocks with 6 m streets.
@@ -34,7 +35,7 @@ export function isReserved(cx: number, cz: number): boolean {
   if (cx === -44 && (cz === -22 || cz === 0)) return true // windmill yard
   if (cx === 88) return true // train line
   if (cx === -22 && cz === 66) return true // hotel construction site (landmarks.ts)
-  if (cx <= -66 && cz >= 66) return true // the mesa and its mine (mesa.ts)
+  if (inMesaZone(cx, cz, 12)) return true // the mesa, its talus and the mine portals (mesa.ts)
   if (cx === -44 && cz === 22) return true // the hay barn (barn.ts)
   if (cx === -22 && cz === -66) return true // Boot Hill graveyard (graveyard.ts)
   return false
