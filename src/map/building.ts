@@ -43,10 +43,10 @@ export function stairs(x: number, z: number, dirZ: 1 | -1, rise: number, width: 
   })
 }
 
-type Opening = { at: number; width: number; y0: number; y1: number }
+export type Opening = { at: number; width: number; y0: number; y1: number }
 
 /** One wall band along a side, split around openings. */
-function wallBand(
+export function wallBand(
   length: number,
   bandY0: number,
   bandY1: number,
@@ -178,14 +178,14 @@ export function frontage(def: BuildingDef, front: Side): Solid[] {
     const deckY = f * FLOOR_H - 0.1
     out.push({ pos: besideWall(def, front, 0, FRONTAGE_D / 2, deckY), size: sized(len, FRONTAGE_D, 0.2), color: BOARDWALK })
     const railY = f * FLOOR_H + 0.5
-    out.push({ pos: besideWall(def, front, 0, FRONTAGE_D - 0.05, railY), size: sized(len, 0.1, 1), color: HIDDEN_RAIL })
-    for (const end of [-1, 1]) out.push({ pos: besideWall(def, front, (end * (len - 0.1)) / 2, FRONTAGE_D / 2, railY), size: sized(0.1, FRONTAGE_D, 1), color: HIDDEN_RAIL })
+    out.push({ pos: besideWall(def, front, 0, FRONTAGE_D - 0.05, railY), size: sized(len, 0.1, 1), color: HIDDEN })
+    for (const end of [-1, 1]) out.push({ pos: besideWall(def, front, (end * (len - 0.1)) / 2, FRONTAGE_D / 2, railY), size: sized(0.1, FRONTAGE_D, 1), color: HIDDEN })
   }
   return out
 }
 
 /** Colour of colliders that the town batches don't draw (something else shows them). */
-export const HIDDEN_RAIL = 'none'
+export const HIDDEN = 'none'
 
 /** Footprint of a two-storey building's inner staircase (full height), or null. Furniture keeps out of it. */
 export function stairZone(def: BuildingDef): { pos: Vec3; size: Vec3 } | null {

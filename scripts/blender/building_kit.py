@@ -476,9 +476,16 @@ def cornice_bracket():
     return join([ob], 'cornice_bracket')
 
 
+def landmark_pieces():
+    """Barn, hay bale and bank vault (kit_landmarks.py), modelled from the game's own layout files."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import kit_landmarks
+    return kit_landmarks.pieces(sys.modules[__name__])
+
+
 def openings():
     reset()
-    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown(), *props(), *site_pieces(), *mine_pieces(), balustrade()]
+    pieces = [window_casing(), window_sash(), door_casing(), *shutter(), cornice(), cornice_bracket(), *chimney_crown(), *props(), *site_pieces(), *mine_pieces(), balustrade(), *landmark_pieces()]
     for o in bpy.data.objects:
         o.select_set(o in pieces)
     path = os.path.join(GAME, 'public', 'models', 'kit', 'town.glb')

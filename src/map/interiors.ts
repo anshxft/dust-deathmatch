@@ -1,3 +1,4 @@
+import { VAULT_ROOM } from './vault'
 import { besideWall, DOOR_W, FLOOR_H, overlaps, stairZone, WALL_T, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
 
 /**
@@ -97,14 +98,13 @@ function store(f: Frame) {
 
 function bank(f: Frame) {
   const { len, depth } = f
-  const v = depth * 0.5
-  // teller counter across the room with brass bars on top, a gap at one end to get behind it
+  const v = 2.8
+  // teller counter across the room with brass bars on top, a gap at one end to get behind it to the vault
   f.put(-0.8, v, 0.55, len - 2.2, 0.6, 1.1, DARK)
   for (let u = -len / 2 + 0.5; u < len / 2 - 2.1; u += 0.3) f.put(u, v, 1.55, 0.04, 0.04, 0.9, BRASS)
   f.put(-0.8, v, 2.02, len - 2.2, 0.08, 0.06, BRASS)
-  // the vault: a heavy iron safe in the back corner with a wheel on its door
-  f.put(len / 2 - 1.3, depth - 1.1, 1.1, 2, 1.6, 2.2, IRON)
-  f.put(len / 2 - 1.3, depth - 1.95, 1.2, 0.7, 0.06, 0.7, BRASS)
+  // the walk-in vault stands in the back corner (vault.ts); a lamp inside it
+  f.lamp(len / 2 - VAULT_ROOM.u / 2, depth - VAULT_ROOM.v / 2, 2.25)
   f.put(-len / 4, depth - 1.2, 0.4, 1.6, 0.8, 0.8, WOOD) // manager's desk
   f.lamp(0, depth * 0.3, FLOOR_H - 0.55)
 }

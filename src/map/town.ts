@@ -3,6 +3,8 @@ import { buildBuilding, frontage, stairs, type BuildingDef, type Solid, type Vec
 import { buildDistricts } from './districts'
 import { landmarks } from './landmarks'
 import { inMesaZone } from './mesa'
+import { BARN_BALES, BARN_HIDDEN, inBarnYard } from './barn'
+import { vaultParts } from './vault'
 
 /** Grey-box western town. North = -z, south = +z. Main street runs N–S along x = 0. */
 
@@ -111,6 +113,8 @@ export const TOWN_BARRIERS: Solid[] = (() => {
     box([0, h / 2, maxZ + 1], [len, h, 2], 'none'),
     // invisible stair ramps under the construction site's open scaffold treads
     ...LANDMARKS.hidden,
+    // the barn shell: its walls, roof and loft are drawn by the Blender model
+    ...BARN_HIDDEN,
   ]
 })()
 
@@ -122,6 +126,8 @@ const BASE_SOLIDS: Solid[] = [
   ...eastRow.flatMap((d) => frontage(d, 'w')),
   ...DISTRICTS.named.flatMap((n) => frontage(n.def, n.front)),
   ...LANDMARKS.solids,
+  ...BARN_BALES,
+  ...vaultParts(westRow[2], 'e').solids, // the bank's walk-in vault (drawn by its Blender model)
   ...waterTower(),
   ...windmillYard(),
   ...streetCover(),
@@ -140,6 +146,7 @@ function cacti(): Solid[] {
   const clear = (x: number, z: number) =>
     Math.abs(x) > 9 &&
     !inMesaZone(x, z) &&
+    !inBarnYard(x, z) &&
     BASE_SOLIDS.every((s) => Math.abs(x - s.pos[0]) > s.size[0] / 2 + 2.2 || Math.abs(z - s.pos[2]) > s.size[2] / 2 + 2.2) &&
     out.every((c) => Math.hypot(x - c.pos[0], z - c.pos[2]) > 12) &&
     [...TOWN_SPAWNS.map((p) => p.pos), ...CRATE_SPOTS].every((p) => Math.hypot(x - p[0], z - p[2]) > 4)

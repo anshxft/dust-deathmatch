@@ -71,9 +71,12 @@ const KIT_MESH: Record<KitKind, string[]> = {
   rail: ['rail_ties', 'rail_iron'],
   minecart: ['minecart_wood', 'minecart_iron', 'minecart_ore'],
   balustrade: ['balustrade'],
+  barn: ['barn_walls', 'barn_trim', 'barn_roof', 'barn_frame', 'barn_stone', 'barn_iron', 'barn_hay'],
+  haybale: ['haybale', 'haybale_twine'],
+  vault: ['vault_steel', 'vault_brass', 'vault_gold', 'vault_sacks'],
 }
 /** Kinds that cast shadows (small trim never shows one at range). */
-const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'xbrace', 'derrick', 'mineset', 'minecart', 'balustrade'])
+const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'xbrace', 'derrick', 'mineset', 'minecart', 'balustrade', 'barn', 'haybale', 'vault'])
 const tintOf = (c: string) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.55).getHexString()
 
 /** Every kit piece of the town: one instanced draw per mesh, painted like the trim it replaced. */
@@ -89,10 +92,18 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
   const stone = useSurfaceMaterial('rock', '#d6c8b4')
   const roofWood = useSurfaceMaterial('planks', tintOf('#5e4a38'))
   const lumber = useSurfaceMaterial('lumber')
+  const barnRed = useSurfaceMaterial('planks', '#e0806a')
+  const cream = useSurfaceMaterial('planks', '#f4eedc')
+  const shingles = useSurfaceMaterial('planks', '#8a847a')
+  const hay = useSurfaceMaterial('lumber', '#f2d27a')
+  const sacking = useSurfaceMaterial('plaster', '#cdb894')
   const special = useMemo(
     () => ({
       water: new THREE.MeshStandardMaterial({ color: '#23302c', roughness: 0.06, metalness: 0.2, envMapIntensity: 1.2 }),
       glow: new THREE.MeshStandardMaterial({ color: '#ffd08a', emissive: '#ffb347', emissiveIntensity: 2.2, roughness: 0.3, transparent: true, opacity: 0.92 }),
+      steel: new THREE.MeshStandardMaterial({ color: '#5c6066', metalness: 0.85, roughness: 0.38 }),
+      brass: new THREE.MeshStandardMaterial({ color: '#c9a04a', metalness: 1, roughness: 0.3 }),
+      gold: new THREE.MeshStandardMaterial({ color: '#e8b830', metalness: 1, roughness: 0.22 }),
     }),
     [],
   )
@@ -116,6 +127,19 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
       xbrace: lumber,
       derrick: lumber,
       derrick_rope: iron,
+      barn_walls: barnRed,
+      barn_trim: cream,
+      barn_roof: shingles,
+      barn_frame: lumber,
+      barn_stone: stone,
+      barn_iron: iron,
+      barn_hay: hay,
+      haybale: hay,
+      haybale_twine: troughWood,
+      vault_steel: special.steel,
+      vault_brass: special.brass,
+      vault_gold: special.gold,
+      vault_sacks: sacking,
       mine_set: troughWood,
       rail_ties: troughWood,
       rail_iron: iron,
