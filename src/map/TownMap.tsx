@@ -9,6 +9,7 @@ import { isPenetrable } from '../weapons/wallbang'
 import { terrainHeight } from './terrain'
 import { Mesa } from './MesaRock'
 import { isBale } from './barn'
+import { isIronFence, isWoodFence } from './fences'
 
 const GROUND_SIZE = 900
 const GROUND_SEGS = 150
@@ -60,7 +61,7 @@ export function TownMap() {
   const batches = useMemo(() => {
     const byColor = new Map<string, Solid[]>()
     // barrels, cacti and wagons render as models in TownDetail; their box colliders stay
-    TOWN_SOLIDS.filter((s) => s.color !== HIDDEN && !isBale(s) && s.color !== BARREL && s.color !== CACTUS && !isWagon(s) && !isCrate(s) && !isTrough(s) && !isWell(s)).forEach((s) => byColor.set(s.color, [...(byColor.get(s.color) ?? []), s]))
+    TOWN_SOLIDS.filter((s) => s.color !== HIDDEN && !isBale(s) && !isWoodFence(s) && !isIronFence(s) && s.color !== BARREL && s.color !== CACTUS && !isWagon(s) && !isCrate(s) && !isTrough(s) && !isWell(s)).forEach((s) => byColor.set(s.color, [...(byColor.get(s.color) ?? []), s]))
     return [...byColor.entries()]
   }, [])
   // ground runs well into the dust storm so its floor never ends in view

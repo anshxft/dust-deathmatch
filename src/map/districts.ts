@@ -1,6 +1,5 @@
-import { buildBuilding, stairs, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
-import { inMesaZone } from './mesa'
-import { inBarnYard } from './barn'
+import { buildBuilding, HIDDEN, stairs, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
+import { inLandmarkZone } from './zones'
 
 /**
  * Outer districts around the core town: a 9×9 lattice of 16 m blocks with 6 m streets.
@@ -37,6 +36,7 @@ export function isReserved(cx: number, cz: number): boolean {
   if (cx === -22 && cz === 66) return true // hotel construction site (landmarks.ts)
   if (cx <= -66 && cz >= 66) return true // the mesa and its mine (mesa.ts)
   if (cx === -44 && cz === 22) return true // the hay barn (barn.ts)
+  if (cx === -22 && cz === -66) return true // Boot Hill graveyard (graveyard.ts)
   return false
 }
 
@@ -129,12 +129,17 @@ const SHOP_NAMES = ['ASSAYER', 'GUNSMITH', 'UNDERTAKER', 'BLACKSMITH', 'CHAPEL',
 
 export type NamedBuilding = { def: BuildingDef; name: string; front: Side }
 
+/** Boxcars on the siding by the platform (their centres). */
+export const BOXCAR_X = 90
+export const BOXCAR_Z = [-32, -12, 22]
+
 function trainLine(): Solid[] {
   const x = 84
   const out: Solid[] = [box([x, 0.5, 0], [4, 1, 80], '#9a8670')] // platform
   out.push(...stairs(x, 41.5, -1, 1, 3, '#9a8670'), ...stairs(x, -41.5, 1, 1, 3, '#9a8670'))
   out.push(box([x, 2.1, -20], [3, 2.2, 6], WOOD)) // ticket booth on the platform
-  out.push(box([90, 1.9, -32], [3, 3.8, 12], '#6e4b33'), box([90, 1.9, -12], [3, 3.8, 12], '#5f5045'), box([90, 1.9, 22], [3, 3.8, 12], '#6e4b33'))
+  // boxcars standing on the track: colliders here, drawn by the Blender boxcar (detail.ts)
+  out.push(...BOXCAR_Z.map((z) => box([BOXCAR_X, 1.9, z], [3, 3.8, 12], HIDDEN)))
   // rails stay under body height so they never block movement
   out.push(box([89, 0.04, 0], [0.2, 0.08, 198], '#4a4038'), box([91, 0.04, 0], [0.2, 0.08, 198], '#4a4038'))
   out.push(...crate(80, -60, 2), ...crate(81.2, -60), barrel(80, 58), barrel(80.9, 58.6), wagon(95, 62))
@@ -179,6 +184,6 @@ export function buildDistricts(seed = 7): { solids: Solid[]; buildings: Building
       if (layout.named && named.length < SHOP_NAMES.length) named.push({ def: placed[0], name: SHOP_NAMES[named.length], front: placed[0].doors[0].side })
     }
   }
-  solids.push(...trainLine(), ...barricades(r).filter((b) => !inMesaZone(b.pos[0], b.pos[2], 0) && !inBarnYard(b.pos[0], b.pos[2], 1)))
+  solids.push(...trainLine(), ...barricades(r).filter((b) => !inLandmarkZone(b.pos[0], b.pos[2], 1)))
   return { solids, buildings, named }
 }

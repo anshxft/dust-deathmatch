@@ -1,5 +1,8 @@
 import { BOARDWALK_H, DOOR_W, FLOOR_H, FRONTAGE_D, WALL_T, WIN_SILL, WIN_TOP, WIN_W, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
-import { DISTRICT_BUILDINGS, DISTRICT_NAMED, LANDMARKS, TOWN_BUILDINGS } from './town'
+import { DISTRICT_BUILDINGS, DISTRICT_NAMED, LANDMARKS, TOWN_BUILDINGS, TOWN_SOLIDS } from './town'
+import { fencePieces, fenceRun } from './fences'
+import { WINDMILL_PIECES } from './windmill'
+import { BOXCAR_X, BOXCAR_Z } from './districts'
 import { batwings, hasInterior, interior } from './interiors'
 import { streetProps } from './street'
 import { minePieces } from './mesa'
@@ -124,7 +127,7 @@ const RAIL_Y = BOARDWALK_H + 0.85
  * rail out on the street. One-storey shops get a sloping lean-to roof; on two-storey ones the posts carry the balcony.
  */
 /** A Blender kit piece (public/models/kit/town.glb): where, facing out of the wall (yaw), and its x/y scale. */
-export type KitKind = 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney' | 'crate' | 'trough' | 'lamppost' | 'lantern' | 'well' | 'xbrace' | 'derrick' | 'mineset' | 'rail' | 'minecart' | 'balustrade' | 'barn' | 'haybale' | 'vault'
+export type KitKind = 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney' | 'crate' | 'trough' | 'lamppost' | 'lantern' | 'well' | 'xbrace' | 'derrick' | 'mineset' | 'rail' | 'minecart' | 'balustrade' | 'barn' | 'haybale' | 'vault' | 'fence' | 'fencepost' | 'ironfence' | 'ironpost' | 'headstone' | 'cross' | 'grave' | 'deadtree' | 'windmill' | 'boxcar'
 export type KitPiece = { kind: KitKind; pos: Vec3; yaw: number; sx: number; sy: number; sz?: number }
 /** Turns the kit's +z (out of the wall) to face out of each side. */
 const FACING: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
@@ -292,14 +295,11 @@ function trim(def: BuildingDef, pieces: KitPiece[]): Solid[] {
   return out
 }
 
-function fences(): Solid[] {
-  const out: Solid[] = []
-  // rail fences along the outer alleys, broken into segments with gaps for movement
+/** Rail fences along the outer alleys, in 8 m runs with gaps for movement (visual only, as before). */
+function alleyFences(): KitPiece[] {
+  const out: KitPiece[] = []
   for (const x of [-30, 30]) {
-    for (let z = -40; z < 40; z += 16) {
-      out.push({ pos: [x, 0.55, z + 4], size: [0.08, 0.1, 8], color: TRIM }, { pos: [x, 0.95, z + 4], size: [0.08, 0.1, 8], color: TRIM })
-      for (const pz of [z, z + 4, z + 8]) out.push({ pos: [x, 0.6, pz], size: [0.14, 1.2, 0.14], color: TRIM })
-    }
+    for (let z = -40; z < 40; z += 16) out.push(...fenceRun([x, 0, z + 4], 8, false, 'fence', 'fencepost'))
   }
   return out
 }
@@ -307,7 +307,7 @@ function fences(): Solid[] {
 export type TownDetailParts = { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[]; leans: Lean[]; panes: Pane[]; lamps: Vec3[]; posts: Post[]; pieces: KitPiece[] }
 
 export function townDetail(): TownDetailParts {
-  const boxes: Solid[] = [...fences()]
+  const boxes: Solid[] = []
   const roofs: Roof[] = []
   const signs: Sign[] = []
   const grimes: Grime[] = []
@@ -383,7 +383,8 @@ export function townDetail(): TownDetailParts {
   const street = streetProps()
   boxes.push(...street.boxes)
   lamps.push(...street.lamps)
-  pieces.push(...street.pieces, ...LANDMARKS.pieces, ...minePieces(), ...barnPieces())
+  pieces.push(...street.pieces, ...LANDMARKS.pieces, ...minePieces(), ...barnPieces(), ...fencePieces(TOWN_SOLIDS), ...alleyFences(), ...WINDMILL_PIECES)
+  pieces.push(...BOXCAR_Z.map((z): KitPiece => ({ kind: 'boxcar', pos: [BOXCAR_X, 0, z], yaw: Math.PI / 2, sx: 1, sy: 1 })))
   // every lamp, street or indoor, is the Blender lantern
   pieces.push(...lamps.map((p): KitPiece => ({ kind: 'lantern', pos: p, yaw: 0, sx: 1, sy: 1 })))
   boxes.push(...LANDMARKS.boxes)

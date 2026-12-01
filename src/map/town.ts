@@ -2,8 +2,9 @@ import { CRATE_SPOTS } from '../game/crateSpots'
 import { buildBuilding, frontage, stairs, type BuildingDef, type Solid, type Vec3 } from './building'
 import { buildDistricts } from './districts'
 import { landmarks } from './landmarks'
-import { inMesaZone } from './mesa'
-import { BARN_BALES, BARN_HIDDEN, inBarnYard } from './barn'
+import { inLandmarkZone } from './zones'
+import { WINDMILL_SOLIDS } from './windmill'
+import { BARN_BALES, BARN_HIDDEN } from './barn'
 import { vaultParts } from './vault'
 
 /** Grey-box western town. North = -z, south = +z. Main street runs N–S along x = 0. */
@@ -63,8 +64,8 @@ function waterTower(): Solid[] {
 }
 
 function windmillYard(): Solid[] {
-  const out: Solid[] = [box([-45, 5, -10], [3, 10, 3], WOOD_DARK), box([-45, 10, -8.4], [0.4, 7, 0.2], WOOD), box([-45, 10, -8.4], [7, 0.4, 0.2], WOOD)]
-  // low fence around the yard with gaps
+  // the windmill itself (windmill.ts, drawn by its Blender model); a post-and-rail corral round the yard with gaps
+  const out: Solid[] = [...WINDMILL_SOLIDS]
   out.push(box([-45, 0.6, -20], [16, 1.2, 0.2], WOOD), box([-45, 0.6, 0], [10, 1.2, 0.2], WOOD), box([-53, 0.6, -10], [0.2, 1.2, 20], WOOD))
   out.push(box([-41, 0.7, -14], [2, 1.4, 1.2], WOOD), box([-48, 0.7, -4], [1.4, 1.4, 1.4], CRATE)) // trough, crate
   return out
@@ -145,8 +146,7 @@ function cacti(): Solid[] {
   const out: Solid[] = []
   const clear = (x: number, z: number) =>
     Math.abs(x) > 9 &&
-    !inMesaZone(x, z) &&
-    !inBarnYard(x, z) &&
+    !inLandmarkZone(x, z) &&
     BASE_SOLIDS.every((s) => Math.abs(x - s.pos[0]) > s.size[0] / 2 + 2.2 || Math.abs(z - s.pos[2]) > s.size[2] / 2 + 2.2) &&
     out.every((c) => Math.hypot(x - c.pos[0], z - c.pos[2]) > 12) &&
     [...TOWN_SPAWNS.map((p) => p.pos), ...CRATE_SPOTS].every((p) => Math.hypot(x - p[0], z - p[2]) > 4)

@@ -1,3 +1,4 @@
+import { graveyard } from './graveyard'
 import type { BuildingDef, Solid, Vec3 } from './building'
 
 /**
@@ -145,14 +146,15 @@ function stationDecor(): { boxes: Solid[]; leans: LandmarkLean[]; signs: Landmar
 export function landmarks() {
   const site = siteParts()
   const station = stationDecor()
+  const boot = graveyard()
   return {
-    solids: site.solids,
+    solids: [...site.solids, ...boot.solids],
     hidden: site.hidden,
     boxes: [...site.boxes, ...station.boxes],
     roofs: [] as LandmarkRoof[],
     leans: station.leans,
-    signs: [...site.signs, ...station.signs],
-    pieces: site.pieces,
+    signs: [...site.signs, ...station.signs, ...boot.signs],
+    pieces: [...site.pieces, ...boot.pieces],
     /** landmark buildings that get the usual frames, trim and glazing (none now) */
     buildings: [] as BuildingDef[],
   }

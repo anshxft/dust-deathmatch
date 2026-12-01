@@ -1,4 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { WINDMILL_HUB, WINDMILL_YAW } from './windmill'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { townDetail, type DoorLeaf, type Grime, type KitKind, type KitPiece, type Lean, type Pane, type Post, type Sign } from './detail'
@@ -74,9 +76,19 @@ const KIT_MESH: Record<KitKind, string[]> = {
   barn: ['barn_walls', 'barn_trim', 'barn_roof', 'barn_frame', 'barn_stone', 'barn_iron', 'barn_hay'],
   haybale: ['haybale', 'haybale_twine'],
   vault: ['vault_steel', 'vault_brass', 'vault_gold', 'vault_sacks'],
+  fence: ['fence'],
+  fencepost: ['fence_post'],
+  ironfence: ['ironfence'],
+  ironpost: ['ironfence_post'],
+  headstone: ['headstone'],
+  cross: ['cross'],
+  grave: ['gravemound', 'gravemound_stones'],
+  deadtree: ['deadtree'],
+  windmill: ['windmill_wood', 'windmill_iron'],
+  boxcar: ['boxcar_body', 'boxcar_iron', 'boxcar_roof', 'boxcar_walk'],
 }
 /** Kinds that cast shadows (small trim never shows one at range). */
-const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'xbrace', 'derrick', 'mineset', 'minecart', 'balustrade', 'barn', 'haybale', 'vault'])
+const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'xbrace', 'derrick', 'mineset', 'minecart', 'balustrade', 'barn', 'haybale', 'vault', 'headstone', 'deadtree', 'windmill', 'boxcar'])
 const tintOf = (c: string) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.55).getHexString()
 
 /** Every kit piece of the town: one instanced draw per mesh, painted like the trim it replaced. */
@@ -97,6 +109,11 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
   const shingles = useSurfaceMaterial('planks', '#8a847a')
   const hay = useSurfaceMaterial('lumber', '#f2d27a')
   const sacking = useSurfaceMaterial('plaster', '#cdb894')
+  const oldWood = useSurfaceMaterial('lumber', '#b0a490')
+  const bark = useSurfaceMaterial('lumber', '#7d746a')
+  const graveStone = useSurfaceMaterial('plaster', '#a19c93') // grey limestone (the rock texture is red laterite)
+  const dirt = useSurfaceMaterial('sand', '#a5855f')
+  const boxcarRed = useSurfaceMaterial('planks', '#c97a60')
   const special = useMemo(
     () => ({
       water: new THREE.MeshStandardMaterial({ color: '#23302c', roughness: 0.06, metalness: 0.2, envMapIntensity: 1.2 }),
@@ -104,6 +121,7 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
       steel: new THREE.MeshStandardMaterial({ color: '#5c6066', metalness: 0.85, roughness: 0.38 }),
       brass: new THREE.MeshStandardMaterial({ color: '#c9a04a', metalness: 1, roughness: 0.3 }),
       gold: new THREE.MeshStandardMaterial({ color: '#e8b830', metalness: 1, roughness: 0.22 }),
+      blackIron: new THREE.MeshStandardMaterial({ color: '#2a2826', metalness: 0.6, roughness: 0.5 }),
     }),
     [],
   )
@@ -140,6 +158,21 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
       vault_brass: special.brass,
       vault_gold: special.gold,
       vault_sacks: sacking,
+      fence: oldWood,
+      fence_post: oldWood,
+      ironfence: special.blackIron,
+      ironfence_post: special.blackIron,
+      headstone: graveStone,
+      cross: oldWood,
+      gravemound: dirt,
+      gravemound_stones: stone,
+      deadtree: bark,
+      windmill_wood: oldWood,
+      windmill_iron: iron,
+      boxcar_body: boxcarRed,
+      boxcar_iron: special.blackIron,
+      boxcar_roof: iron,
+      boxcar_walk: lumber,
       mine_set: troughWood,
       rail_ties: troughWood,
       rail_iron: iron,
@@ -176,6 +209,24 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
     </>
   )
 }
+
+/** The windmill's wheel (its own mesh in the kit), turning slowly in the desert wind about its hub. */
+function WindWheel() {
+  const { scene } = useGLTF(OPENINGS_MODEL)
+  const iron = useSurfaceMaterial('metal', '#6a625a', 0.7)
+  const geometry = useMemo(() => (scene.getObjectByName('windwheel') as THREE.Mesh | undefined)?.geometry, [scene])
+  const spin = useRef<THREE.Mesh>(null)
+  useFrame((_, dt) => {
+    if (spin.current) spin.current.rotation.z += dt * WHEEL_RAD_PER_S
+  })
+  if (!geometry) return null
+  return (
+    <group position={WINDMILL_HUB} rotation-y={WINDMILL_YAW}>
+      <mesh ref={spin} geometry={geometry} material={iron} castShadow />
+    </group>
+  )
+}
+const WHEEL_RAD_PER_S = 1.4
 
 /** All porch posts as three instanced draws (foot, shaft, head), in the trim's planed-wood finish. */
 function PostSet({ posts }: { posts: Post[] }) {
@@ -533,6 +584,7 @@ export function TownDetail() {
       ))}
       <PropSet url={BARREL_MODEL} at={barrelsAt} />
       <PostSet posts={posts} />
+      <WindWheel />
       <KitSet pieces={pieces} />
       <DoorSet doors={doors} material={doorWood} />
       <LeanSet leans={leans} material={iron} />

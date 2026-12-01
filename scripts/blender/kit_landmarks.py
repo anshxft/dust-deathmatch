@@ -15,10 +15,12 @@ import random
 
 import bmesh
 import bpy
+from mathutils import Quaternion, Vector
 
 MAP = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'map'))
 BARN = json.load(open(os.path.join(MAP, 'barn.json'), encoding='utf8'))
 VAULT = json.load(open(os.path.join(MAP, 'vault.json'), encoding='utf8'))
+WINDMILL = json.load(open(os.path.join(MAP, 'windmill.json'), encoding='utf8'))
 rng = random.Random(11)
 
 
@@ -369,5 +371,195 @@ def vault(K):
     return [K.join(steel, 'vault_steel'), K.join(brass, 'vault_brass'), K.join(gold, 'vault_gold'), K.join(sacks, 'vault_sacks')]
 
 
+def beam(K, name, p, q, w, t):
+    """A timber or iron bar from p to q (w wide, t thick), its long axis along the line."""
+    p, q = Vector(p), Vector(q)
+    d = q - p
+    b = K.box(name, -w / 2, w / 2, -t / 2, t / 2, -d.length / 2, d.length / 2, 0.004)
+    return placed(K, b, (p + q) / 2, d.to_track_quat('Z', 'Y').to_euler())
+
+
+# ---------------------------------------------------------------- fences, graves
+
+def fence(K):
+    """2 m of post-and-rail fence along x (post at its -x end, three rough rails), and a lone end post."""
+    def post(name):
+        return K.box(name, -0.07, 0.07, -0.07, 0.07, 0, 1.3, 0.012)
+    rails = []
+    for z in (0.38, 0.76, 1.12):
+        r = K.box('rail', -1.0, 1.0, -0.17, -0.07, z - 0.06, z + 0.06, 0.015)
+        r.location.z += rng.uniform(-0.015, 0.015)  # box() keeps its centre in the location: nudge, don't replace
+        r.rotation_euler = (0, rng.uniform(-0.012, 0.012), 0)
+        K.apply_tf(r)
+        rails.append(r)
+    sec = post('fpost')
+    sec.location.x -= 1.0
+    K.apply_tf(sec)
+    return [K.join([sec, *rails], 'fence'), K.join([post('fend')], 'fence_post')]
+
+
+def ironfence(K):
+    """2 m of wrought-iron graveyard fence: two rails, spear-topped bars, a square post with a ball finial; end post."""
+    def post(name):
+        p = K.box(name, -0.04, 0.04, -0.04, 0.04, 0, 1.15, 0.006)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.05, location=(0, 0, 1.2))
+        return [p, bpy.context.active_object]
+    parts = [K.box('ir', -1, 1, -0.015, 0.015, z, z + 0.04, 0.004) for z in (0.12, 0.9)]
+    x = -0.87
+    while x < 0.95:
+        parts.append(K.cyl('bar', 0.011, 0.05, 1.05, x=x, verts=6))
+        bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.026, depth=0.09, location=(x, 0, 1.09))
+        parts.append(bpy.context.active_object)
+        x += 0.13
+    for o in post('ip'):
+        o.location.x -= 1.0
+        K.apply_tf(o)
+        parts.append(o)
+    return [K.join(parts, 'ironfence'), K.join(post('ie'), 'ironfence_post')]
+
+
+def graves(K):
+    """Headstone (rounded slab on a plinth), wooden cross, grave mound with a few stones on it."""
+    slab = [K.box('hs', -0.27, 0.27, -0.06, 0.06, 0.1, 0.68, 0.012),
+            placed(K, K.cyl('ht', 0.27, -0.06, 0.06, verts=20), (0, 0, 0.68), (math.pi / 2, 0, 0)),
+            K.box('hb', -0.36, 0.36, -0.14, 0.14, 0, 0.12, 0.012)]
+    cross = [K.box('cv', -0.04, 0.04, -0.025, 0.025, 0, 1.05, 0.006), K.box('ch', -0.27, 0.27, -0.025, 0.025, 0.68, 0.76, 0.006)]
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1, location=(0, 0, 0))
+    mound = bpy.context.active_object
+    lump(mound, 0.08, cuts=1)
+    mound.scale = (1.0, 0.45, 0.22)
+    K.apply_tf(mound)
+    stones = []
+    for k in range(6):
+        a = 2 * math.pi * k / 6 + rng.uniform(-0.3, 0.3)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rng.uniform(0.06, 0.11), location=(0.95 * math.cos(a), 0.45 * math.sin(a), 0.03))
+        stones.append(bpy.context.active_object)
+    return [K.join(slab, 'headstone'), K.join(cross, 'cross'), K.join([mound], 'gravemound'), K.join(stones, 'gravemound_stones')]
+
+
+def deadtree(K):
+    """Bare, twisted tree: a leaning trunk forking three times into tapering limbs."""
+    limbs = []
+
+    def limb(p, d, length, r, depth):
+        seg = lathe('limb', [(0, r), (length * 0.5, r * 0.85), (length, r * 0.65)], segs=8)
+        placed(K, seg, p, d.to_track_quat('Z', 'Y').to_euler())
+        limbs.append(seg)
+        end = p + d * length
+        if depth == 0:
+            return
+        for s in (1, -1):
+            axis = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0)).normalized()
+            q = d.copy()
+            q.rotate(Quaternion(axis, s * math.radians(rng.uniform(22, 42))))
+            limb(end, q.normalized(), length * rng.uniform(0.55, 0.7), r * 0.62, depth - 1)
+
+    limb(Vector((0, 0, -0.1)), Vector((0.12, 0.05, 1)).normalized(), 2.4, 0.24, 3)
+    return [K.join(limbs, 'deadtree')]
+
+
+# ---------------------------------------------------------------- windmill
+
+def windmill(K):
+    """American water-pumping windmill: tapered timber lattice tower with girts, X braces and a ladder, a deck, the
+    iron head with a tail vane, pump rod and pump. The wheel is its own mesh (`windwheel`, hub at the origin, axis
+    out of the front) so the game can turn it."""
+    h, base, top = WINDMILL['height'], WINDMILL['base'], WINDMILL['top']
+    hub = WINDMILL['hub']
+    hz, hy = hub[1], -hub[2]
+    half = lambda z: base / 2 + (top / 2 - base / 2) * z / h  # noqa: E731
+    wood, iron = [], []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            wood.append(beam(K, 'leg', (sx * base / 2, sy * base / 2, 0), (sx * top / 2, sy * top / 2, h), 0.16, 0.16))
+    levels = [0.4, 2.6, 4.8, 7.0, h - 0.1]
+    for z in levels:
+        w = half(z)
+        for s in (1, -1):
+            wood.append(K.box('girt', -w, w, s * w - 0.04, s * w + 0.04, z - 0.06, z + 0.06, 0.004))
+            wood.append(K.box('girt', s * w - 0.04, s * w + 0.04, -w, w, z - 0.06, z + 0.06, 0.004))
+    for a, b in zip(levels, levels[1:]):
+        wa, wb = half(a), half(b)
+        for s in (1, -1):
+            wood += [beam(K, 'xb', (-wa, s * wa, a), (wb, s * wb, b), 0.06, 0.03), beam(K, 'xb', (wa, s * wa, a), (-wb, s * wb, b), 0.06, 0.03),
+                     beam(K, 'xb', (s * wa, -wa, a), (s * wb, wb, b), 0.06, 0.03), beam(K, 'xb', (s * wa, wa, a), (s * wb, -wb, b), 0.06, 0.03)]
+    # ladder up the back face, deck at the top
+    for x in (-0.22, 0.22):
+        wood.append(beam(K, 'lrail', (x, half(0) + 0.08, 0), (x, half(h) + 0.08, h + 1.0), 0.06, 0.04))
+    z = 0.35
+    while z < h:
+        wood.append(K.box('rung', -0.22, 0.22, half(z) + 0.06, half(z) + 0.1, z - 0.02, z + 0.02, 0.003))
+        z += 0.35
+    wood.append(K.box('deck', -0.85, 0.85, -0.85, 0.85, h, h + 0.08, 0.006))
+    # head: mast, gearbox behind the hub, tail boom and vane behind; pump rod down the middle to the pump
+    iron += [K.cyl('mast', 0.07, h + 0.08, hz + 0.15, verts=12),
+             K.box('gear', -0.22, 0.22, hy + 0.12, 0.15, hz - 0.3, hz + 0.25, 0.02),
+             placed(K, K.cyl('shaft', 0.05, 0, 0.3, verts=10), (0, hy + 0.12, hz), (math.pi / 2, 0, 0)),
+             K.box('boom', -0.04, 0.04, 0.15, 0.15 + WINDMILL['tail'], hz - 0.04, hz + 0.04, 0.004),
+             K.box('vane', -0.012, 0.012, 0.15 + WINDMILL['tail'] - 1.1, 0.15 + WINDMILL['tail'], hz - 0.55, hz + 0.45, 0.004),
+             K.cyl('rod', 0.022, 0.9, h, verts=8), K.cyl('pump', 0.09, 0, 0.95, verts=12),
+             K.box('spout', 0, 0.45, -0.04, 0.04, 0.7, 0.78, 0.004)]
+    # the wheel: 18 twisted sheet blades between two rims, six arms to the hub
+    R = WINDMILL['wheelR']
+    wheel = [placed(K, K.cyl('hub', 0.16, -0.12, 0.12, verts=14), (0, 0, 0), (math.pi / 2, 0, 0))]
+    for k in range(18):
+        a = 2 * math.pi * k / 18
+        bl = K.box('blade', 0.55, R, -0.005, 0.005, -0.15, 0.15, 0.002)
+        wheel.append(placed(K, bl, (0, 0, 0), (math.radians(28), a, 0)))
+    for rr in (1.15, R - 0.02):
+        ring = lathe('rim', [(-0.02, rr - 0.03), (-0.02, rr + 0.03), (0.02, rr + 0.03), (0.02, rr - 0.03), (-0.02, rr - 0.03)], segs=36, cap=False)
+        wheel.append(placed(K, ring, (0, 0, 0), (math.pi / 2, 0, 0)))
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        wheel.append(beam(K, 'arm', (0, 0, 0), (R * math.cos(a), 0, R * math.sin(a)), 0.04, 0.04))
+    return [K.join(wood, 'windmill_wood'), K.join(iron, 'windmill_iron'), K.join(wheel, 'windwheel')]
+
+
+# ---------------------------------------------------------------- boxcar
+
+def boxcar(K):
+    """12 m wooden boxcar along x on two trucks (wheels on rails 2 m apart): planked body, steel posts and braces,
+    sliding doors, curved roof with a running board, end ladders, brake wheel, couplers."""
+    L, W = 12.0, 3.0
+    zb, zt = 1.05, 3.55
+    body, iron, roof, walk = [], [], [], []
+    body.append(K.box('body', -L / 2, L / 2, -W / 2, W / 2, zb, zt, 0.02))
+    for s in (1, -1):
+        y0, y1 = sorted((s * W / 2, s * (W / 2 + 0.05)))
+        body.append(K.box('door', -1.0, 1.0, y0 + s * 0.03, y1 + s * 0.03, zb + 0.1, zt - 0.15, 0.01))
+        for z in (zb + 0.06, zt - 0.08):
+            iron.append(K.box('dtrack', -2.2, 2.2, *sorted((s * (W / 2 + 0.02), s * (W / 2 + 0.12))), z - 0.04, z + 0.04, 0.004))
+        iron.append(K.box('handle', 0.8, 0.86, *sorted((s * (W / 2 + 0.08), s * (W / 2 + 0.13))), 1.9, 2.6, 0.004))
+        posts = [-L / 2 + 0.05, -4.4, -2.8, -1.25, 1.25, 2.8, 4.4, L / 2 - 0.05]
+        for x in posts:
+            iron.append(K.box('post', x - 0.05, x + 0.05, y0, y1, zb, zt, 0.004))
+        for a, b in ((-4.4, -2.8), (2.8, 4.4)):
+            iron.append(beam(K, 'brace', (a, s * (W / 2 + 0.025), zb + 0.1), (b, s * (W / 2 + 0.025), zt - 0.1), 0.08, 0.04))
+        iron += [K.box('chord', -L / 2, L / 2, y0, y1, zt - 0.1, zt, 0.004), K.box('sill', -L / 2, L / 2, y0, y1, zb - 0.1, zb + 0.08, 0.004)]
+    roof.append(K.prism('roof', [(-W / 2 - 0.12, zt), (0, zt + 0.28), (W / 2 + 0.12, zt), (W / 2 + 0.12, zt - 0.05), (0, zt + 0.23), (-W / 2 - 0.12, zt - 0.05)], -L / 2 - 0.1, L / 2 + 0.1, 0))
+    walk.append(K.box('walk', -L / 2, L / 2, -0.25, 0.25, zt + 0.27, zt + 0.33, 0.006))
+    # underframe, trucks and wheels
+    iron += [K.box('csill', -L / 2, L / 2, -0.25, 0.25, 0.8, zb, 0.006)]
+    for e in (1, -1):
+        iron += [K.box('coupler', *sorted((e * L / 2, e * (L / 2 + 0.55))), -0.12, 0.12, 0.75, 0.95, 0.01),
+                 K.box('knuckle', *sorted((e * (L / 2 + 0.45), e * (L / 2 + 0.62))), -0.18, 0.18, 0.7, 1.0, 0.01)]
+        for k in range(8):  # end ladder
+            iron.append(K.box('rung', *sorted((e * (L / 2 + 0.02), e * (L / 2 + 0.06))), W / 2 - 0.5, W / 2 - 0.1, zb + 0.3 + k * 0.32, zb + 0.33 + k * 0.32, 0.003))
+        tx = e * 4.2
+        iron.append(K.box('bolster', tx - 0.2, tx + 0.2, -1.3, 1.3, 0.72, 0.82, 0.006))
+        for s in (1, -1):
+            iron.append(K.box('sframe', tx - 1.2, tx + 1.2, *sorted((s * 1.14, s * 1.24)), 0.38, 0.72, 0.01))
+            for ax in (tx - 0.8, tx + 0.8):
+                iron.append(placed(K, K.cyl('wheel', 0.45, -0.06, 0.06, verts=20), (ax, s * 1.0, 0.53), (math.pi / 2, 0, 0)))
+                iron.append(placed(K, K.cyl('flange', 0.5, -0.015, 0.015, verts=20), (ax, s * 0.93, 0.53), (math.pi / 2, 0, 0)))
+        for ax in (tx - 0.8, tx + 0.8):
+            iron.append(placed(K, K.cyl('axle', 0.06, -1.1, 1.1, verts=8), (ax, 0, 0.53), (math.pi / 2, 0, 0)))
+    # brake staff and wheel on the +x end
+    iron.append(K.cyl('staff', 0.025, 1.2, 3.6, x=L / 2 + 0.12, y=-0.9, verts=8))
+    bw = lathe('bwheel', [(-0.015, 0.2), (-0.015, 0.26), (0.015, 0.26), (0.015, 0.2), (-0.015, 0.2)], segs=20, cap=False)
+    iron.append(placed(K, bw, (L / 2 + 0.12, -0.9, 3.6), (0, 0, 0)))
+    return [K.join(body, 'boxcar_body'), K.join(iron, 'boxcar_iron'), K.join(roof, 'boxcar_roof'), K.join(walk, 'boxcar_walk')]
+
+
 def pieces(K):
-    return [*barn(K), *bale(K), *vault(K)]
+    return [*barn(K), *bale(K), *vault(K), *fence(K), *ironfence(K), *graves(K), *deadtree(K), *windmill(K), *boxcar(K)]
