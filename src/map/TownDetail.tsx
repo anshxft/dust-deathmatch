@@ -12,6 +12,7 @@ import { WAGON_SIZE } from './districts'
 import { ColorBatch } from './TownMap'
 import { useSurfaceMaterial } from './materials'
 import { buildRoof } from './roofGeometry'
+import { chunked } from './chunks'
 
 export const BARREL = '#6b4a2e'
 /** Wagon bodies are 2 × 1.6 × 4 boxes (either orientation); wheels sit on their long sides. */
@@ -190,14 +191,17 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
       return KIT_MESH[kind].flatMap((name) => {
         const geo = (scene.getObjectByName(name) as THREE.Mesh | undefined)?.geometry
         if (!geo) return []
-        const im = new THREE.InstancedMesh(geo, matFor(name), list.length)
-        list.forEach((p, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...p.pos), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.sx, p.sy, p.sz ?? 1))))
-        // small trim: its shadow never reads at range, so only the big pieces draw into the shadow map
-        im.castShadow = SHADOWED.has(kind) && name !== 'lantern_glass' && name !== 'trough_water'
-        im.receiveShadow = true
-        im.raycast = noRay
-        im.computeBoundingSphere()
-        return [im]
+        // one instanced draw per map chunk, so what is behind or beside the camera is culled
+        return chunked(list, (p) => [p.pos[0], p.pos[2]]).map((group) => {
+          const im = new THREE.InstancedMesh(geo, matFor(name), group.length)
+          group.forEach((p, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...p.pos), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.sx, p.sy, p.sz ?? 1))))
+          // small trim: its shadow never reads at range, so only the big pieces draw into the shadow map
+          im.castShadow = SHADOWED.has(kind) && name !== 'lantern_glass' && name !== 'trough_water'
+          im.receiveShadow = true
+          im.raycast = noRay
+          im.computeBoundingSphere()
+          return im
+        })
       })
     })
   }, [scene, trim, shutter, iron, brick, concrete, crateWood, troughWood, stone, roofWood, lumber, special, pieces])
@@ -469,7 +473,11 @@ function GroundScatter() {
     }
     const stone = new THREE.MeshStandardMaterial({ color: '#8f7b63', roughness: 0.95, flatShading: true })
     const grass = new THREE.MeshStandardMaterial({ color: '#8a7f55', roughness: 1, side: THREE.DoubleSide })
-    return [place(new THREE.IcosahedronGeometry(1, 0), stone, pebbles, false), place(tuftGeometry(), grass, tufts, true)]
+    // per map chunk, so the renderer culls the ground clutter that is out of view
+    const at = (s: Scatter): [number, number] => [s.pos[0], s.pos[2]]
+    const pebble = new THREE.IcosahedronGeometry(1, 0)
+    const tuft = tuftGeometry()
+    return [...chunked(pebbles, at).map((g) => place(pebble, stone, g, false)), ...chunked(tufts, at).map((g) => place(tuft, grass, g, true))]
   }, [])
   return (
     <>

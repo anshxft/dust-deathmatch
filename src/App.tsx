@@ -6,7 +6,7 @@ import { Player, type PlayerHandle } from './player/Player'
 import { Bots } from './bots/Bots'
 import { PlayerHitbox } from './player/PlayerHitbox'
 import { Atmosphere } from './scene/Atmosphere'
-import { detectQuality, QUALITY } from './scene/atmosphereConfig'
+import { detectQuality, QUALITY, STEP_DOWN, type Quality } from './scene/atmosphereConfig'
 import { TownMap } from './map/TownMap'
 import { TOWN_SPAWNS } from './map/town'
 import { FpsMeter, Hud } from './ui/Hud'
@@ -68,14 +68,16 @@ function DevProbe() {
 
 export default function App() {
   const player = useRef<PlayerHandle>(null)
-  // auto mode drops resolution + heavy effects if the frame rate sags, and stays there (no flip-flopping)
-  const [degraded, setDegraded] = useState(false)
-  const level = degraded ? 'low' : QUALITY_LEVEL
+  // auto mode steps down one level at a time if the frame rate sags (high -> medium: no AO, SMAA or heat haze;
+  // medium -> low: no post at all, lower resolution) and never steps back up (no flip-flopping)
+  const [level, setLevel] = useState<Quality>(QUALITY_LEVEL)
+  const lower = STEP_DOWN[level]
   return (
     <div className="relative h-full w-full">
     <Canvas shadows dpr={QUALITY[level].dpr} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.AgXToneMapping }}>
-      {SAVED_QUALITY === 'auto' && QUALITY_LEVEL === 'high' && (
-        <FrameRateGuard onSlow={() => setDegraded(true)} />
+      {SAVED_QUALITY === 'auto' && lower && (
+        // keyed by level: each step gets a fresh measurement before it may step down again
+        <FrameRateGuard key={level} onSlow={() => setLevel(lower)} />
       )}
       {import.meta.env.DEV && <DevProbe />}
       <Atmosphere quality={level} shadowQuality={QUALITY_LEVEL} />

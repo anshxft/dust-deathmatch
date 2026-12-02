@@ -1,4 +1,4 @@
-export type Quality = 'high' | 'low'
+export type Quality = 'high' | 'medium' | 'low'
 
 export function pickQuality(env: { isMobile: boolean; cores: number; override?: Quality | null }): Quality {
   if (env.override) return env.override
@@ -15,16 +15,24 @@ export function wrapAround(v: number, center: number, half: number): number {
 export function detectQuality(): Quality {
   if (typeof window === 'undefined') return 'high'
   const param = new URLSearchParams(window.location.search).get('quality')
-  const override = param === 'high' || param === 'low' ? param : null
+  const override = param === 'high' || param === 'medium' || param === 'low' ? param : null
   const isMobile =
     /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches
   return pickQuality({ isMobile, cores: navigator.hardwareConcurrency ?? 8, override })
 }
 
+/**
+ * postFx: 'full' = heat haze, ambient occlusion (N8AO), bloom, grading, SMAA; 'lite' keeps only the cheap single pass
+ * that sets the look (bloom, tone mapping, grading) and drops the expensive full-screen passes; 'none' = no composer.
+ */
 export const QUALITY = {
-  high: { dust: 1400, tumbleweeds: 8, shadowMap: 2048, postFx: true, dpr: [1, 1] as [number, number] },
-  low: { dust: 400, tumbleweeds: 3, shadowMap: 2048, postFx: false, dpr: [0.7, 0.9] as [number, number] },
+  high: { dust: 1400, tumbleweeds: 8, shadowMap: 2048, postFx: 'full', dpr: [1, 1] as [number, number] },
+  medium: { dust: 900, tumbleweeds: 5, shadowMap: 2048, postFx: 'lite', dpr: [0.85, 1] as [number, number] },
+  low: { dust: 400, tumbleweeds: 3, shadowMap: 2048, postFx: 'none', dpr: [0.7, 0.9] as [number, number] },
 } as const
+
+/** Where auto quality steps down to when the frame rate sags (one step at a time), or null at the bottom. */
+export const STEP_DOWN: Record<Quality, Quality | null> = { high: 'medium', medium: 'low', low: null }
 
 /** Fog density for a camera `edgeDist` metres inside the map edge: base far away, much thicker in the storm's reach. */
 export function stormFogDensity(edgeDist: number, base = 0.0075, extra = 0.045, reach = 30): number {

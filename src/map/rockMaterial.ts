@@ -42,40 +42,60 @@ vec3 rockN;
 vec4 rockArmSample;
 float rockAO;
 
-vec4 tri(sampler2D t, vec3 p, vec3 w) {
-  return texture2D(t, p.zy) * w.x + texture2D(t, p.xz) * w.y + texture2D(t, p.xy) * w.z;
+// Only the projections and rock sets that actually show at a pixel are sampled (weights under ~3% are dropped and
+// the rest renormalised): typically one set on one or two axes, ~6 fetches instead of 36. Texture gradients come
+// from derivatives taken outside the branches (textureGrad), so mip selection stays right inside them.
+vec3 dPx;
+vec3 dPy;
+
+vec4 triAlbedo(sampler2D t, vec3 p, vec3 w, float tile) {
+  vec4 c = vec4(0.0);
+  if (w.x > 0.0) c += textureGrad(t, p.zy, dPx.zy / tile, dPy.zy / tile) * w.x;
+  if (w.y > 0.0) c += textureGrad(t, p.xz, dPx.xz / tile, dPy.xz / tile) * w.y;
+  if (w.z > 0.0) c += textureGrad(t, p.xy, dPx.xy / tile, dPy.xy / tile) * w.z;
+  return c;
 }
-// triplanar normal map, UDN blend (Ben Golus, "Normal Mapping for a Triplanar Shader")
-vec3 triNormal(sampler2D t, vec3 p, vec3 w, vec3 n) {
-  vec3 tx = texture2D(t, p.zy).xyz * 2.0 - 1.0;
-  vec3 ty = texture2D(t, p.xz).xyz * 2.0 - 1.0;
-  vec3 tz = texture2D(t, p.xy).xyz * 2.0 - 1.0;
-  tx.xy *= rockNormalScale; ty.xy *= rockNormalScale; tz.xy *= rockNormalScale;
-  tx = vec3(tx.xy + n.zy, n.x);
-  ty = vec3(ty.xy + n.xz, n.y);
-  tz = vec3(tz.xy + n.xy, n.z);
-  return normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
+// triplanar normal map, UDN blend (Ben Golus, "Normal Mapping for a Triplanar Shader"), as a world-space offset
+vec3 triNormal(sampler2D t, vec3 p, vec3 w, vec3 n, float tile) {
+  vec3 o = vec3(0.0);
+  if (w.x > 0.0) { vec2 s = (textureGrad(t, p.zy, dPx.zy / tile, dPy.zy / tile).xy * 2.0 - 1.0) * rockNormalScale; o += vec3(0.0, s.y, s.x) * w.x; }
+  if (w.y > 0.0) { vec2 s = (textureGrad(t, p.xz, dPx.xz / tile, dPy.xz / tile).xy * 2.0 - 1.0) * rockNormalScale; o += vec3(s.x, 0.0, s.y) * w.y; }
+  if (w.z > 0.0) { vec2 s = (textureGrad(t, p.xy, dPx.xy / tile, dPy.xy / tile).xy * 2.0 - 1.0) * rockNormalScale; o += vec3(s.x, s.y, 0.0) * w.z; }
+  return o;
+}
+vec3 dropSmall(vec3 w) {
+  w = max(w - 0.03, 0.0);
+  return w / max(w.x + w.y + w.z, 1e-4);
 }
 `
 
 // after color_fragment: albedo, ARM and the perturbed world normal from the three sets
 const FRAG_ALBEDO = /* glsl */ `
 {
+  dPx = dFdx(vRockP);
+  dPy = dFdy(vRockP);
   vec3 n = normalize(vRockN);
-  vec3 w = pow(abs(n), vec3(4.0));
-  w /= (w.x + w.y + w.z);
+  vec3 w = dropSmall(pow(abs(n), vec3(6.0)));
   float cliff = smoothstep(0.32, 0.62, 1.0 - n.y);
   float cave = smoothstep(0.55, 0.9, vOccl);
-  vec3 p0 = vRockP / rockTile.x, p1 = vRockP / rockTile.y, p2 = vRockP / rockTile.z;
-  vec4 a = mix(mix(tri(rockDiff[1], p1, w), tri(rockDiff[0], p0, w), cliff), tri(rockDiff[2], p2, w), cave);
-  diffuseColor.rgb *= a.rgb * mix(1.0, 0.7, vOccl);
-  rockArmSample = mix(mix(tri(rockArm[1], p1, w), tri(rockArm[0], p0, w), cliff), tri(rockArm[2], p2, w), cave);
+  // set weights: scree, cliff, cave
+  vec3 s = dropSmall(vec3((1.0 - cliff) * (1.0 - cave), cliff * (1.0 - cave), cave));
+  vec4 a = vec4(0.0);
+  vec3 off = vec3(0.0);
+  if (s.x > 0.0) { a += triAlbedo(rockDiff[1], vRockP / rockTile.y, w, rockTile.y) * s.x; }
+  if (s.y > 0.0) { a += triAlbedo(rockDiff[0], vRockP / rockTile.x, w, rockTile.x) * s.y; }
+  if (s.z > 0.0) { a += triAlbedo(rockDiff[2], vRockP / rockTile.z, w, rockTile.z) * s.z; }
   #ifdef ROCK_NORMALS
-    vec3 nw = normalize(mix(mix(triNormal(rockNor[1], p1, w, n), triNormal(rockNor[0], p0, w, n), cliff), triNormal(rockNor[2], p2, w, n), cave));
-  #else
-    vec3 nw = n;
+    if (s.x > 0.0) off += triNormal(rockNor[1], vRockP / rockTile.y, w, n, rockTile.y) * s.x;
+    if (s.y > 0.0) off += triNormal(rockNor[0], vRockP / rockTile.x, w, n, rockTile.x) * s.y;
+    if (s.z > 0.0) off += triNormal(rockNor[2], vRockP / rockTile.z, w, n, rockTile.z) * s.z;
   #endif
-  rockN = normalize((viewMatrix * vec4(nw, 0.0)).xyz);
+  diffuseColor.rgb *= a.rgb * mix(1.0, 0.7, vOccl);
+  // roughness and AO from the dominant set only, on the dominant axis
+  vec3 pd = s.z >= max(s.x, s.y) ? vRockP / rockTile.z : (s.y >= s.x ? vRockP / rockTile.x : vRockP / rockTile.y);
+  vec2 uv = w.y >= max(w.x, w.z) ? pd.xz : (w.x >= w.z ? pd.zy : pd.xy);
+  rockArmSample = s.z >= max(s.x, s.y) ? texture2D(rockArm[2], uv) : (s.y >= s.x ? texture2D(rockArm[0], uv) : texture2D(rockArm[1], uv));
+  rockN = normalize((viewMatrix * vec4(normalize(n + off), 0.0)).xyz);
   rockAO = mix(1.0, rockArmSample.r, 0.85) * (1.0 - 0.75 * vOccl);
 }
 `

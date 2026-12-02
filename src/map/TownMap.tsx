@@ -10,6 +10,7 @@ import { terrainHeight } from './terrain'
 import { Mesa } from './MesaRock'
 import { isBale } from './barn'
 import { isIronFence, isWoodFence } from './fences'
+import { chunked } from './chunks'
 
 const GROUND_SIZE = 900
 const GROUND_SEGS = 150
@@ -62,7 +63,8 @@ export function TownMap() {
     const byColor = new Map<string, Solid[]>()
     // barrels, cacti and wagons render as models in TownDetail; their box colliders stay
     TOWN_SOLIDS.filter((s) => s.color !== HIDDEN && !isBale(s) && !isWoodFence(s) && !isIronFence(s) && s.color !== BARREL && s.color !== CACTUS && !isWagon(s) && !isCrate(s) && !isTrough(s) && !isWell(s)).forEach((s) => byColor.set(s.color, [...(byColor.get(s.color) ?? []), s]))
-    return [...byColor.entries()]
+    // per colour and map chunk: the renderer culls the chunks out of view instead of drawing the whole town
+    return [...byColor.entries()].flatMap(([color, list]) => chunked(list, (s) => [s.pos[0], s.pos[2]]).map((group, i) => [`${color}:${i}`, color, group] as const))
   }, [])
   // ground runs well into the dust storm so its floor never ends in view
   const spanX = TOWN_BOUNDS.maxX - TOWN_BOUNDS.minX + 600
@@ -98,8 +100,8 @@ export function TownMap() {
         <planeGeometry args={[14, TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ]} />
         <primitive object={gravel} attach="material" />
       </mesh>
-      {batches.map(([color, solids]) => (
-        <ColorBatch key={color} color={color} solids={solids} />
+      {batches.map(([key, color, solids]) => (
+        <ColorBatch key={key} color={color} solids={solids} />
       ))}
       <TownDetail />
     </group>

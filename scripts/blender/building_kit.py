@@ -948,14 +948,15 @@ def lathe(name, profile, x=0.0, y=0.0, segs=10):
 
 def balustrade():
     """One metre of balcony railing (feet at 0, 1 m tall, along +x): a moulded handrail, a bottom rail lifted off the deck,
-    and eight lathe-turned spindles - square blocks top and bottom, a vase and a bead between."""
-    spindle = [(0.11, 0.022), (0.2, 0.022), (0.2, 0.016), (0.24, 0.014), (0.3, 0.024), (0.42, 0.03), (0.52, 0.026),
-               (0.6, 0.016), (0.66, 0.013), (0.7, 0.02), (0.73, 0.013), (0.8, 0.016), (0.8, 0.022), (0.89, 0.022)]
+    and six lathe-turned spindles - a vase and a bead between plain ends. Kept light: the town has ~160 m of it, all
+    instanced (6 sides x 10 rings reads as turned at game distance; 8 x 14 cost 3x the triangles)."""
+    spindle = [(0.11, 0.022), (0.2, 0.022), (0.25, 0.014), (0.32, 0.026), (0.44, 0.03), (0.57, 0.019), (0.66, 0.013),
+               (0.73, 0.02), (0.8, 0.022), (0.89, 0.022)]
     parts = [box('bal_bottom', -0.5, 0.5, -0.045, 0.045, 0.03, 0.11, 0.006)]
     parts.append(box('bal_rail', -0.5, 0.5, -0.05, 0.05, 0.89, 0.95, 0.008))
     parts.append(box('bal_cap', -0.5, 0.5, -0.065, 0.065, 0.95, 1.0, 0.012))
-    for k in range(8):
-        parts.append(lathe(f'bal_sp{k}', spindle, x=-0.5 + 0.0625 + k * 0.125, segs=8))
+    for k in range(6):
+        parts.append(lathe(f'bal_sp{k}', spindle, x=-0.5 + 1 / 12 + k / 6, segs=6))
     return join(parts, 'balustrade')
 
 
