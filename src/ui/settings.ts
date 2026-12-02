@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type QualitySetting = 'auto' | 'high' | 'low'
+export type QualitySetting = 'auto' | 'high' | 'medium' | 'low'
 
 export type Settings = {
   /** multiplier on the base mouse sensitivity */
@@ -34,7 +34,7 @@ export function sanitize(raw: unknown): Settings {
     sensitivity: clamp(r.sensitivity, 0.2, 3, d.sensitivity),
     master: clamp(r.master, 0, 1, d.master),
     sfx: clamp(r.sfx, 0, 1, d.sfx),
-    quality: r.quality === 'high' || r.quality === 'low' || r.quality === 'auto' ? r.quality : d.quality,
+    quality: r.quality === 'high' || r.quality === 'medium' || r.quality === 'low' || r.quality === 'auto' ? r.quality : d.quality,
     crosshairColor: typeof r.crosshairColor === 'string' && /^#[0-9a-f]{6}$/i.test(r.crosshairColor) ? r.crosshairColor : d.crosshairColor,
     crosshairSize: clamp(r.crosshairSize, 4, 20, d.crosshairSize),
   }

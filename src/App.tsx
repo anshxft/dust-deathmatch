@@ -32,13 +32,21 @@ const SAVED_QUALITY = getSettings().quality
 const QUALITY_LEVEL = SAVED_QUALITY === 'auto' ? detectQuality() : SAVED_QUALITY
 const SHOW_PERF = new URLSearchParams(window.location.search).has('perf')
 
-const SLOW_FPS = 45
+/** A shooter feels laggy well before it drops to 45: aim for a steady 55+. */
+const SLOW_FPS = 55
+/** Frames slower than this read as a hitch (30 fps)... */
+const HITCH_SEC = 1 / 30
+/** ...and more than this share of them in a window feels like lag even when the average is fine. */
+const HITCH_SHARE = 0.06
 const WARMUP_SEC = 6
 const WINDOW_SEC = 3
 
-/** Calls onSlow once if the average frame rate over a few seconds (after loading settles) is below SLOW_FPS. */
+/**
+ * Calls onSlow once if, over a few seconds (after loading settles), the average frame rate is below SLOW_FPS or
+ * too many frames hitch. Keep measuring window after window until then: a heavy fight later in the match counts.
+ */
 function FrameRateGuard({ onSlow }: { onSlow: () => void }) {
-  const t = useRef({ age: 0, frames: 0, time: 0, fired: false })
+  const t = useRef({ age: 0, frames: 0, hitches: 0, time: 0, fired: false })
   useFrame((_, dt) => {
     const s = t.current
     if (s.fired || !isWorldReady()) return
@@ -46,12 +54,14 @@ function FrameRateGuard({ onSlow }: { onSlow: () => void }) {
     if (s.age < WARMUP_SEC || dt > 0.5) return // skip loading hitches and backgrounded tabs
     s.frames += 1
     s.time += dt
+    if (dt > HITCH_SEC) s.hitches += 1
     if (s.time < WINDOW_SEC) return
-    if (s.frames / s.time < SLOW_FPS) {
+    if (s.frames / s.time < SLOW_FPS || s.hitches / s.frames > HITCH_SHARE) {
       s.fired = true
       onSlow()
     }
     s.frames = 0
+    s.hitches = 0
     s.time = 0
   })
   return null

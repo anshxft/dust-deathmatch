@@ -539,7 +539,7 @@ function PostFx({ lite }: { lite: boolean }) {
     <EffectComposer multisampling={0}>
       <HeatHaze />
       {/* contact shadows in corners and where walls meet the ground */}
-      <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#2a1c10" halfRes quality="performance" aoSamples={6} denoiseSamples={4} />
+      <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#2a1c10" halfRes quality="performance" aoSamples={4} denoiseSamples={2} />
       {/* only the brightest things glow: lamp glass, sun glints on metal, muzzle flashes */}
       <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.2} intensity={0.45} />
       {/* filmic highlights instead of clipped whites (the composer turns the renderer's tone mapping off) */}
