@@ -9,3 +9,6 @@ assets-raw
 .vercel
 
 __pycache__/
+
+# third-party Blender agent skills (arjun988/blender-skills, MIT), installed locally
+.claude/skills/

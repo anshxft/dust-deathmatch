@@ -106,6 +106,9 @@ const LOOKS: Record<string, Look> = {
   DarkMetal: { color: '#3a3c40', metal: 0.88, rough: 0.42, kind: 'metal' },
   Metal: { color: '#55585d', metal: 0.92, rough: 0.36, kind: 'metal' },
   LightMetal: { color: '#8c9096', metal: 0.95, rough: 0.3, kind: 'metal' },
+  Blued: { color: '#262c36', metal: 0.9, rough: 0.32, kind: 'metal' }, // deep blue-black gun bluing
+  CaseHardened: { color: '#5e5a55', metal: 0.9, rough: 0.34, kind: 'metal' }, // mottled grey frame
+  Brass: { color: '#b08a3e', metal: 1, rough: 0.3, kind: 'metal' },
   Wood: { color: '#8c6a4e', metal: 0, rough: 0.5, kind: 'wood' },
   DarkWood: { color: '#6e4e36', metal: 0, rough: 0.48, kind: 'wood' },
   Green: { color: '#4b5638', metal: 0.1, rough: 0.7, kind: 'polymer' },

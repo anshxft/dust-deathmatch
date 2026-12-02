@@ -34,14 +34,16 @@ const MUZZLE_SEC = 0.05
 const TRACERS = 12
 const TRACER_SEC = 0.06
 /** Viewmodel gun lengths (m) and where each muzzle sits, in viewmodel space. */
-const GUN_MODELS: Record<GunId | 'knife', { url: string; len: number; muzzleZ: number }> = {
-  rifle: { url: '/models/rifle.glb', len: 0.62, muzzleZ: -0.36 },
-  pistol: { url: '/models/revolver.glb', len: 0.26, muzzleZ: -0.05 },
-  sniper: { url: '/models/sniper.glb', len: 0.9, muzzleZ: -0.5 },
-  smg: { url: '/models/smg.glb', len: 0.48, muzzleZ: -0.24 },
-  shotgun: { url: '/models/shotgun.glb', len: 0.78, muzzleZ: -0.42 },
-  heavy: { url: '/models/heavypistol.glb', len: 0.25, muzzleZ: -0.06 },
-  knife: { url: '/models/knife.glb', len: 0.3, muzzleZ: 0 },
+// muzzle Y/Z: the bore's end relative to the model centre, from guns.py's printed sizes (every model ends at its muzzle).
+// back: long guns sit this far toward the eye so the receiver fills the hands and the long stock runs off screen.
+const GUN_MODELS: Record<GunId | 'knife', { url: string; len: number; muzzleZ: number; muzzleY: number; back: number }> = {
+  rifle: { url: '/models/rifle.glb', len: 0.62, muzzleZ: -0.31, muzzleY: 0.06, back: 0.14 },
+  pistol: { url: '/models/revolver.glb', len: 0.26, muzzleZ: -0.13, muzzleY: 0.033, back: 0 },
+  sniper: { url: '/models/sniper.glb', len: 0.9, muzzleZ: -0.45, muzzleY: 0.023, back: 0.18 },
+  smg: { url: '/models/smg.glb', len: 0.48, muzzleZ: -0.24, muzzleY: 0.044, back: 0.08 },
+  shotgun: { url: '/models/shotgun.glb', len: 0.78, muzzleZ: -0.39, muzzleY: 0.026, back: 0.16 },
+  heavy: { url: '/models/heavypistol.glb', len: 0.25, muzzleZ: -0.125, muzzleY: 0.075, back: 0 },
+  knife: { url: '/models/knife.glb', len: 0.3, muzzleZ: 0, muzzleY: 0, back: 0 },
 }
 type ModelKey = keyof typeof GUN_MODELS
 const MODEL_KEYS = Object.keys(GUN_MODELS) as ModelKey[]
@@ -74,15 +76,35 @@ function makeRedDot(): THREE.Group {
   return g
 }
 
-/** The pack guns are drawn pencil-thin; first-person guns read chunkier (width, height) so they hold the screen. */
+/**
+ * Long guns are drawn shorter than life (len) but the arms longer (ViewArms ARM_SCALE), so at true proportions the
+ * gun looks thin in the hands: first person draws it chunkier (width, height) so it holds the screen and fills the grip.
+ */
 const BULK: Record<ModelKey, [number, number]> = {
-  rifle: [1.5, 1.12],
-  smg: [1.45, 1.1],
-  sniper: [1.4, 1.08],
-  shotgun: [1.45, 1.1],
-  pistol: [1.3, 1.05],
-  heavy: [1.3, 1.05],
-  knife: [1, 1],
+  rifle: [1.6, 1.4],
+  smg: [1.5, 1.3],
+  sniper: [1.5, 1.35],
+  shotgun: [1.6, 1.4],
+  pistol: [1.3, 1.15],
+  heavy: [1.3, 1.15],
+  knife: [1.2, 1.1],
+}
+
+/** Highest point of the model (holder space, before scaling) within `half` of `z`: where a rail sits without floating. */
+function topNear(root: THREE.Object3D, z: number, half: number): number {
+  let top = -Infinity
+  const v = new THREE.Vector3()
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    const pos = mesh.geometry.attributes.position
+    for (let i = 0; i < pos.count; i += 1) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld)
+      if (Math.abs(v.z - z) <= half && v.y > top) top = v.y
+    }
+  })
+  return top
 }
 
 function GunModel({ url, len, modelKey, sightKey }: { url: string; len: number; modelKey: ModelKey; sightKey?: ModelKey }) {
@@ -101,11 +123,15 @@ function GunModel({ url, len, modelKey, sightKey }: { url: string; len: number; 
     holder.scale.set(scale * bx, scale * by, scale)
     if (sightKey) {
       // sight sits on a short rail on top of the receiver, a little behind the middle
-      const top = (size.y * scale * by) / 2
+      // on the highest metal under the rail, not the bounding box top (a hammer spur or sight post would leave it floating)
+      const railLen = Math.min(0.12, len * 0.35)
+      const mountZ = (len * 0.08) / scale
+      const mountY = topNear(holder, mountZ, railLen / 2 / scale)
+      const top = mountY * scale * by
       const mount = new THREE.Group()
       mount.scale.set(1 / (scale * bx), 1 / (scale * by), 1 / scale) // undo the bulk so the sight stays true
-      mount.position.set(0, size.y / 2, (len * 0.08) / scale)
-      const rail = makeRail(Math.min(0.12, len * 0.35))
+      mount.position.set(0, mountY, mountZ)
+      const rail = makeRail(railLen)
       const sight = makeRedDot()
       sight.position.y = 0.007
       mount.add(rail, sight)
@@ -146,16 +172,26 @@ function handPoses(key: ModelKey, len: number): Array<{ hand: V3; shoulder: V3 }
   const right: V3 = [0.2, -0.55, 0.28]
   const left: V3 = [-0.24, -0.55, 0.22]
   if (key === 'knife') return [{ hand: [0, -0.03, 0.12], shoulder: right }]
-  if (key === 'pistol' || key === 'heavy') {
-    return [
-      { hand: [0, -0.07, 0.06], shoulder: right },
-      { hand: [-0.035, -0.09, 0.08], shoulder: left },
-    ]
-  }
+  const [bx, by] = BULK[key]
+  const bulked = ([x, y, z]: V3): V3 => [x * bx, y * by, z] // the gun is drawn chunkier, so its grips move with it
+  const [grip, support] = GRIPS[key]
   return [
-    { hand: [0, -0.07, len * 0.16], shoulder: right },
-    { hand: [0, -0.05, -len * 0.22], shoulder: left },
+    { hand: bulked(grip), shoulder: right },
+    { hand: bulked(support), shoulder: left },
   ]
+}
+
+/**
+ * Where each hand closes on each gun (viewmodel space): the pistol grip, then the handguard / foregrip / pump
+ * (pistols: the support hand cups the grip). Measured off guns.py's part positions: (model - centre) x scale.
+ */
+const GRIPS: Record<Exclude<ModelKey, 'knife'>, [V3, V3]> = {
+  rifle: [[0, 0.02, 0.05], [0, 0.028, -0.117]],
+  smg: [[0, 0, 0.016], [0, -0.01, -0.086]],
+  sniper: [[0, -0.043, 0.097], [0, -0.026, -0.155]],
+  shotgun: [[0, -0.011, 0.121], [0, -0.022, -0.115]],
+  pistol: [[0, -0.029, 0.109], [-0.03, -0.05, 0.115]],
+  heavy: [[0, -0.031, 0.092], [-0.03, -0.05, 0.1]],
 }
 
 /** Simple first-person arms: a sleeve cylinder from shoulder to wrist and a gloved hand gripping the gun. */
@@ -542,7 +578,8 @@ export function Weapon({ player }: Props) {
     if (flash.current) {
       const f = flash.current
       f.visible = muzzle.current > 0 && !scoped
-      f.position.z = modelKey ? GUN_MODELS[modelKey].muzzleZ : 0
+      f.position.z = modelKey ? GUN_MODELS[modelKey].muzzleZ + GUN_MODELS[modelKey].back : 0
+      f.position.y = modelKey ? GUN_MODELS[modelKey].muzzleY * BULK[modelKey][1] : 0
       if (f.visible) {
         f.material.rotation = Math.random() * Math.PI
         f.scale.setScalar(0.12 + Math.random() * 0.06)
@@ -627,7 +664,7 @@ export function Weapon({ player }: Props) {
     <ViewArms api={armsApi} />
     <group ref={viewmodel}>
       {MODEL_KEYS.map((k) => (
-        <group key={k} ref={(o) => { models.current[k] = o }} visible={k === 'rifle'}>
+        <group key={k} ref={(o) => { models.current[k] = o }} visible={k === 'rifle'} position-z={GUN_MODELS[k].back}>
           <GunModel url={GUN_MODELS[k].url} len={GUN_MODELS[k].len} modelKey={k} sightKey={RED_DOT.includes(k) ? k : undefined} />
           <Hands modelKey={k} len={GUN_MODELS[k].len} />
         </group>
