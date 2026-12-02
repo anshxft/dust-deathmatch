@@ -7,7 +7,7 @@ import { Player, type PlayerHandle } from './player/Player'
 import { Bots } from './bots/Bots'
 import { PlayerHitbox } from './player/PlayerHitbox'
 import { Atmosphere } from './scene/Atmosphere'
-import { detectQuality, QUALITY, STEP_DOWN, type Quality } from './scene/atmosphereConfig'
+import { detectQuality, gpuName, QUALITY, shortGpuName, STEP_DOWN, type Quality } from './scene/atmosphereConfig'
 import { TownMap } from './map/TownMap'
 import { TOWN_SPAWNS } from './map/town'
 import { FpsMeter, Hud } from './ui/Hud'
@@ -30,6 +30,7 @@ import { Grenades } from './weapons/Grenades'
 const PLAYER_SPAWN_INDEX = 1
 const SPAWN = TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
 const SAVED_QUALITY = getSettings().quality
+const GPU = shortGpuName(gpuName())
 const QUALITY_LEVEL = SAVED_QUALITY === 'auto' ? detectQuality() : SAVED_QUALITY
 
 /** A shooter feels laggy well before it drops to 45: aim for a steady 55+. */
@@ -83,6 +84,7 @@ function PerfProbe({ quality }: { quality: Quality }) {
     perfStats.calls = gl.info.render.calls
     perfStats.triangles = gl.info.render.triangles
     perfStats.quality = quality
+    perfStats.gpu = GPU
     gl.info.reset()
   })
   return null
@@ -106,7 +108,8 @@ export default function App() {
   return (
     <div className="relative h-full w-full">
     <Canvas shadows dpr={QUALITY[level].dpr} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.AgXToneMapping }}>
-      {SAVED_QUALITY === 'auto' && lower && (
+      {/* on every setting but an explicit 'low': a choice of 'high' on a PC that can't hold it would just lag */}
+      {SAVED_QUALITY !== 'low' && lower && (
         // keyed by level: each step gets a fresh measurement before it may step down again
         <FrameRateGuard key={level} onSlow={() => setLevel(lower)} />
       )}

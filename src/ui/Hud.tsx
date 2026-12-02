@@ -325,7 +325,7 @@ export function Hud() {
  * when the average is fine), and what the renderer drew (draw calls, triangles) at which quality level.
  */
 export function FpsMeter() {
-  const [s, setS] = useState({ fps: 0, worst: 0, calls: 0, tris: 0, quality: '' })
+  const [s, setS] = useState({ fps: 0, worst: 0, calls: 0, tris: 0, quality: '', gpu: '' })
   useEffect(() => {
     let frames = 0
     let worst = 0
@@ -337,7 +337,7 @@ export function FpsMeter() {
       worst = Math.max(worst, now - prev)
       prev = now
       if (now - last >= 1000) {
-        setS({ fps: Math.round((frames * 1000) / (now - last)), worst: Math.round(worst), calls: perfStats.calls, tris: perfStats.triangles, quality: perfStats.quality })
+        setS({ fps: Math.round((frames * 1000) / (now - last)), worst: Math.round(worst), calls: perfStats.calls, tris: perfStats.triangles, quality: perfStats.quality, gpu: perfStats.gpu })
         frames = 0
         worst = 0
         last = now
@@ -349,7 +349,8 @@ export function FpsMeter() {
   }, [])
   const color = s.fps >= 55 ? '#7CFC8A' : s.fps >= 35 ? '#FFD34D' : '#FF5A4A'
   return (
-    <div className="pointer-events-none absolute right-3 top-3 z-50 rounded bg-black/60 px-2 py-1 text-right font-mono text-xs leading-tight text-white/70">
+    // left, under the radar: clear of the leaderboard (top right), health and items (bottom left), ammo (bottom right)
+    <div className="pointer-events-none absolute left-3 top-44 z-50 rounded bg-black/60 px-2 py-1 font-mono text-xs leading-tight text-white/70">
       <div className="text-sm font-bold" style={{ color }}>
         {s.fps} FPS
       </div>
@@ -358,6 +359,7 @@ export function FpsMeter() {
         {s.calls} draws · {(s.tris / 1e6).toFixed(2)}M tris
       </div>
       <div>quality {s.quality}</div>
+      {s.gpu && <div className="text-white/50">{s.gpu}</div>}
     </div>
   )
 }

@@ -1,8 +1,37 @@
 export type Quality = 'high' | 'medium' | 'low'
 
-export function pickQuality(env: { isMobile: boolean; cores: number; override?: Quality | null }): Quality {
+/** GPUs built into the CPU (laptops, office PCs): they run this game's high setting at ~20 fps. */
+const INTEGRATED_GPU = /Intel|UHD|Iris|Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Microsoft Basic|SwiftShader|llvmpipe|Mali|Adreno|PowerVR/i
+
+export function isIntegratedGpu(renderer: string): boolean {
+  return INTEGRATED_GPU.test(renderer)
+}
+
+export function pickQuality(env: { isMobile: boolean; cores: number; gpu?: string; override?: Quality | null }): Quality {
   if (env.override) return env.override
-  return env.isMobile || env.cores <= 4 ? 'low' : 'high'
+  if (env.isMobile || env.cores <= 4) return 'low'
+  return env.gpu && isIntegratedGpu(env.gpu) ? 'medium' : 'high'
+}
+
+/** The graphics card's name as the browser reports it ('' if it won't say). */
+export function gpuName(): string {
+  if (typeof document === 'undefined') return ''
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2')
+    if (!gl) return ''
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER))
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return name
+  } catch {
+    return ''
+  }
+}
+
+/** Short form for the HUD: "ANGLE (Intel, Intel(R) UHD Graphics 620 (0x...) Direct3D11 ...)" -> "Intel(R) UHD Graphics 620". */
+export function shortGpuName(renderer: string): string {
+  const m = renderer.match(/ANGLE \([^,]*, ([^(,]+(?:\([^)]*\)[^(,]*)*?)\s*(?:\(0x|Direct3D|OpenGL|Vulkan|,|\))/)
+  return (m ? m[1] : renderer).trim().slice(0, 40)
 }
 
 /** Wrap v into [center - half, center + half) so particles follow the camera without popping. */
@@ -18,7 +47,7 @@ export function detectQuality(): Quality {
   const override = param === 'high' || param === 'medium' || param === 'low' ? param : null
   const isMobile =
     /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches
-  return pickQuality({ isMobile, cores: navigator.hardwareConcurrency ?? 8, override })
+  return pickQuality({ isMobile, cores: navigator.hardwareConcurrency ?? 8, gpu: gpuName(), override })
 }
 
 /**
@@ -26,9 +55,11 @@ export function detectQuality(): Quality {
  * that sets the look (bloom, tone mapping, grading) and drops the expensive full-screen passes; 'none' = no composer.
  */
 export const QUALITY = {
-  high: { dust: 1400, tumbleweeds: 8, shadowMap: 2048, postFx: 'full', dpr: [1, 1] as [number, number] },
-  medium: { dust: 900, tumbleweeds: 5, shadowMap: 2048, postFx: 'lite', dpr: [0.85, 1] as [number, number] },
-  low: { dust: 400, tumbleweeds: 3, shadowMap: 2048, postFx: 'none', dpr: [0.7, 0.9] as [number, number] },
+  // dpr is a fixed render scale: a [min, max] range would just clamp the screen's own ratio, which is 1 on most PCs,
+  // so medium and low would never render fewer pixels
+  high: { dust: 1400, tumbleweeds: 8, shadowMap: 2048, postFx: 'full', dpr: 1 },
+  medium: { dust: 900, tumbleweeds: 5, shadowMap: 2048, postFx: 'lite', dpr: 0.85 },
+  low: { dust: 400, tumbleweeds: 3, shadowMap: 2048, postFx: 'none', dpr: 0.7 },
 } as const
 
 /** Where auto quality steps down to when the frame rate sags (one step at a time), or null at the bottom. */

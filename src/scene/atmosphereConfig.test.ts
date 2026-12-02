@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickQuality, wrapAround } from './atmosphereConfig'
+import { pickQuality, shortGpuName, wrapAround } from './atmosphereConfig'
 import { stormFogDensity } from './atmosphereConfig'
 
 describe('pickQuality', () => {
@@ -7,6 +7,15 @@ describe('pickQuality', () => {
     expect(pickQuality({ isMobile: true, cores: 8 })).toBe('low')
     expect(pickQuality({ isMobile: false, cores: 2 })).toBe('low')
     expect(pickQuality({ isMobile: false, cores: 8 })).toBe('high')
+  })
+  it('starts integrated graphics on medium', () => {
+    expect(pickQuality({ isMobile: false, cores: 8, gpu: 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)' })).toBe('medium')
+    expect(pickQuality({ isMobile: false, cores: 8, gpu: 'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)' })).toBe('medium')
+    expect(pickQuality({ isMobile: false, cores: 8, gpu: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)' })).toBe('high')
+  })
+  it('shortens the GPU name for the HUD', () => {
+    expect(shortGpuName('ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('Intel(R) UHD Graphics 620')
+    expect(shortGpuName('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('NVIDIA GeForce RTX 3060')
   })
   it('respects an explicit override', () => {
     expect(pickQuality({ isMobile: true, cores: 8, override: 'high' })).toBe('high')
