@@ -10,6 +10,7 @@ import { terrainHeight } from './terrain'
 import { Mesa } from './MesaRock'
 import { isBale } from './barn'
 import { isIronFence, isWoodFence } from './fences'
+import { DrawDistance } from './DrawDistance'
 
 const GROUND_SIZE = 900
 const GROUND_SEGS = 150
@@ -103,6 +104,7 @@ export function TownMap() {
         <ColorBatch key={key} color={color} solids={solids} />
       ))}
       <TownDetail />
+      <DrawDistance />
     </group>
   )
 }

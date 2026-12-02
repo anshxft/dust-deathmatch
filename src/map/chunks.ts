@@ -1,5 +1,8 @@
-/** Map chunk edge (m): instanced sets are split on this grid so the renderer can frustum-cull the parts behind you. */
-export const CHUNK_M = 50
+/**
+ * Map chunk edge (m): instanced sets are split on this grid so the renderer can skip the parts behind you (frustum)
+ * and DrawDistance can skip the parts far away.
+ */
+export const CHUNK_M = 60
 
 /**
  * Items grouped by the map chunk their (x, z) falls in. One InstancedMesh per group gets its own bounding sphere,

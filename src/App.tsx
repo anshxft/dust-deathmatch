@@ -7,7 +7,8 @@ import { Player, type PlayerHandle } from './player/Player'
 import { Bots } from './bots/Bots'
 import { PlayerHitbox } from './player/PlayerHitbox'
 import { Atmosphere } from './scene/Atmosphere'
-import { detectQuality, gpuName, QUALITY, shortGpuName, STEP_DOWN, type Quality } from './scene/atmosphereConfig'
+import { detectQuality, gpuName, QUALITY, shortGpuName, STEP_DOWN, STEP_DOWN_BELOW, type Quality } from './scene/atmosphereConfig'
+import { setRenderBudget } from './scene/renderBudget'
 import { TownMap } from './map/TownMap'
 import { TOWN_SPAWNS } from './map/town'
 import { FpsMeter, Hud } from './ui/Hud'
@@ -33,8 +34,6 @@ const SAVED_QUALITY = getSettings().quality
 const GPU = shortGpuName(gpuName())
 const QUALITY_LEVEL = SAVED_QUALITY === 'auto' ? detectQuality() : SAVED_QUALITY
 
-/** A shooter feels laggy well before it drops to 45: aim for a steady 55+. */
-const SLOW_FPS = 55
 /** Frames slower than this read as a hitch (30 fps)... */
 const HITCH_SEC = 1 / 30
 /** ...and more than this share of them in a window feels like lag even when the average is fine. */
@@ -43,10 +42,10 @@ const WARMUP_SEC = 6
 const WINDOW_SEC = 3
 
 /**
- * Calls onSlow once if, over a few seconds (after loading settles), the average frame rate is below SLOW_FPS or
- * too many frames hitch. Keep measuring window after window until then: a heavy fight later in the match counts.
+ * Calls onSlow once if, over a few seconds (after loading settles), the average frame rate is below minFps or
+ * (with `hitches`) too many frames hitch. Keep measuring window after window until then: a heavy fight later in the match counts.
  */
-function FrameRateGuard({ onSlow }: { onSlow: () => void }) {
+function FrameRateGuard({ onSlow, minFps, hitches }: { onSlow: () => void; minFps: number; hitches: boolean }) {
   const t = useRef({ age: 0, frames: 0, hitches: 0, time: 0, fired: false })
   useFrame((_, dt) => {
     const s = t.current
@@ -57,7 +56,7 @@ function FrameRateGuard({ onSlow }: { onSlow: () => void }) {
     s.time += dt
     if (dt > HITCH_SEC) s.hitches += 1
     if (s.time < WINDOW_SEC) return
-    if (s.frames / s.time < SLOW_FPS || s.hitches / s.frames > HITCH_SHARE) {
+    if (s.frames / s.time < minFps || (hitches && s.hitches / s.frames > HITCH_SHARE)) {
       s.fired = true
       onSlow()
     }
@@ -105,13 +104,15 @@ export default function App() {
   // medium -> low: no post at all, lower resolution) and never steps back up (no flip-flopping)
   const [level, setLevel] = useState<Quality>(QUALITY_LEVEL)
   const lower = STEP_DOWN[level]
+  setRenderBudget(level) // draw distance and haze for this level (a plain store, read by the frame loop)
   return (
     <div className="relative h-full w-full">
     <Canvas shadows dpr={QUALITY[level].dpr} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.AgXToneMapping }}>
       {/* on every setting but an explicit 'low': a choice of 'high' on a PC that can't hold it would just lag */}
       {SAVED_QUALITY !== 'low' && lower && (
         // keyed by level: each step gets a fresh measurement before it may step down again
-        <FrameRateGuard key={level} onSlow={() => setLevel(lower)} />
+        // high steps down below 55 fps or on stutter; medium only below 30 (low is a last resort)
+        <FrameRateGuard key={level} onSlow={() => setLevel(lower)} minFps={STEP_DOWN_BELOW[level]} hitches={level === 'high'} />
       )}
       {import.meta.env.DEV && <DevProbe />}
       <PerfProbe quality={level} />

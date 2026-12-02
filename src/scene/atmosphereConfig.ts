@@ -52,18 +52,22 @@ export function detectQuality(): Quality {
 
 /**
  * postFx: 'full' = heat haze, ambient occlusion (N8AO), bloom, grading, SMAA; 'lite' keeps only the cheap single pass
- * that sets the look (bloom, tone mapping, grading) and drops the expensive full-screen passes; 'none' = no composer.
+ * that sets the look (bloom, tone mapping, grading) and drops the expensive full-screen passes; 'grade' is that pass
+ * without bloom (its blur chain is the costly part): one cheap full-screen pass, so even low keeps the film look.
  */
 export const QUALITY = {
   // dpr is a fixed render scale: a [min, max] range would just clamp the screen's own ratio, which is 1 on most PCs,
   // so medium and low would never render fewer pixels
   high: { dust: 1400, tumbleweeds: 8, shadowMap: 2048, postFx: 'full', dpr: 1 },
   medium: { dust: 900, tumbleweeds: 5, shadowMap: 2048, postFx: 'lite', dpr: 0.85 },
-  low: { dust: 400, tumbleweeds: 3, shadowMap: 2048, postFx: 'none', dpr: 0.7 },
+  low: { dust: 400, tumbleweeds: 3, shadowMap: 2048, postFx: 'grade', dpr: 0.75 },
 } as const
 
 /** Where auto quality steps down to when the frame rate sags (one step at a time), or null at the bottom. */
 export const STEP_DOWN: Record<Quality, Quality | null> = { high: 'medium', medium: 'low', low: null }
+
+/** Step down from this level when it holds less than this (fps): low is a last resort, only for a really slow PC. */
+export const STEP_DOWN_BELOW: Record<Quality, number> = { high: 55, medium: 30, low: 0 }
 
 /** Fog density for a camera `edgeDist` metres inside the map edge: base far away, much thicker in the storm's reach. */
 export function stormFogDensity(edgeDist: number, base = 0.0075, extra = 0.045, reach = 30): number {

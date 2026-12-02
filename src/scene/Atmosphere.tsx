@@ -9,6 +9,7 @@ import { sfx } from '../audio/sfx'
 import { TOWN_BOUNDS } from '../map/town'
 import { QUALITY, stormFogDensity, stormVisibility, wrapAround, type Quality } from './atmosphereConfig'
 import { patchFogChunks, SKY_HAZE_GLSL, SUN_DIR } from './fogChunks'
+import { renderBudget } from './renderBudget'
 
 // height fog + sun-tinted aerial perspective for every material, before anything compiles
 patchFogChunks()
@@ -480,7 +481,7 @@ function DustStorm() {
       if (mesh) mesh.visible = vis[k % 4] > 0.001
     })
     const edge = Math.min(...sideDist)
-    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = stormFogDensity(edge)
+    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = stormFogDensity(edge, renderBudget.fog)
   })
   const { minX, maxX, minZ, maxZ } = TOWN_BOUNDS
   const cx = (minX + maxX) / 2
@@ -521,11 +522,12 @@ function DustStorm() {
  * The post chain. `lite` keeps the single pass that sets the look (bloom, tone mapping, grading, vignette, grain) and
  * drops the full-screen passes that cost the most: heat haze (needs its own pass), ambient occlusion and SMAA.
  */
-function PostFx({ lite }: { lite: boolean }) {
-  if (lite) {
+function PostFx({ mode }: { mode: 'full' | 'lite' | 'grade' }) {
+  if (mode !== 'full') {
+    // lite: one pass for the look (bloom's blur chain on top); grade: the same pass without bloom
     return (
       <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.2} intensity={0.45} />
+        {mode === 'lite' ? <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.2} intensity={0.45} /> : <></>}
         <ToneMapping mode={ToneMappingMode.AGX} />
         <Sepia intensity={0.12} />
         <HueSaturation saturation={0.04} hue={0.02} />
@@ -573,7 +575,7 @@ export function Atmosphere({ quality, shadowQuality = quality }: { quality: Qual
       <DustGust />
       <Tumbleweeds count={q.tumbleweeds} />
       <Vultures />
-      {q.postFx !== 'none' && <PostFx lite={q.postFx === 'lite'} />}
+      <PostFx mode={q.postFx} />
     </>
   )
 }

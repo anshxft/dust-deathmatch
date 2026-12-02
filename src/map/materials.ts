@@ -20,7 +20,8 @@ const FILES: Record<Surface, string> = {
 
 /** World metres covered by one texture tile. */
 const TILE_M: Record<Surface, number> = { planks: 2, plaster: 3, sand: 4, gravel: 3, rock: 4, iron: 2, floor: 2, metal: 1.5, brick: 1, lumber: 1 }
-export const LOW_QUALITY = detectQuality() === 'low'
+/** Weaker GPUs (start-up quality below high) skip the normal and roughness/AO maps: one texture read a pixel, not three. */
+export const LOW_QUALITY = detectQuality() !== 'high'
 /** Surfaces whose ARM map carries real metalness (blue channel). */
 const METALS = new Set<Surface>(['metal', 'iron'])
 
