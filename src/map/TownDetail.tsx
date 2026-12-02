@@ -12,7 +12,7 @@ import { WAGON_SIZE } from './districts'
 import { ColorBatch } from './TownMap'
 import { useSurfaceMaterial } from './materials'
 import { buildRoof } from './roofGeometry'
-import { chunked } from './chunks'
+import { chunkedIfHeavy } from './chunks'
 
 export const BARREL = '#6b4a2e'
 /** Wagon bodies are 2 × 1.6 × 4 boxes (either orientation); wheels sit on their long sides. */
@@ -191,8 +191,9 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
       return KIT_MESH[kind].flatMap((name) => {
         const geo = (scene.getObjectByName(name) as THREE.Mesh | undefined)?.geometry
         if (!geo) return []
-        // one instanced draw per map chunk, so what is behind or beside the camera is culled
-        return chunked(list, (p) => [p.pos[0], p.pos[2]]).map((group) => {
+        // heavy sets: one instanced draw per map chunk, so what is behind or beside the camera is culled
+        const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3
+        return chunkedIfHeavy(list, (p) => [p.pos[0], p.pos[2]], tris).map((group) => {
           const im = new THREE.InstancedMesh(geo, matFor(name), group.length)
           group.forEach((p, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...p.pos), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.sx, p.sy, p.sz ?? 1))))
           // small trim: its shadow never reads at range, so only the big pieces draw into the shadow map
@@ -477,7 +478,11 @@ function GroundScatter() {
     const at = (s: Scatter): [number, number] => [s.pos[0], s.pos[2]]
     const pebble = new THREE.IcosahedronGeometry(1, 0)
     const tuft = tuftGeometry()
-    return [...chunked(pebbles, at).map((g) => place(pebble, stone, g, false)), ...chunked(tufts, at).map((g) => place(tuft, grass, g, true))]
+    const tris = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3
+    return [
+      ...chunkedIfHeavy(pebbles, at, tris(pebble)).map((g) => place(pebble, stone, g, false)),
+      ...chunkedIfHeavy(tufts, at, tris(tuft)).map((g) => place(tuft, grass, g, true)),
+    ]
   }, [])
   return (
     <>

@@ -5,6 +5,14 @@ export const CHUNK_M = 50
  * Items grouped by the map chunk their (x, z) falls in. One InstancedMesh per group gets its own bounding sphere,
  * so a set spread over the whole town no longer draws in full whenever any one instance is on screen.
  */
+/** Below this many triangles a set is cheap to draw whole: splitting it would only add draw calls (CPU). */
+export const CHUNK_MIN_TRIS = 30000
+
+/** `chunked`, but only for a set heavy enough (count x triangles each) that culling its far parts pays. */
+export function chunkedIfHeavy<T>(items: T[], at: (item: T) => [number, number], trisEach: number): T[][] {
+  return items.length * trisEach >= CHUNK_MIN_TRIS ? chunked(items, at) : [items]
+}
+
 export function chunked<T>(items: T[], at: (item: T) => [number, number], size = CHUNK_M): T[][] {
   const groups = new Map<string, T[]>()
   for (const item of items) {

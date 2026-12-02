@@ -3,6 +3,7 @@ import { useHud, type HitKind } from './hudStore'
 import { MAX_HP } from '../game/health'
 import { useSettings } from './settings'
 import type { Killcam } from './killcam'
+import { perfStats } from './perfStats'
 import { useMatch } from '../game/matchStore'
 import { useBackpack, type Consumable } from '../game/backpack'
 import { livingActors } from '../bots/actors'
@@ -319,17 +320,26 @@ export function Hud() {
   )
 }
 
+/**
+ * Always-on frame meter: frames per second, the slowest frame of the last second (that is what reads as lag even
+ * when the average is fine), and what the renderer drew (draw calls, triangles) at which quality level.
+ */
 export function FpsMeter() {
-  const [fps, setFps] = useState(0)
+  const [s, setS] = useState({ fps: 0, worst: 0, calls: 0, tris: 0, quality: '' })
   useEffect(() => {
     let frames = 0
+    let worst = 0
     let last = performance.now()
+    let prev = last
     let id = 0
     const loop = (now: number) => {
       frames += 1
-      if (now - last >= 500) {
-        setFps(Math.round((frames * 1000) / (now - last)))
+      worst = Math.max(worst, now - prev)
+      prev = now
+      if (now - last >= 1000) {
+        setS({ fps: Math.round((frames * 1000) / (now - last)), worst: Math.round(worst), calls: perfStats.calls, tris: perfStats.triangles, quality: perfStats.quality })
         frames = 0
+        worst = 0
         last = now
       }
       id = requestAnimationFrame(loop)
@@ -337,10 +347,17 @@ export function FpsMeter() {
     id = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(id)
   }, [])
-  const color = fps >= 55 ? '#7CFC8A' : fps >= 35 ? '#FFD34D' : '#FF5A4A'
+  const color = s.fps >= 55 ? '#7CFC8A' : s.fps >= 35 ? '#FFD34D' : '#FF5A4A'
   return (
-    <div className="pointer-events-none absolute right-3 top-3 z-50 rounded bg-black/60 px-2 py-1 font-mono text-sm" style={{ color }}>
-      {fps} FPS
+    <div className="pointer-events-none absolute right-3 top-3 z-50 rounded bg-black/60 px-2 py-1 text-right font-mono text-xs leading-tight text-white/70">
+      <div className="text-sm font-bold" style={{ color }}>
+        {s.fps} FPS
+      </div>
+      <div>worst {s.worst} ms</div>
+      <div>
+        {s.calls} draws · {(s.tris / 1e6).toFixed(2)}M tris
+      </div>
+      <div>quality {s.quality}</div>
     </div>
   )
 }

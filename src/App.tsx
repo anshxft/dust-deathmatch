@@ -1,4 +1,5 @@
-import { Suspense, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { perfStats } from './ui/perfStats'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Physics } from '@react-three/rapier'
@@ -30,7 +31,6 @@ const PLAYER_SPAWN_INDEX = 1
 const SPAWN = TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
 const SAVED_QUALITY = getSettings().quality
 const QUALITY_LEVEL = SAVED_QUALITY === 'auto' ? detectQuality() : SAVED_QUALITY
-const SHOW_PERF = new URLSearchParams(window.location.search).has('perf')
 
 /** A shooter feels laggy well before it drops to 45: aim for a steady 55+. */
 const SLOW_FPS = 55
@@ -67,6 +67,27 @@ function FrameRateGuard({ onSlow }: { onSlow: () => void }) {
   return null
 }
 
+/**
+ * Feeds the HUD's frame meter: everything the renderer drew in the last frame (the scene and every post pass), so
+ * three's per-render counter is summed over the frame and cleared at the start of the next.
+ */
+function PerfProbe({ quality }: { quality: Quality }) {
+  const gl = useThree((s) => s.gl)
+  useEffect(() => {
+    gl.info.autoReset = false
+    return () => {
+      gl.info.autoReset = true
+    }
+  }, [gl])
+  useFrame(() => {
+    perfStats.calls = gl.info.render.calls
+    perfStats.triangles = gl.info.render.triangles
+    perfStats.quality = quality
+    gl.info.reset()
+  })
+  return null
+}
+
 /** dev only: expose the renderer and scene so frame cost and draw calls can be measured from the console */
 function DevProbe() {
   const gl = useThree((s) => s.gl)
@@ -90,6 +111,7 @@ export default function App() {
         <FrameRateGuard key={level} onSlow={() => setLevel(lower)} />
       )}
       {import.meta.env.DEV && <DevProbe />}
+      <PerfProbe quality={level} />
       <Atmosphere quality={level} shadowQuality={QUALITY_LEVEL} />
       <Suspense fallback={null}>
         <Physics timeStep="vary">
@@ -111,7 +133,7 @@ export default function App() {
       </Suspense>
     </Canvas>
     <Hud />
-    {SHOW_PERF && <FpsMeter />}
+    <FpsMeter />
     <ChainBadge />
     <Radar />
     <TopBar />
