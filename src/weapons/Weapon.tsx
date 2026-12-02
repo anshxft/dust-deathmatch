@@ -166,7 +166,7 @@ const MAG_GEO = new THREE.BoxGeometry(0.035, 0.12, 0.07)
 const MAG_MAT = new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.5, metalness: 0.4 })
 
 /** Hand positions on each gun (viewmodel space, barrel along -Z) and the off-screen shoulders the arms run back to. */
-function handPoses(key: ModelKey, len: number): Array<{ hand: V3; shoulder: V3 }> {
+function handPoses(key: ModelKey): Array<{ hand: V3; shoulder: V3 }> {
   // shoulders sit below the view and in front of the camera (viewmodel space starts ~0.45 m ahead of it),
   // so no part of an arm can ever reach the lens
   const right: V3 = [0.2, -0.55, 0.28]
@@ -198,7 +198,7 @@ const GRIPS: Record<Exclude<ModelKey, 'knife'>, [V3, V3]> = {
 function Hands({ modelKey, len }: { modelKey: ModelKey; len: number }) {
   const parts = useMemo(() => {
     const up = new THREE.Vector3(0, 1, 0)
-    return handPoses(modelKey, len).map(({ hand, shoulder }) => {
+    return handPoses(modelKey).map(({ hand, shoulder }) => {
       const h = new THREE.Vector3(...hand)
       const sh = new THREE.Vector3(...shoulder)
       const wrist = h.clone().add(sh.clone().sub(h).normalize().multiplyScalar(0.06))
