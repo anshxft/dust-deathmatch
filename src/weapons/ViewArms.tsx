@@ -36,7 +36,7 @@ const TUNE = {
   /** nudge each hand from its anchor onto the gun, camera space */
   shoulder: SHOULDER_OFFSET,
   // R: palm against the right of a ~3.5 cm grip whose centre is the anchor; L: palm up under the handguard
-  off: { R: new THREE.Vector3(0.036, -0.012, 0), L: new THREE.Vector3(0.04, -0.03, 0.01) } as Record<'R' | 'L', THREE.Vector3>,
+  off: { R: new THREE.Vector3(0.036, -0.045, 0), L: new THREE.Vector3(0.04, -0.03, 0.01) } as Record<'R' | 'L', THREE.Vector3>,
 }
 const FINGERS = ['index', 'middle', 'ring', 'pinky']
 /** Elbows bend down and outward. */
