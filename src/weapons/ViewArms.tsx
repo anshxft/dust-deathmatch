@@ -29,14 +29,14 @@ const GRIP_FRAME = {
 const REACH_FRAME = { fingers: new THREE.Vector3(0.3, 0.8, -0.5), palm: new THREE.Vector3(1, 0.1, 0.2) }
 /** Finger curl per joint (radians) around the grip, and a lighter thumb. */
 const TUNE = {
-  curl: 0.62,
+  curl: 0.95,
   thumb: 0.4,
   palmLen: 0.06,
   palmDepth: 0.03,
   /** nudge each hand from its anchor onto the gun, camera space */
   shoulder: SHOULDER_OFFSET,
   // R: palm against the right of a ~3.5 cm grip whose centre is the anchor; L: palm up under the handguard
-  off: { R: new THREE.Vector3(0.036, -0.012, 0), L: new THREE.Vector3(0, -0.044, 0.01) } as Record<'R' | 'L', THREE.Vector3>,
+  off: { R: new THREE.Vector3(0.036, -0.012, 0), L: new THREE.Vector3(0.04, -0.03, 0.01) } as Record<'R' | 'L', THREE.Vector3>,
 }
 const FINGERS = ['index', 'middle', 'ring', 'pinky']
 /** Elbows bend down and outward. */

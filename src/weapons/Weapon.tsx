@@ -71,14 +71,14 @@ const MAGS: Partial<Record<ModelKey, { node: THREE.Object3D; rest: THREE.Vector3
  * gun looks thin in the hands: first person draws it chunkier (width, height) so it holds the screen and fills the grip.
  */
 const BULK: Record<ModelKey, [number, number]> = {
-  rifle: [1.15, 1.1],
-  smg: [1.15, 1.1],
-  sniper: [1.15, 1.1],
-  shotgun: [1.15, 1.1],
-  double: [1.15, 1.1],
-  pistol: [1.15, 1.1],
-  heavy: [1.15, 1.1],
-  knife: [1.15, 1.1],
+  rifle: [1.4, 1.3],
+  smg: [1.4, 1.3],
+  sniper: [1.4, 1.3],
+  shotgun: [1.4, 1.3],
+  double: [1.4, 1.3],
+  pistol: [1.4, 1.3],
+  heavy: [1.4, 1.3],
+  knife: [1.4, 1.3],
 }
 
 function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: ModelKey }) {
