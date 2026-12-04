@@ -18,7 +18,7 @@ export type ArmsUpdate = (camera: THREE.Camera, targets: ArmTargets, visible: bo
 /** Shoulders sit just below the eye, slightly ahead, in camera space. */
 const SHOULDER_OFFSET = new THREE.Vector3(-0.02, -0.3, 0.06)
 /** First-person arms are drawn a bit longer than life so both hands reach the gun (every FPS does this). */
-const ARM_SCALE = 1.35
+const ARM_SCALE = 1.1
 /** How each hand holds the gun, camera space: where the fingers point and which way the palm faces. */
 const GRIP_FRAME = {
   // right hand: palm against the right of the pistol grip, fingers forward and down, curling round its front
@@ -36,7 +36,7 @@ const TUNE = {
   /** nudge each hand from its anchor onto the gun, camera space */
   shoulder: SHOULDER_OFFSET,
   // R: palm against the right of a ~3.5 cm grip whose centre is the anchor; L: palm up under the handguard
-  off: { R: new THREE.Vector3(0.025, 0, 0), L: new THREE.Vector3(0, 0.02, 0) } as Record<'R' | 'L', THREE.Vector3>,
+  off: { R: new THREE.Vector3(0.025, 0, 0), L: new THREE.Vector3(0, -0.034, 0.01) } as Record<'R' | 'L', THREE.Vector3>,
 }
 const FINGERS = ['index', 'middle', 'ring', 'pinky']
 /** Elbows bend down and outward. */
