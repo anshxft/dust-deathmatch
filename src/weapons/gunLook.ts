@@ -104,12 +104,12 @@ const LOOKS: Record<string, Look> = {
   Black2: { color: '#1c1c1e', metal: 0.3, rough: 0.66, kind: 'polymer' },
   Grey: { color: '#3b3d40', metal: 0.4, rough: 0.58, kind: 'polymer' },
   DarkMetal: { color: '#666a70', metal: 0.88, rough: 0.42, kind: 'metal' },
-  Metal: { color: '#55585d', metal: 0.92, rough: 0.36, kind: 'metal' },
+  Metal: { color: '#9a9ea4', metal: 0.92, rough: 0.36, kind: 'metal' },
   LightMetal: { color: '#8c9096', metal: 0.95, rough: 0.3, kind: 'metal' },
   Blued: { color: '#3c4350', metal: 0.9, rough: 0.32, kind: 'metal' }, // deep blue-black gun bluing
   CaseHardened: { color: '#5e5a55', metal: 0.9, rough: 0.34, kind: 'metal' }, // mottled grey frame
   Brass: { color: '#b08a3e', metal: 1, rough: 0.3, kind: 'metal' },
-  Wood: { color: '#8c6a4e', metal: 0, rough: 0.5, kind: 'wood' },
+  Wood: { color: '#8a4a30', metal: 0, rough: 0.5, kind: 'wood' },
   DarkWood: { color: '#6e4e36', metal: 0, rough: 0.48, kind: 'wood' },
   Green: { color: '#5b6646', metal: 0.1, rough: 0.7, kind: 'polymer' }, // OD-green chassis
   Shell: { color: '#8a1e1e', metal: 0.05, rough: 0.45, kind: 'polymer' }, // red plastic shotshell hulls

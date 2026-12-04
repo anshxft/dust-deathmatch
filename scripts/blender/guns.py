@@ -280,12 +280,16 @@ def rifle():
     """AK-pattern rifle (milled receiver): blued steel, walnut stock / handguards / pistol grip, ribbed curved
     magazine, hooded front sight, tangent rear sight, cleaning rod, bayonet lug, muzzle nut."""
     P = []
-    rec = side('rec', [(-0.2, 0.0), (0.165, 0.0), (0.165, 0.052), (0.15, 0.06), (-0.17, 0.062), (-0.2, 0.056)], 0.034, 'Blued', bevel=0.0018)
-    cut(rec, box('port', -0.04, 0.07, 0.03, 0.05, 0.02, 'Blued', y=-0.017, bevel=0))
+    rec = side('rec', [(-0.2, 0.0), (0.165, 0.0), (0.165, 0.052), (0.15, 0.06), (-0.17, 0.062), (-0.2, 0.056)], 0.034, 'Metal', bevel=0.0018)
+    cut(rec, box('port', -0.04, 0.07, 0.03, 0.05, 0.02, 'Metal', y=-0.017, bevel=0))
     for s in (-1, 1):  # milled lightening cuts above the magazine, both sides
-        cut(rec, box(f'mill{s}', 0.015, 0.11, 0.008, 0.024, 0.006, 'Blued', y=s * 0.017, bevel=0))
+        cut(rec, box(f'mill{s}', 0.015, 0.11, 0.008, 0.024, 0.006, 'Metal', y=s * 0.017, bevel=0))
     P.append(rec)
-    P.append(box('cover_rib', -0.17, 0.14, 0.06, 0.066, 0.01, 'Blued', bevel=0.002))
+    # stamped dust cover: a rounded steel hump over the receiver with pressed ribs along it and a rear latch tab
+    P.append(turned('dust_cover', [(0, 0.0), (0.0, 0.0165), (0.29, 0.0165), (0.3, 0.012), (0.3, 0.0)], 'Metal', 'X', (-0.17, 0, 0.052), 28))
+    for y in (-0.008, 0.0, 0.008):
+        P.append(tube(f'cover_rib{y}', 0.0022, -0.155, 0.11, 'Metal', y=y, z=0.052 + (0.0165 ** 2 - y * y) ** 0.5, segs=10))
+    P.append(box('cover_tab', -0.19, -0.165, 0.052, 0.068, 0.012, 'Metal', bevel=0.002))
     P.append(box('rear_sight_block', 0.12, 0.17, 0.06, 0.078, 0.026, 'Blued', bevel=0.002))
     P.append(side('rear_sight_leaf', [(0.122, 0.078), (0.168, 0.078), (0.168, 0.081), (0.122, 0.085)], 0.014, 'DarkMetal', bevel=0.0005))
     P.append(box('charging_handle', 0.02, 0.04, 0.036, 0.046, 0.022, 'DarkMetal', y=-0.026, bevel=0.002))
