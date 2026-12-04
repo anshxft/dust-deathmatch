@@ -60,9 +60,9 @@ void main() {
   col = mix(col, zenith, smoothstep(0.2, 0.75, h));
   // fair-weather cumulus: puffy white clouds drifting with the wind, bright sunlit tops and soft grey undersides
   if (d.y > 0.0) {
-    vec2 uv = d.xz / (d.y + 0.12) * 0.9 + vec2(time * 0.004, time * 0.0015);
+    vec2 uv = d.xz / (d.y + 0.12) * 0.7 + vec2(time * 0.004, time * 0.0015);
     float c = fbm(uv);
-    float cover = smoothstep(0.5, 0.7, c) * smoothstep(0.02, 0.16, d.y);
+    float cover = smoothstep(0.44, 0.66, c) * smoothstep(0.02, 0.16, d.y);
     float shade = smoothstep(0.45, 0.85, fbm(uv + sunDir.xz * 0.12));
     vec3 cloud = mix(vec3(1.06, 1.05, 1.02), vec3(0.6, 0.65, 0.72), shade * 0.75);
     col = mix(col, cloud, cover);
@@ -80,7 +80,7 @@ function SkyDome() {
       mid: { value: new THREE.Color('#8fb7e0') },
       zenith: { value: new THREE.Color('#3b70ba') },
       sunDir: { value: SUN_DIR.clone() },
-      sunColor: { value: new THREE.Color('#fff4e0') },
+      sunColor: { value: new THREE.Color('#ffe9c8') },
       time: { value: 0 },
     }),
     [],
@@ -119,7 +119,7 @@ function Lights({ shadowMap }: { shadowMap: number }) {
     <>
       <hemisphereLight args={['#cfe2ff', '#7d6c58', 0.55]} />
       <ambientLight intensity={0.12} color="#e4eeff" />
-      <directionalLight position={sunPos} intensity={3.6} color="#fff0dc" castShadow shadow-mapSize={[shadowMap, shadowMap]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
+      <directionalLight position={sunPos} intensity={3.8} color="#ffe8c6" castShadow shadow-mapSize={[shadowMap, shadowMap]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
         <orthographicCamera attach="shadow-camera" args={[-125, 125, 125, -125, 1, 360]} />
       </directionalLight>
     </>

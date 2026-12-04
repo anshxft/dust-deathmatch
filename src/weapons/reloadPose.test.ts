@@ -34,6 +34,11 @@ describe('reloadPose', () => {
     expect(reloadPose('rifle', 0.81).hand[0]).toBeGreaterThan(0.08)
   })
 
+  it('the pistol comes up high and canted for its mag change', () => {
+    expect(reloadPose('pistol', 0.5).rx).toBeGreaterThan(0.4)
+    expect(reloadPose('pistol', 0.5).ty).toBeGreaterThan(0.05)
+  })
+
   it('smg lifts its muzzle for the mag change too', () => {
     expect(reloadPose('smg', 0.45).rx).toBeGreaterThan(0.25)
   })

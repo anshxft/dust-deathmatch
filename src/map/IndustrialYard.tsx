@@ -1,13 +1,13 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { FLARE_RED, LATTICE, PIPE_GREY, TANK_WHITE, type Pipe } from './landmarks'
+import { CONVEYOR, FLARE_RED, PIPE_GREY, TANK_WHITE, type Pipe } from './landmarks'
 import { LANDMARKS } from './town'
 
-/** Painted steel for the oil works' round members: white tanks, grey pipe, galvanised lattice, rust-red flare stack. */
+/** Painted steel for the oil works' round members: white tanks, grey pipe, ochre conveyor gallery, rust-red flare stack. */
 const PAINT: Record<string, { metalness: number; roughness: number }> = {
   [TANK_WHITE]: { metalness: 0.25, roughness: 0.45 },
   [PIPE_GREY]: { metalness: 0.6, roughness: 0.42 },
-  [LATTICE]: { metalness: 0.75, roughness: 0.4 },
+  [CONVEYOR]: { metalness: 0.45, roughness: 0.65 },
   [FLARE_RED]: { metalness: 0.4, roughness: 0.6 },
 }
 const UP = new THREE.Vector3(0, 1, 0)
@@ -45,11 +45,10 @@ export function IndustrialYard() {
     for (const p of LANDMARKS.pipes) by.set(p.color, [...(by.get(p.color) ?? []), p])
     return [...by.entries()]
   }, [])
-  // big tanks need a smooth outline; thin lattice members read fine with a few sides
   return (
     <group>
       {groups.map(([color, pipes]) => (
-        <PipeBatch key={color} color={color} pipes={pipes} segments={color === LATTICE ? 6 : 28} />
+        <PipeBatch key={color} color={color} pipes={pipes} segments={24} />
       ))}
     </group>
   )

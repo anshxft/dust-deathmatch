@@ -22,18 +22,21 @@ export const GRATE = '#5d646b'
 export const CLAD = '#8d959c'
 /** Safety-yellow handrails. */
 export const SAFETY = '#d1a93a'
-/** Pipe paint for IndustrialYard.tsx: white tanks, grey pipe, galvanised lattice, rust-red flare stack. */
+/** Pipe paint for IndustrialYard.tsx: white tanks, grey pipe, rust-red flare stack. */
 export const TANK_WHITE = '#dcdfdf'
 export const PIPE_GREY = '#8a9096'
-export const LATTICE = '#9aa1a6'
 export const FLARE_RED = '#a2463a'
+/** Paler cladding for alternate tower modules, rust-ochre conveyor gallery, oil-stained yard gravel. */
+export const CLAD_LIGHT = '#b9bec2'
+export const CONVEYOR = '#a5824f'
+const YARD_GROUND = '#4f4740'
 
 /** A kit piece placed by a landmark (same shape as detail.ts KitPiece). */
 export type LandmarkPiece = { kind: 'xbrace' | 'derrick'; pos: Vec3; yaw: number; sx: number; sy: number; sz?: number }
 
 /**
  * Oil works where the church stood (cell -22, 66): a three-level steel process platform with switchback stairs on its
- * east side, a lattice derrick tower rising out of its north half, two white storage tanks and a horizontal vessel in
+ * east side, a clad process tower of stacked steel modules rising out of its north half (silo and stacks on top), a conveyor gallery climbing into it from the west, two white storage tanks and a horizontal vessel in
  * the yard, pipe runs between them and a flare stack. The platform is the high perch: climb flight by flight to the
  * top deck at 9.6 m. Decks, columns, cladding and rails are colliders; stair flights and the round tanks are hidden
  * solid boxes (the treads and tanks are drawn over them) so walking up is smooth for players and bots.
@@ -124,31 +127,68 @@ function siteParts() {
   rail([x1 + 0.05, top + 0.5, 64.9], [0.06, 1, 1.8])
   rail([x1 + 0.05, top + 0.5, 70], [0.06, 1, 4.4])
   for (const y of DECKS.slice(0, 2)) boxes.push({ pos: [cx, y + 1.0, z0 - 0.05], size: [x1 - x0, 0.05, 0.05], color: SAFETY }, { pos: [cx, y + 0.5, z0 - 0.05], size: [x1 - x0, 0.05, 0.05], color: SAFETY })
-  // lattice derrick tower out of the north half: four legs tapering to a crown, ring girts and X bracing every bay
-  const TOWER_H = 27
-  const base = { x0: x0 + 0.4, x1: cx - 0.4, z0: z0 + 0.4, z1: 63.6 }
-  const tcx = (base.x0 + base.x1) / 2
-  const tcz = (base.z0 + base.z1) / 2
-  const leg = (x: number, z: number, y: number): Vec3 => {
-    const k = 1 - 0.72 * (y / TOWER_H)
-    return [tcx + (x - tcx) * k, y, tcz + (z - tcz) * k]
-  }
-  const corners: Array<[number, number]> = [[base.x0, base.z0], [base.x1, base.z0], [base.x1, base.z1], [base.x0, base.z1]]
-  for (const [x, z] of corners) pipes.push({ a: leg(x, z, 0), b: leg(x, z, TOWER_H), r: 0.11, color: LATTICE })
-  const BAY = 3
-  for (let y = 0; y < TOWER_H - 0.1; y += BAY) {
-    const y1 = Math.min(TOWER_H, y + BAY)
-    for (let i = 0; i < 4; i += 1) {
-      const [ax, az] = corners[i]
-      const [bx, bz] = corners[(i + 1) % 4]
-      pipes.push({ a: leg(ax, az, y1), b: leg(bx, bz, y1), r: 0.06, color: LATTICE })
-      pipes.push({ a: leg(ax, az, y), b: leg(bx, bz, y1), r: 0.04, color: LATTICE }, { a: leg(bx, bz, y), b: leg(ax, az, y1), r: 0.04, color: LATTICE })
+  // process tower on the north half of the frame: clad steel modules stacked on the open lower frame, each a little
+  // narrower, with some bays left open to show the structure; a silo and two stacks on the roof
+  const MOD_H = 3.4
+  const mods = [
+    { x0: x0 - 0.6, x1: cx + 0.4, z0: z0 - 0.5, z1: 64.4 },
+    { x0: x0 + 0.2, x1: cx - 0.5, z0, z1: 65.6 },
+    { x0: x0 + 1, x1: cx - 1.4, z0: z0 + 0.6, z1: 63.4 },
+  ]
+  mods.forEach((m, i) => {
+    const y = top + i * MOD_H
+    const mx = (m.x0 + m.x1) / 2
+    const mz = (m.z0 + m.z1) / 2
+    const w = m.x1 - m.x0
+    const d = m.z1 - m.z0
+    const tone = i % 2 === 0 ? CLAD : CLAD_LIGHT
+    // floor slab and corner posts
+    boxes.push({ pos: [mx, y + 0.1, mz], size: [w + 0.3, 0.2, d + 0.3], color: STEEL })
+    for (const x of [m.x0, m.x1]) for (const z of [m.z0, m.z1]) boxes.push({ pos: [x, y + MOD_H / 2, z], size: [0.24, MOD_H, 0.24], color: STEEL })
+    // walls: every face clad, minus one open bay per level that turns round the tower
+    const open = i % 4
+    const wall = (face: number, pos: Vec3, size: Vec3) => {
+      if (face === open) {
+        boxes.push({ pos: [pos[0], y + 1.1, pos[2]], size: [size[0], 0.12, size[2]], color: SAFETY }) // guard rail across the gap
+        return
+      }
+      boxes.push({ pos, size, color: tone })
+      boxes.push({ pos: [pos[0], y + MOD_H - 0.15, pos[2]], size: [size[0] + 0.05, 0.3, size[2] + 0.05], color: STEEL }) // ring beam
     }
+    wall(0, [mx, y + MOD_H / 2, m.z0 - 0.04], [w, MOD_H - 0.2, 0.08])
+    wall(1, [m.x1 + 0.04, y + MOD_H / 2, mz], [0.08, MOD_H - 0.2, d])
+    wall(2, [mx, y + MOD_H / 2, m.z1 + 0.04], [w, MOD_H - 0.2, 0.08])
+    wall(3, [m.x0 - 0.04, y + MOD_H / 2, mz], [0.08, MOD_H - 0.2, d])
+    hidden.push({ pos: [mx, y + MOD_H / 2, mz], size: [w, MOD_H, d], color: 'none' }) // solid to bullets and climbers
+  })
+  const roof = top + mods.length * MOD_H
+  const last = mods[mods.length - 1]
+  boxes.push({ pos: [(last.x0 + last.x1) / 2, roof + 0.1, (last.z0 + last.z1) / 2], size: [last.x1 - last.x0 + 0.4, 0.2, last.z1 - last.z0 + 0.4], color: STEEL })
+  const sx = last.x0 + 1.3
+  const sz = (last.z0 + last.z1) / 2
+  pipes.push({ a: [sx, roof, sz], b: [sx, roof + 4.2, sz], r: 1.25, color: TANK_WHITE }, { a: [sx, roof + 4.2, sz], b: [sx, roof + 4.7, sz], r: 0.7, color: TANK_WHITE })
+  pipes.push({ a: [last.x1 - 0.5, roof, last.z0 + 0.5], b: [last.x1 - 0.5, roof + 8, last.z0 + 0.5], r: 0.22, color: PIPE_GREY })
+  pipes.push({ a: [last.x1 - 0.5, roof, last.z1 - 0.5], b: [last.x1 - 0.5, roof + 6.5, last.z1 - 0.5], r: 0.18, color: FLARE_RED })
+  // a big riser pipe up the east face of the tower, elbowing into the silo
+  pipes.push({ a: [cx + 0.95, 0, 62.5], b: [cx + 0.95, roof + 2, 62.5], r: 0.35, color: PIPE_GREY }, { a: [cx + 0.95, roof + 2, 62.5], b: [sx + 1, roof + 2, sz], r: 0.35, color: PIPE_GREY })
+  // inclined conveyor gallery from the west yard up into the second module, on trestles
+  const C0: Vec3 = [-38, 1.2, 60.5]
+  const C1: Vec3 = [x0 - 0.2, top + MOD_H + 1.2, 61.8]
+  pipes.push({ a: C0, b: C1, r: 0.75, color: CONVEYOR })
+  for (const t of [0.25, 0.5, 0.75]) {
+    const p: Vec3 = [C0[0] + (C1[0] - C0[0]) * t, C0[1] + (C1[1] - C0[1]) * t, C0[2] + (C1[2] - C0[2]) * t]
+    const h = p[1] - 0.75
+    for (const dz of [-0.7, 0.7]) boxes.push({ pos: [p[0], h / 2, p[2] + dz], size: [0.22, h, 0.22], color: STEEL })
+    boxes.push({ pos: [p[0], h, p[2]], size: [0.3, 0.2, 1.8], color: STEEL })
+    hidden.push({ pos: [p[0], h / 2, p[2]], size: [0.3, h, 1.6], color: 'none' })
   }
-  // the crown: a small platform and a mast
-  boxes.push({ pos: [tcx, TOWER_H + 0.05, tcz], size: [1.6, 0.1, 1.6], color: GRATE })
-  pipes.push({ a: [tcx, TOWER_H, tcz], b: [tcx, TOWER_H + 4, tcz], r: 0.07, color: LATTICE })
-  for (const [x, z] of corners) hidden.push({ pos: [x, 1.5, z], size: [0.24, 3, 0.24], color: 'none' })
+  // cube tanks (IBCs) in white cages under the platform: low cover
+  for (const [x, z, y] of [[-19.2, 61.2, 0], [-20.5, 61.2, 0], [-19.2, 61.2, 1.2]] as const) {
+    solids.push({ pos: [x, y + 0.55, z], size: [1.1, 1.1, 1.1], color: TANK_WHITE })
+    boxes.push({ pos: [x, y + 0.06, z], size: [1.2, 0.12, 1.2], color: STEEL })
+  }
+  // dark oily gravel under the whole works
+  boxes.push({ pos: [-26, 0.015, 66], size: [24, 0.03, 22], color: YARD_GROUND })
   // yard: two white storage tanks to the west with ladders, a horizontal vessel on saddles out front, pipe runs between
   const tank = (x: number, z: number, r: number, h: number) => {
     pipes.push({ a: [x, 0, z], b: [x, h, z], r, color: TANK_WHITE }, { a: [x, h, z], b: [x, h + 0.35, z], r: r * 0.55, color: TANK_WHITE })

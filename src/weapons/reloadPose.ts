@@ -87,10 +87,10 @@ export function reloadPose(style: ReloadStyle, p: number): ReloadPose {
       hand = lerp3(hand, [0, 0, 0], ease(span(p, 0.86, 0.96)))
       hand = [hand[0], hand[1], hand[2] + jolt * 0.05] // yank the handle back
       return {
-        rx: tilt * 0.38 + slap * 0.05,
-        ry: tilt * 0.08,
-        rz: tilt * 0.22 - jolt * 0.05,
-        ty: tilt * 0.05 + slap * 0.012,
+        rx: tilt * 0.5 + slap * 0.05,
+        ry: tilt * 0.14,
+        rz: tilt * 0.55 - jolt * 0.05,
+        ty: tilt * 0.08 + slap * 0.012,
         hand,
         reach: hold(p, 0.04, 0.1, 0.88, 0.96),
         magInHand: p > 0.2 && p < 0.58,
@@ -104,10 +104,10 @@ export function reloadPose(style: ReloadStyle, p: number): ReloadPose {
       const cock = bump(p, 0.7, 0.88)
       const snap = bump(p, 0.84, 0.9)
       return {
-        rx: tilt * 0.32 + seat * 0.05 + snap * 0.05,
-        ry: -tilt * 0.1,
-        rz: -tilt * 0.22,
-        ty: tilt * 0.04 + seat * 0.012 + snap * 0.01,
+        rx: tilt * 0.42 + seat * 0.05 + snap * 0.05,
+        ry: -tilt * 0.12,
+        rz: -tilt * 0.45,
+        ty: tilt * 0.07 + seat * 0.012 + snap * 0.01,
         hand: mix(POUCH, handOut, [-0.02, 0.09, -0.04 + 0.08 * cock], cock),
         reach: Math.min(1, handOut + cock),
         magInHand,
@@ -132,17 +132,17 @@ export function reloadPose(style: ReloadStyle, p: number): ReloadPose {
       }
     }
     case 'pistol': {
-      // thumb the release (mag drops), fresh mag into the grip, slap, rack the slide over the top
+      // pistol brought up high and canted to watch the mag well: thumb the release, fresh mag in, slap, rack the slide
       const tilt = hold(p, 0, 0.1, 0.9, 1)
       const release = bump(p, 0.1, 0.18)
       const { handOut, magInHand } = magSwap(p, [0.14, 0.32], [0.42, 0.58])
       const seat = bump(p, 0.58, 0.66)
       const rack = bump(p, 0.7, 0.88)
       return {
-        rx: tilt * 0.1 + seat * 0.08 + rack * 0.08,
+        rx: tilt * 0.5 + seat * 0.08 + rack * 0.08,
         ry: tilt * 0.12,
-        rz: tilt * 0.25,
-        ty: release * 0.01 + seat * 0.012,
+        rz: tilt * 0.4,
+        ty: tilt * 0.07 + release * 0.01 + seat * 0.012,
         hand: mix([-0.03, -0.17, 0.12], handOut, [0, 0.07, 0.1 + 0.05 * rack], rack),
         reach: Math.min(1, handOut + rack),
         magInHand,

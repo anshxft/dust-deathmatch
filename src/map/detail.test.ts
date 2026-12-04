@@ -30,9 +30,9 @@ describe('landmarks', () => {
     expect(LANDMARKS.solids.some((s) => Math.abs(s.pos[1] + s.size[1] / 2 - 9.6) < 1e-6 && s.size[0] > 5)).toBe(true)
   })
 
-  it('the oil works tower and tanks are drawn round, with box colliders inside the tanks', () => {
+  it('the oil works tower roof and tanks are drawn round, with box colliders inside the tanks', () => {
     const tall = LANDMARKS.pipes.filter((p) => Math.max(p.a[1], p.b[1]) > 20)
-    expect(tall.length).toBeGreaterThanOrEqual(4) // the lattice tower's legs
+    expect(tall.length).toBeGreaterThanOrEqual(4) // silo, stacks and riser on the process tower roof
     const tanks = LANDMARKS.pipes.filter((p) => p.r > 1.5)
     for (const t of tanks) expect(LANDMARKS.hidden.some((h) => Math.abs(h.pos[0] - t.a[0]) < 0.01 && Math.abs(h.pos[2] - t.a[2]) < 0.01)).toBe(true)
   })
