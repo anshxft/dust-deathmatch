@@ -54,6 +54,11 @@ export const RELOAD_CUES: Record<ReloadStyle, Array<{ at: number; sfx: ReloadSfx
 const REST: ReloadPose = { rx: 0, ry: 0, rz: 0, ty: 0, hand: [0, 0, 0], reach: 0, magInHand: false }
 const POUCH: Vec3 = [-0.05, -0.2, 0.12]
 
+/** Rifle: the magazine (back along the gun from the handguard grip) and the charging handle on the right. */
+const RIFLE_MAG: Vec3 = [0, -0.01, 0.1]
+const RIFLE_RACK: Vec3 = [0.09, 0.04, 0.12]
+const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+
 /** a·ka + b·kb */
 const mix = (a: Vec3, ka: number, b: Vec3, kb: number): Vec3 => [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb]
 
@@ -69,19 +74,26 @@ export function reloadPose(style: ReloadStyle, p: number): ReloadPose {
   if (p <= 0 || p >= 1) return REST
   switch (style) {
     case 'rifle': {
-      // cant toward you, rock the old mag out, slap a fresh one in, reach over and rack the charging handle
+      // muzzle tipped up and brought up into view; the hand slides back to the mag, pulls it down and away, brings a
+      // fresh one up into the well, rocks it home, then reaches over to rack the charging handle on the right
       const tilt = hold(p, 0, 0.12, 0.88, 1)
-      const { handOut, magInHand } = magSwap(p, [0.12, 0.3], [0.42, 0.6])
-      const slap = bump(p, 0.6, 0.68)
-      const rack = bump(p, 0.72, 0.9)
+      const slap = bump(p, 0.56, 0.64)
+      const jolt = bump(p, 0.78, 0.86)
+      let hand: Vec3 = [0, 0, 0]
+      hand = lerp3(hand, RIFLE_MAG, ease(span(p, 0.08, 0.18)))
+      hand = lerp3(hand, POUCH, ease(span(p, 0.22, 0.34)))
+      hand = lerp3(hand, RIFLE_MAG, ease(span(p, 0.44, 0.56)))
+      hand = lerp3(hand, RIFLE_RACK, ease(span(p, 0.64, 0.74)))
+      hand = lerp3(hand, [0, 0, 0], ease(span(p, 0.86, 0.96)))
+      hand = [hand[0], hand[1], hand[2] + jolt * 0.05] // yank the handle back
       return {
-        rx: tilt * 0.12 - bump(p, 0.14, 0.26) * 0.05 + slap * 0.06 - rack * 0.03,
-        ry: tilt * 0.18,
-        rz: tilt * 0.38 - rack * 0.18,
-        ty: slap * 0.015,
-        hand: mix(POUCH, handOut, [0.11, 0.07, 0.15], rack),
-        reach: Math.min(1, handOut + rack),
-        magInHand,
+        rx: tilt * 0.38 + slap * 0.05,
+        ry: tilt * 0.08,
+        rz: tilt * 0.22 - jolt * 0.05,
+        ty: tilt * 0.05 + slap * 0.012,
+        hand,
+        reach: hold(p, 0.04, 0.1, 0.88, 0.96),
+        magInHand: p > 0.2 && p < 0.58,
       }
     }
     case 'smg': {
@@ -92,10 +104,10 @@ export function reloadPose(style: ReloadStyle, p: number): ReloadPose {
       const cock = bump(p, 0.7, 0.88)
       const snap = bump(p, 0.84, 0.9)
       return {
-        rx: tilt * 0.08 + seat * 0.05 + snap * 0.05,
-        ry: -tilt * 0.12,
-        rz: -tilt * 0.3,
-        ty: seat * 0.012 + snap * 0.01,
+        rx: tilt * 0.32 + seat * 0.05 + snap * 0.05,
+        ry: -tilt * 0.1,
+        rz: -tilt * 0.22,
+        ty: tilt * 0.04 + seat * 0.012 + snap * 0.01,
         hand: mix(POUCH, handOut, [-0.02, 0.09, -0.04 + 0.08 * cock], cock),
         reach: Math.min(1, handOut + cock),
         magInHand,

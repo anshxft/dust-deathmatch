@@ -25,9 +25,17 @@ describe('reloadPose', () => {
     }
   })
 
-  it('rifle: mag in hand mid-reload, then the hand racks the charging handle on the right', () => {
+  it('rifle: muzzle tips up, the hand pulls the mag down, brings a fresh one, then racks the charging handle on the right', () => {
+    expect(reloadPose('rifle', 0.5).rx).toBeGreaterThan(0.3)
+    expect(reloadPose('rifle', 0.5).ty).toBeGreaterThan(0.03)
+    expect(reloadPose('rifle', 0.15).hand[2]).toBeGreaterThan(0.05) // back along the gun to the magazine
+    expect(reloadPose('rifle', 0.38).hand[1]).toBeLessThan(-0.1) // old mag pulled down and away
     expect(reloadPose('rifle', 0.5).magInHand).toBe(true)
     expect(reloadPose('rifle', 0.81).hand[0]).toBeGreaterThan(0.08)
+  })
+
+  it('smg lifts its muzzle for the mag change too', () => {
+    expect(reloadPose('smg', 0.45).rx).toBeGreaterThan(0.25)
   })
 
   it('revolver tips the muzzle up to dump the empties', () => {
