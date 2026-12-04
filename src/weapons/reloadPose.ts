@@ -96,7 +96,7 @@ export function reloadPose(style: ReloadStyle, p: number): ReloadPose {
       return {
         rx: tilt * 0.5 + slap * 0.05,
         ry: tilt * 0.14,
-        rz: tilt * 0.55 - jolt * 0.05,
+        rz: tilt * 0.3 - jolt * 0.05,
         ty: tilt * 0.08 + slap * 0.012,
         hand,
         reach: hold(p, 0.04, 0.1, 0.88, 0.96),

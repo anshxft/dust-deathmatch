@@ -50,9 +50,10 @@ const BREAK_RAD = 0.7
 /** Gap kept between the eye and the back of the gun while aiming (m). */
 const ADS_CLEAR = 0.16
 /** How far ahead of the eye the gun sits at the hip (m): far enough that the whole gun reads, not just its stock. */
-const HIP_Z = -0.56
-const HIP_YAW = 0.16
-const HIP_CANT = -0.08
+const HIP_Z = -0.47
+const HIP_YAW = 0.3
+const HIP_CANT = 0.18
+const HIP_PITCH = 0.07
 const MODEL_KEYS = Object.keys(GUN_MODELS) as ModelKey[]
 const allGuns = () => Object.fromEntries(Object.values(GUNS).map((g) => [g.id, initGun(g.spec)])) as Record<GunId, GunState>
 
@@ -575,7 +576,7 @@ export function Weapon({ player }: Props) {
       // aiming lowers the gun so the red dot (or the iron sights) lands on the screen centre
       const sight = modelKey ? POINTS[modelKey]?.sight : undefined
       const aimY = sight ? -sight[1] : -0.112
-      vm.translateY(THREE.MathUtils.lerp(-0.165, aimY, a) - reloadDip)
+      vm.translateY(THREE.MathUtils.lerp(-0.14, aimY, a) - reloadDip)
       // ADS: pull the gun in toward the eye so the iron sights (or the SMG's dot) fill the view, like a real sight picture
       // ADS: slide the gun forward until its back end sits clear in front of the eye, so the sight line is open
       const gm = modelKey ? GUN_MODELS[modelKey] : null
@@ -584,6 +585,7 @@ export function Weapon({ player }: Props) {
       // at the hip the muzzle angles in toward the screen centre and the gun cants a touch, so its side and barrel show
       vm.rotateY(HIP_YAW * (1 - a))
       vm.rotateZ(HIP_CANT * (1 - a))
+      vm.rotateX(HIP_PITCH * (1 - a))
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
       // reload: the gun moves as that gun's reload needs, the support hand does the work
       vm.rotateX(kick.current * 0.12 + pose.rx)
