@@ -198,8 +198,30 @@ def point(name, x, y, z):
     return e
 
 
+MAG_FIXED = ('mag_catch', 'mag_release', 'mag_tube', 'mag_cap')
+
+
+def is_mag(o):
+    """Box-magazine parts (named mag*) that come out of the gun on reload; catches and tube mags stay."""
+    return o.name.startswith('mag') and not o.name.startswith(MAG_FIXED)
+
+
 def gun(name, parts):
-    """Join each finish's parts into one mesh (one draw call per finish)."""
+    """Join each finish's parts into one mesh (one draw call per finish). A detachable box magazine is joined
+    separately into an object called 'mag', so the game can pull it out on reload."""
+    mags = [p for p in parts if is_mag(p)]
+    parts = [p for p in parts if not is_mag(p)]
+    mag = None
+    if mags:
+        for p in mags:
+            apply_all(p)
+        for o in bpy.data.objects:
+            o.select_set(o in mags)
+        bpy.context.view_layer.objects.active = mags[0]
+        if len(mags) > 1:
+            bpy.ops.object.join()
+        mag = bpy.context.active_object
+        mag.name = 'mag'
     by = {}
     for p in parts:
         apply_all(p)
@@ -216,7 +238,7 @@ def gun(name, parts):
         ob = bpy.context.active_object
         ob.name = f'{name}_{fin}'
         joined.append(ob)
-    return joined
+    return joined + ([mag] if mag else [])
 
 
 def bounds(objs):

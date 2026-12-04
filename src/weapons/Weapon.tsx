@@ -62,6 +62,8 @@ type GunPoints = { grip: V3; support: V3; muzzle: V3; sight: V3 }
 const POINTS: Partial<Record<ModelKey, GunPoints>> = {}
 /** The hinged barrel node of break-open guns ('break' in the GLB, origin on the hinge pin). */
 const BREAKS: Partial<Record<ModelKey, THREE.Object3D>> = {}
+/** Detachable box magazine ('mag' in the GLB) and where it sits when seated. */
+const MAGS: Partial<Record<ModelKey, { node: THREE.Object3D; rest: THREE.Vector3 }>> = {}
 
 /**
  * Long guns are drawn shorter than life (len) but the arms longer (ViewArms ARM_SCALE), so at true proportions the
@@ -101,6 +103,8 @@ function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: 
     POINTS[modelKey] = p
     const brk = g.getObjectByName('break')
     if (brk) BREAKS[modelKey] = brk
+    const mag = g.getObjectByName('mag')
+    if (mag) MAGS[modelKey] = { node: mag, rest: mag.position.clone() }
     holder.traverse((o) => {
       o.layers.set(VIEWMODEL_LAYER)
       ;(o as THREE.Mesh).raycast = () => {}
@@ -598,6 +602,20 @@ export function Weapon({ player }: Props) {
       const vmScale = camera instanceof THREE.PerspectiveCamera ? Math.tan((camera.fov * Math.PI) / 360) / VM_TAN : 1
       vm.position.sub(camera.position).multiplyScalar(vmScale).add(camera.position)
       vm.scale.setScalar(vmScale)
+      // the magazine leaves the gun with the hand at 'mag_out' and is seated again at 'mag_in'
+      const mg = modelKey ? MAGS[modelKey] : undefined
+      if (mg) {
+        mg.node.position.copy(mg.rest)
+        const tOut = RELOAD_CUES[style].find((c) => c.sfx === 'mag_out')?.at
+        const tIn = RELOAD_CUES[style].find((c) => c.sfx === 'mag_in')?.at
+        if (tOut !== undefined && tIn !== undefined && rp >= tOut && rp < tIn && mg.node.parent) {
+          const from = reloadPose(style, tOut).hand
+          const d = new THREE.Vector3(pose.hand[0] - from[0], pose.hand[1] - from[1], pose.hand[2] - from[2])
+          vm.updateMatrixWorld(true)
+          const at = mg.node.parent.localToWorld(mg.rest.clone()).add(d.applyQuaternion(vm.quaternion).multiplyScalar(vmScale))
+          mg.node.position.copy(mg.node.parent.worldToLocal(at))
+        }
+      }
       // realistic arms: both hands follow the (invisible) anchors, so reloads move the real hand too
       const update = armsApi.current
       if (update) {
