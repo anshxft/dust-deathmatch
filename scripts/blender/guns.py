@@ -334,6 +334,10 @@ def rifle():
     P += curved_mag('mag', 0.06, 0.0, 0.25, 0.064, 0.026, 0.55, 'DarkMetal')
     for k, d in enumerate((-0.019, 0.0, 0.019)):  # the pressed ribs down each side
         P += curved_mag(f'mag_rib{k}', 0.06, -0.012, 0.23, 0.007, 0.029, 0.55, 'DarkMetal', dx0=d, plate=False)
+    # upper handguard retainer, lower handguard retainer and the gas tube lever
+    P.append(box('hg_retainer', 0.352, 0.366, 0.004, 0.075, 0.04, 'Blued', bevel=0.0015))
+    P.append(box('gt_lever', 0.155, 0.17, 0.062, 0.084, 0.03, 'Blued', bevel=0.0015))
+    P.append(pin('gt_lever_pin', 0.0026, 0.162, 0.07, 0.034, 'LightMetal', segs=10))
     pts = [point('grip', -0.07, 0, -0.05), point('support', 0.265, 0, -0.016), point('muzzle', 0.627, 0, 0.03), point('sight', 0.0, 0, 0.073)]
     return gun('rifle', P), pts
 
@@ -365,6 +369,11 @@ def revolver():
     P.append(pin('grip_screw', 0.0028, -0.055, -0.04, 0.0355, 'LightMetal'))
     for x, z in ((0.0, 0.03), (-0.024, 0.008), (0.045, -0.012)):
         P.append(pin(f'screw{x}{z}', 0.0022, x, z, 0.0315, 'LightMetal'))
+    # flutes milled along the cylinder between the chambers, and the frame's side-plate screws
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        P.append(box(f'flute{k}', -0.008, 0.044, 0.011 + math.sin(a) * 0.0205 - 0.002, 0.011 + math.sin(a) * 0.0205 + 0.002, 0.004, 'DarkMetal', y=math.cos(a) * 0.0205, bevel=0.0008))
+    P.append(box('topstrap_groove', -0.03, 0.06, 0.042, 0.0445, 0.006, 'DarkMetal', bevel=0))
     pts = [point('grip', -0.055, 0, -0.04), point('support', -0.06, 0.03, -0.058), point('muzzle', 0.202, 0, 0.026), point('sight', 0.0, 0, 0.042)]
     return gun('revolver', P), pts
 
@@ -412,6 +421,16 @@ def sniper():
         P.append(turned(f'glass{gx}', [(0, 0.0), (0, gr), (0.002, gr), (0.002, 0.0)], 'Glass', 'X', (gx, 0, 0.106), 28))
     for sx, sz in ((-0.45, -0.1), (0.38, -0.014)):
         P.append(turned(f'stud{sx}', [(-0.004, 0.007), (0.004, 0.007)], 'LightMetal', 'Y', (sx, 0, sz - 0.008), 14))
+    # fluted heavy barrel, bolt shroud, rail and action screws, QD sling cups
+    for k in range(6):
+        a = 2 * math.pi * k / 6
+        P.append(tube(f'barrel_flute{k}', 0.0022, 0.16, 0.5, 'DarkMetal', y=math.cos(a) * 0.0118, z=0.045 + math.sin(a) * 0.0118, segs=8))
+    P.append(turned('bolt_shroud', [(0, 0.0), (0, 0.013), (0.03, 0.014), (0.035, 0.0)], 'DarkMetal', 'X', (-0.235, 0, 0.05), 20))
+    for x in (-0.14, -0.06, 0.04):
+        P.append(pin(f'rail_screw{x}', 0.0025, x, 0.066, 0.02, 'LightMetal', segs=10))
+    for x in (-0.1, 0.03):
+        P.append(pin(f'action_screw{x}', 0.003, x, 0.0, 0.054, 'LightMetal', segs=10))
+    P.append(pin('qd_cup', 0.006, -0.52, -0.06, 0.054, 'DarkMetal', segs=14))
     pts = [point('grip', -0.13, 0, -0.065), point('support', 0.25, 0, -0.036), point('muzzle', 0.692, 0, 0.045), point('sight', 0.0, 0, 0.106)]
     return gun('sniper', P), pts
 
@@ -455,6 +474,15 @@ def smg():
     P.append(turned('rd_knob', [(0, 0.006), (0.008, 0.006), (0.009, 0.0)], 'Black2', 'Y', (0.0, -0.016, 0.104), 14))
     P.append(turned('rd_glass', [(0, 0.0), (0, 0.0132), (0.001, 0.0132), (0.001, 0.0)], 'Glass', 'X', (0.024, 0, 0.104), 24))
     P.append(turned('rd_dot', [(0, 0.0), (0.0006, 0.0012), (0.0012, 0.0)], 'Dot', 'X', (0.023, 0, 0.104), 8))
+    # forward assist, port cover with its rib, takedown pins, shell deflector, handguard and rail screws
+    P.append(turned('forward_assist', [(0, 0.007), (0.02, 0.007), (0.022, 0.0)], 'Black2', 'Y', (-0.09, 0.017, 0.05), 14))
+    P.append(box('port_cover', -0.052, 0.022, 0.028, 0.052, 0.002, 'Black', y=-0.0185, bevel=0.0005))
+    P.append(box('cover_rib', -0.052, 0.022, 0.039, 0.042, 0.002, 'Black2', y=-0.0195, bevel=0.0003))
+    P.append(box('deflector', -0.07, -0.052, 0.03, 0.055, 0.006, 'Black2', y=-0.018, bevel=0.001))
+    for x, z in ((-0.1, 0.01), (0.068, 0.01), (-0.02, 0.012)):
+        P.append(pin(f'tdpin{x}', 0.0035, x, z, 0.036, 'DarkMetal', segs=12))
+    for x in (0.13, 0.2, 0.27):
+        P.append(pin(f'hg_screw{x}', 0.0025, x, 0.058, 0.046, 'DarkMetal', segs=10))
     pts = [point('grip', -0.062, 0, -0.05), point('support', 0.22, 0, -0.014), point('muzzle', 0.376, 0, 0.042), point('sight', 0.0, 0, 0.104)]
     return gun('smg', P), pts
 
@@ -496,6 +524,15 @@ def shotgun():
         P.append(turned(f'shell{i}', [(-0.026, 0.0095), (0.02, 0.0095), (0.022, 0.008), (0.022, 0.0)], 'Shell', 'Y', (x, 0, 0.06), 16))
         P.append(turned(f'head{i}', [(0, 0.0), (0, 0.0103), (0.012, 0.0103), (0.012, 0.0)], 'Brass', 'Y', (x, -0.038, 0.06), 16))
     P.append(box('loop', -0.47, -0.33, 0.052, 0.068, 0.012, 'Black', bevel=0.002))  # elastic band over the shells
+    # vented heat shield over the barrel, receiver pins, slide release, front sling mount
+    shield = side('heat_shield', [(0.13, 0.024), (0.34, 0.024), (0.34, 0.032), (0.13, 0.032)], 0.026, 'Black2', bevel=0.003)
+    for k in range(6):
+        cut(shield, box(f'vent{k}', 0.15 + k * 0.03, 0.165 + k * 0.03, 0.02, 0.036, 0.008, 'Black2', bevel=0))
+    P.append(shield)
+    for x, z in ((-0.06, -0.02), (0.08, -0.02), (0.1, 0.02)):
+        P.append(pin(f'rec_pin{x}', 0.0032, x, z, 0.038, 'LightMetal', segs=12))
+    P.append(box('slide_release', -0.075, -0.06, -0.034, -0.026, 0.004, 'LightMetal', y=-0.0185, bevel=0.0008))
+    P.append(turned('sling_mount', [(-0.004, 0.006), (0.004, 0.006)], 'Black2', 'Y', (0.48, 0, -0.033), 12))
     pts = [point('grip', -0.094, 0, -0.075), point('support', 0.28, 0, -0.046), point('muzzle', 0.603, 0, 0.016), point('sight', 0.0, 0, 0.034)]
     return gun('shotgun', P), pts
 
@@ -532,6 +569,13 @@ def heavy():
         for gz in (-0.024, -0.096):
             P.append(turned(f'gs{s}{gz}', [(0, 0.0028), (0.0012, 0.0028), (0.0012, 0.0)], 'LightMetal', 'Y', (-0.06, s * 0.0145 - (0.0012 if s < 0 else 0), gz), 10))
     P.append(box('mag_base', -0.088, -0.04, -0.126, -0.12, 0.022, 'DarkMetal', bevel=0.0012))
+    # front cocking serrations, plunger tube, extractor and the slide-stop pin through the frame
+    for k in range(6):
+        P.append(box(f'fser{k}', 0.09 + k * 0.0045, 0.0918 + k * 0.0045, 0.028, 0.05, 0.0008, 'DarkMetal', y=0.0124, bevel=0))
+        P.append(box(f'fserl{k}', 0.09 + k * 0.0045, 0.0918 + k * 0.0045, 0.028, 0.05, 0.0008, 'DarkMetal', y=-0.0124, bevel=0))
+    P.append(tube('plunger_tube', 0.0025, -0.05, -0.02, 'DarkMetal', y=-0.0125, z=0.025, segs=10))
+    P.append(box('extractor', -0.045, 0.0, 0.045, 0.048, 0.001, 'DarkMetal', y=0.0122, bevel=0))
+    P.append(pin('stop_pin', 0.0028, 0.03, 0.016, 0.026, 'LightMetal', segs=10))
     pts = [point('grip', -0.064, 0, -0.06), point('support', -0.066, 0.03, -0.078), point('muzzle', 0.136, 0, 0.038), point('sight', 0.0, 0, 0.0625)]
     return gun('heavy', P), pts
 
@@ -611,6 +655,10 @@ def double():
     brk.name = 'break'
     bpy.context.scene.cursor.location = (HX, 0, HZ)
     bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
+    # side-plate screws on the action, a top rib between the barrels and a sling swivel under the stock
+    for x, z in ((-0.06, 0.0), (-0.035, -0.02), (-0.06, -0.025)):
+        P.append(pin(f'plate_screw{x}{z}', 0.0028, x, z, 0.03, 'LightMetal', segs=10))
+    P.append(turned('swivel', [(-0.003, 0.007), (0.003, 0.007)], 'Blued', 'Y', (-0.33, 0, -0.082), 12))
     pts = [point('grip', -0.1, 0, -0.045), point('support', 0.2, 0, -0.034), point('muzzle', 0.56, 0, 0.0), point('sight', 0.0, 0, 0.013)]
     return objs + [brk], pts
 
