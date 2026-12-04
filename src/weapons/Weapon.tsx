@@ -51,9 +51,9 @@ const BREAK_RAD = 0.7
 const ADS_CLEAR = 0.16
 /** How far ahead of the eye the gun sits at the hip (m): far enough that the whole gun reads, not just its stock. */
 const HIP_Z = -0.4
-const HIP_YAW = 0.3
-const HIP_CANT = 0.18
-const HIP_PITCH = 0.07
+const HIP_YAW = 0.12
+const HIP_CANT = 0.06
+const HIP_PITCH = 0.03
 const MODEL_KEYS = Object.keys(GUN_MODELS) as ModelKey[]
 const allGuns = () => Object.fromEntries(Object.values(GUNS).map((g) => [g.id, initGun(g.spec)])) as Record<GunId, GunState>
 
