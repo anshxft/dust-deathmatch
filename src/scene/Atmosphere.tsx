@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, Sepia, SMAA, ToneMapping, Vignette, wrapEffect } from '@react-three/postprocessing'
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, SMAA, ToneMapping, Vignette, wrapEffect } from '@react-three/postprocessing'
 import { Environment } from '@react-three/drei'
 import { BlendFunction, Effect, EffectAttribute, ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
@@ -15,7 +15,7 @@ import { renderBudget } from './renderBudget'
 patchFogChunks()
 
 const WIND = new THREE.Vector3(3.2, 0.15, 1.1) // m/s, blowing east-south-east
-const HAZE = '#e2b47f'
+const HAZE = '#bfcedb'
 /** Well inside the camera's 500 m far plane from any viewpoint, since the dome follows the camera. */
 const SKY_RADIUS = 400
 const DUST_HALF = 30
@@ -58,29 +58,29 @@ void main() {
   // the horizon is the fog's own colour in this direction, so distant land melts into the sky without a seam
   vec3 col = mix(hazeColor(d, haze), mid, smoothstep(0.02, 0.2, h));
   col = mix(col, zenith, smoothstep(0.2, 0.75, h));
-  // high cirrus: streaky wisps drifting with the wind, lit warm where the sun is behind them
+  // fair-weather cumulus: puffy white clouds drifting with the wind, bright sunlit tops and soft grey undersides
   if (d.y > 0.0) {
-    vec2 uv = d.xz / (d.y + 0.08);
-    uv = vec2(uv.x * 0.45 + uv.y * 0.2, uv.y * 1.4 - uv.x * 0.1);
-    float c = fbm(uv * 1.3 + vec2(time * 0.006, time * 0.002));
-    c = smoothstep(0.52, 0.86, c) * smoothstep(0.03, 0.3, d.y) * 0.6;
-    float lit = pow(max(dot(d, sunDir), 0.0), 3.0);
-    col = mix(col, mix(vec3(0.94, 0.86, 0.76), vec3(1.25, 1.0, 0.72), lit), c);
+    vec2 uv = d.xz / (d.y + 0.12) * 0.9 + vec2(time * 0.004, time * 0.0015);
+    float c = fbm(uv);
+    float cover = smoothstep(0.5, 0.7, c) * smoothstep(0.02, 0.16, d.y);
+    float shade = smoothstep(0.45, 0.85, fbm(uv + sunDir.xz * 0.12));
+    vec3 cloud = mix(vec3(1.06, 1.05, 1.02), vec3(0.6, 0.65, 0.72), shade * 0.75);
+    col = mix(col, cloud, cover);
   }
   float sun = max(dot(d, sunDir), 0.0);
   col += sunColor * (pow(sun, 8.0) * 0.35 + pow(sun, 400.0) * 1.5);
   gl_FragColor = vec4(col, 1.0);
 }`
 
-/** Dusty golden-hour gradient sky with a soft sun glow (replaces a physical sky, which read too blue). */
+/** Clear midday sky: pale blue horizon to deep blue zenith, white cumulus, a bright sun. */
 function SkyDome() {
   const uniforms = useMemo(
     () => ({
       haze: { value: new THREE.Color(HAZE) },
-      mid: { value: new THREE.Color('#dca46c') },
-      zenith: { value: new THREE.Color('#9aa6a8') },
+      mid: { value: new THREE.Color('#8fb7e0') },
+      zenith: { value: new THREE.Color('#3b70ba') },
       sunDir: { value: SUN_DIR.clone() },
-      sunColor: { value: new THREE.Color('#ffd09a') },
+      sunColor: { value: new THREE.Color('#fff4e0') },
       time: { value: 0 },
     }),
     [],
@@ -117,9 +117,9 @@ function Lights({ shadowMap }: { shadowMap: number }) {
   const sunPos = SUN_DIR.clone().multiplyScalar(170)
   return (
     <>
-      <hemisphereLight args={['#ffd9a8', '#5c4632', 0.45]} />
-      <ambientLight intensity={0.15} color="#ffcf9a" />
-      <directionalLight position={sunPos} intensity={3.1} color="#ffb56b" castShadow shadow-mapSize={[shadowMap, shadowMap]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
+      <hemisphereLight args={['#cfe2ff', '#7d6c58', 0.55]} />
+      <ambientLight intensity={0.12} color="#e4eeff" />
+      <directionalLight position={sunPos} intensity={3.6} color="#fff0dc" castShadow shadow-mapSize={[shadowMap, shadowMap]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
         <orthographicCamera attach="shadow-camera" args={[-125, 125, 125, -125, 1, 360]} />
       </directionalLight>
     </>
@@ -529,8 +529,7 @@ function PostFx({ mode }: { mode: 'full' | 'lite' | 'grade' }) {
       <EffectComposer multisampling={0}>
         {mode === 'lite' ? <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.2} intensity={0.45} /> : <></>}
         <ToneMapping mode={ToneMappingMode.AGX} />
-        <Sepia intensity={0.12} />
-        <HueSaturation saturation={0.04} hue={0.02} />
+        <HueSaturation saturation={0.08} hue={0} />
         <BrightnessContrast brightness={0.04} contrast={0.12} />
         <Vignette offset={0.32} darkness={0.55} />
         <Noise opacity={0.06} blendFunction={BlendFunction.SOFT_LIGHT} />
@@ -541,13 +540,12 @@ function PostFx({ mode }: { mode: 'full' | 'lite' | 'grade' }) {
     <EffectComposer multisampling={0}>
       <HeatHaze />
       {/* contact shadows in corners and where walls meet the ground */}
-      <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#2a1c10" halfRes quality="performance" aoSamples={4} denoiseSamples={2} />
+      <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#15181d" halfRes quality="performance" aoSamples={4} denoiseSamples={2} />
       {/* only the brightest things glow: lamp glass, sun glints on metal, muzzle flashes */}
       <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.2} intensity={0.45} />
       {/* filmic highlights instead of clipped whites (the composer turns the renderer's tone mapping off) */}
       <ToneMapping mode={ToneMappingMode.AGX} />
-      <Sepia intensity={0.12} />
-      <HueSaturation saturation={0.04} hue={0.02} />
+      <HueSaturation saturation={0.08} hue={0} />
       <BrightnessContrast brightness={0.04} contrast={0.12} />
       <Vignette offset={0.32} darkness={0.55} />
       <Noise opacity={0.06} blendFunction={BlendFunction.SOFT_LIGHT} />

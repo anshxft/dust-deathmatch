@@ -4,18 +4,18 @@ import * as THREE from 'three'
  * Aerial perspective for every fogged material in the game (three's fog chunks, patched once at start-up):
  * - height fog: the dust is thickest at the ground and thins with height, so far hilltops and the church tower stand
  *   out of the haze while the street floor fades into it;
- * - sun-tinted: looking toward the low sun the haze glows warm gold, looking away it is a cooler grey-brown, so the
+ * - sun-tinted: looking toward the sun the haze brightens to a warm white, looking away it is a cool blue-grey, so the
  *   light has a direction. SkyDome blends its horizon with the same colours, so land and sky meet without a seam.
  */
 
-/** Late-afternoon sun direction (shared with Atmosphere's light and sky). */
-export const SUN_DIR = new THREE.Vector3(-0.8, 0.17, 0.42).normalize()
+/** Late-morning sun direction (shared with Atmosphere's light and sky). */
+export const SUN_DIR = new THREE.Vector3(-0.55, 0.62, 0.42).normalize()
 /** How quickly the dust thins with height (per metre). */
 export const FOG_FALLOFF = 0.028
 /** Haze tint away from the sun (times the fog colour) and the warm glow toward it. */
-const AWAY_TINT = [0.9, 0.94, 1.03]
-const SUN_GLOW = [1.0, 0.8, 0.55]
-const SUN_GLOW_MIX = 0.65
+const AWAY_TINT = [0.96, 0.98, 1.02]
+const SUN_GLOW = [1.0, 0.96, 0.88]
+const SUN_GLOW_MIX = 0.35
 const SUN_POWER = 5
 
 /**
