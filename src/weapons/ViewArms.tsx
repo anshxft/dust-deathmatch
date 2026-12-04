@@ -100,6 +100,8 @@ function aimBone(bone: THREE.Object3D, tip: THREE.Object3D, target: THREE.Vector
 }
 
 const GLOVE_BONE = /^(hand|f_|thumb|palm)/
+/** Finger bones left bare by a fingerless glove: the end joint of each finger and of the thumb (FBXLoader may drop the dots). */
+const BARE_BONE = /^(f_[a-z]+\.?03|thumb\.?03)/
 const KIT_URLS = ['fabric_diff', 'fabric_nor', 'leather_diff', 'leather_nor'].map((n) => `/textures/kit_${n}.jpg`)
 /** Real-world forearm length (cm), used to find how big a centimetre is in the arm mesh's own units. */
 const FOREARM_CM = 26
@@ -116,8 +118,8 @@ function bindPos(mesh: THREE.SkinnedMesh, name: string): THREE.Vector3 {
 }
 
 /**
- * Cowhand kit: tan roper gloves (thick gauntlet at the wrist) on the arm mesh, and a separate cloth sleeve built
- * round it (armKit.ts) in Blender-baked faded denim work shirt (scripts/blender/cloth_textures.py).
+ * Tactical kit: black fingerless gloves (padded cuff at the wrist, bare finger ends) on the arm mesh, and a separate
+ * cloth sleeve built round it (armKit.ts) in Blender-baked twill tinted olive (scripts/blender/cloth_textures.py).
  */
 function dressArms(mesh: THREE.SkinnedMesh, tex: KitTextures): THREE.SkinnedMesh {
   const geo = mesh.geometry
@@ -130,26 +132,37 @@ function dressArms(mesh: THREE.SkinnedMesh, tex: KitTextures): THREE.SkinnedMesh
     for (let k = 0; k < 4; k += 1) if (GLOVE_BONE.test(bones[si.getComponent(v, k)]?.name ?? '')) glove[v] += sw.getComponent(v, k)
   }
   geo.setAttribute('glove', new THREE.BufferAttribute(glove, 1))
+  // fingerless: the last finger joints (and the thumb tip) are bare skin
+  const bare = new Float32Array(si.count)
+  for (let v = 0; v < si.count; v += 1) {
+    for (let k = 0; k < 4; k += 1) if (BARE_BONE.test(bones[si.getComponent(v, k)]?.name ?? '')) bare[v] += sw.getComponent(v, k)
+  }
+  geo.setAttribute('bare', new THREE.BufferAttribute(bare, 1))
   const arms: ArmAxis[] = (['R', 'L'] as const).map((s) => ({ wrist: bindPos(mesh, `hand${s}`), elbow: bindPos(mesh, `forearm${s}`) }))
   const cm = arms[0].wrist.distanceTo(arms[0].elbow) / FOREARM_CM
-  // the glove: worn tan cowhide (tinted down: the desert sun is bright); a few mm proud of the skin, a gauntlet at the wrist
-  const mat = new THREE.MeshStandardMaterial({ map: tex.leather, color: '#8c7562', normalMap: tex.leatherNor, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.62 })
+  // the glove: black synthetic tactical glove, a few mm proud of the skin, a padded cuff at the wrist; bare fingertips
+  const mat = new THREE.MeshStandardMaterial({ color: '#232427', normalMap: tex.leatherNor, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.72 })
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCm = { value: cm }
+    sh.uniforms.uSkin = { value: new THREE.Color('#b98466') }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float glove;\nuniform float uCm;')
+      .replace('#include <common>', '#include <common>\nattribute float glove;\nattribute float bare;\nvarying float vBare;\nuniform float uCm;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+        vBare = bare;
         float gauntlet = smoothstep(0.25, 0.5, glove) * (1.0 - smoothstep(0.75, 0.95, glove));
-        transformed += normal * uCm * (${GLOVE_CM.toFixed(2)} * smoothstep(0.3, 0.6, glove) + ${GAUNTLET_CM.toFixed(2)} * gauntlet);`,
+        transformed += normal * uCm * (1.0 - smoothstep(0.3, 0.6, bare)) * (${GLOVE_CM.toFixed(2)} * smoothstep(0.3, 0.6, glove) + ${GAUNTLET_CM.toFixed(2)} * gauntlet);`,
       )
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vBare;\nuniform vec3 uSkin;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uSkin, smoothstep(0.35, 0.55, vBare));')
   }
   mesh.material = mat
   // the sleeve: its own skinned mesh on the same skeleton, so it bends with the arm
   const cloth = new THREE.MeshPhysicalMaterial({
     map: tex.fabric,
-    color: '#7f8db0', // deepen the faded indigo: in the bright desert light it washed out to grey
+    color: '#8f9a72', // tints the baked twill to an olive combat-shirt green
     normalMap: tex.fabricNor,
     normalScale: new THREE.Vector2(0.9, 0.9),
     roughness: 0.93,
