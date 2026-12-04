@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
+import { IndustrialYard } from './IndustrialYard'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import { HIDDEN, type Solid } from './building'
@@ -104,6 +105,7 @@ export function TownMap() {
         <ColorBatch key={key} color={color} solids={solids} />
       ))}
       <TownDetail />
+      <IndustrialYard />
       <DrawDistance />
     </group>
   )

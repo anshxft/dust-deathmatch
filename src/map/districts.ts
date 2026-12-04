@@ -34,7 +34,7 @@ export function isReserved(cx: number, cz: number): boolean {
   if (cx === 0) return true // main street runs the full length: the long sniper lane
   if (cx === -44 && (cz === -22 || cz === 0)) return true // windmill yard
   if (cx === 88) return true // train line
-  if (cx === -22 && cz === 66) return true // hotel construction site (landmarks.ts)
+  if (cx === -22 && cz === 66) return true // oil works (landmarks.ts)
   if (inMesaZone(cx, cz, 12)) return true // the mesa, its talus and the mine portals (mesa.ts)
   if (cx === -44 && cz === 22) return true // the hay barn (barn.ts)
   if (cx === -22 && cz === -66) return true // Boot Hill graveyard (graveyard.ts)

@@ -105,6 +105,7 @@ export function surfaceFor(color: string): Surface {
   if (c === '#3a3632') return 'metal' // stoves, safes, jail bars (interiors.ts)
   if (c === '#6e5c48') return 'gravel' // wheel ruts (street.ts)
   if (c === '#8a5a44') return 'brick' // chimneys (detail.ts)
-  if (c === '#d4b48a') return 'lumber' // construction site (landmarks.ts)
+  if (c === '#d4b48a') return 'lumber'
+  if (c === '#6b737b' || c === '#5d646b' || c === '#8d959c' || c === '#d1a93a') return 'iron' // oil works galvanised steel (landmarks.ts)
   return 'planks'
 }

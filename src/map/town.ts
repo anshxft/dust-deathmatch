@@ -96,7 +96,7 @@ export const TOWN_BUILDINGS: Array<{ def: BuildingDef; name: string; front: 'e' 
 ]
 
 const DISTRICTS = buildDistricts()
-/** Hotel construction site with a climbable scaffold, covered railway platform: colliders here, decoration in detail.ts. */
+/** Oil works with a climbable steel platform, covered railway platform: colliders here, decoration in detail.ts. */
 export const LANDMARKS = landmarks()
 /** Buildings of the outer districts (roofs/frames in detail.ts); `named` ones get a porch and sign. */
 export const DISTRICT_BUILDINGS = DISTRICTS.buildings
@@ -112,7 +112,7 @@ export const TOWN_BARRIERS: Solid[] = (() => {
     box([maxX + 1, h / 2, 0], [2, h, len], 'none'),
     box([0, h / 2, minZ - 1], [len, h, 2], 'none'),
     box([0, h / 2, maxZ + 1], [len, h, 2], 'none'),
-    // invisible stair ramps under the construction site's open scaffold treads
+    // invisible stair ramps under the oil works' open stair treads, and boxes inside its round tanks
     ...LANDMARKS.hidden,
     // the barn shell: its walls, roof and loft are drawn by the Blender model
     ...BARN_HIDDEN,
