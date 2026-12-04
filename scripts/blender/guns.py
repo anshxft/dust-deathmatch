@@ -295,8 +295,20 @@ def rifle():
     P.append(box('charging_handle', 0.02, 0.04, 0.036, 0.046, 0.022, 'DarkMetal', y=-0.026, bevel=0.002))
     P.append(box('selector', -0.12, 0.03, 0.035, 0.043, 0.003, 'DarkMetal', y=-0.0185, bevel=0.0008))
     P.append(box('mag_catch', -0.004, 0.01, -0.012, 0.004, 0.012, 'DarkMetal', bevel=0.001))
-    for x, z in ((-0.17, 0.012), (-0.17, 0.045), (0.14, 0.012), (0.15, 0.045), (-0.02, 0.008), (0.06, 0.008)):
-        P.append(pin(f'rivet{x}{z}', 0.0028, x, z, 0.0365, 'DarkMetal'))
+    # front trunnion: a thicker milled block under the rear sight, its top sloping up into the sight base
+    P.append(side('trunnion', [(0.1, 0.0), (0.168, 0.0), (0.168, 0.06), (0.12, 0.06), (0.1, 0.052)], 0.038, 'Metal', bevel=0.0022))
+    P.append(side('rear_sight_base', [(0.09, 0.06), (0.172, 0.06), (0.172, 0.074), (0.12, 0.074)], 0.03, 'Metal', bevel=0.002))
+    # rear trunnion where the stock tangs meet the receiver
+    P.append(side('rear_trunnion', [(-0.2, 0.002), (-0.15, 0.002), (-0.15, 0.05), (-0.2, 0.054)], 0.037, 'Metal', bevel=0.002))
+    # stiffening ribs pressed along the bottom edge of both sides, and the left side rail plate
+    for s in (-1, 1):
+        P.append(box(f'stiff{s}', -0.15, 0.1, 0.002, 0.008, 0.003, 'Metal', y=s * 0.0175, bevel=0.0008))
+    P.append(box('side_rail', -0.13, -0.02, 0.016, 0.034, 0.004, 'DarkMetal', y=0.0185, bevel=0.0012))
+    for x in (-0.12, -0.03):
+        P.append(pin(f'rail_screw{x}', 0.0022, x, 0.025, 0.046, 'LightMetal', segs=8))
+    # rivet heads, proud of the steel: three on the front trunnion, a pair over the magazine, a pair at the rear
+    for x, z in ((0.115, 0.012), (0.15, 0.012), (0.15, 0.045), (0.13, 0.03), (-0.02, 0.006), (0.06, 0.006), (-0.175, 0.012), (-0.175, 0.042)):
+        P.append(pin(f'rivet{x}{z}', 0.0032, x, z, 0.0405, 'LightMetal', segs=12))
     P.append(tube('barrel', 0.0085, 0.165, 0.6, 'Blued', z=0.03))
     P.append(turned('muzzle_nut', [(0, 0.0095), (0.024, 0.0095), (0.027, 0.0078), (0.027, 0.0)], 'Blued', 'X', (0.6, 0, 0.03), 20))
     P.append(box('gas_block', 0.36, 0.39, 0.02, 0.075, 0.024, 'Blued', bevel=0.003))

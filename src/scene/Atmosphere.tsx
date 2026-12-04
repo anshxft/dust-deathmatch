@@ -118,8 +118,8 @@ function Lights({ shadowMap }: { shadowMap: number }) {
   return (
     <>
       <hemisphereLight args={['#cfe2ff', '#7d6c58', 0.55]} />
-      <ambientLight intensity={0.12} color="#e4eeff" />
-      <directionalLight position={sunPos} intensity={3.8} color="#ffe8c6" castShadow shadow-mapSize={[shadowMap, shadowMap]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
+      <ambientLight intensity={0.2} color="#e4eeff" />
+      <directionalLight position={sunPos} intensity={4.6} color="#ffe8c6" castShadow shadow-mapSize={[shadowMap, shadowMap]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
         <orthographicCamera attach="shadow-camera" args={[-125, 125, 125, -125, 1, 360]} />
       </directionalLight>
     </>
