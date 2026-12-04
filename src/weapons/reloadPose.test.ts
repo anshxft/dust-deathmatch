@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RELOAD_CUES, RELOAD_STYLE, reloadPose, type ReloadStyle } from './reloadPose'
+import { breakOpen, RELOAD_CUES, RELOAD_STYLE, reloadPose, type ReloadStyle } from './reloadPose'
 
 const STYLES = Object.keys(RELOAD_CUES) as ReloadStyle[]
 const away = (s: ReloadStyle, p: number) => Math.hypot(...reloadPose(s, p).hand)
@@ -15,7 +15,7 @@ describe('reloadPose', () => {
   })
 
   it('every gun has its own style and its sounds play on its motion', () => {
-    expect(new Set(Object.values(RELOAD_STYLE)).size).toBe(6)
+    expect(new Set(Object.values(RELOAD_STYLE)).size).toBe(7)
     for (const s of STYLES) {
       for (const c of RELOAD_CUES[s]) {
         // the hand is off the grip doing it, or the gun jolts (a mag seated with a slap, a cylinder flicked shut)
@@ -51,6 +51,14 @@ describe('reloadPose', () => {
     expect(reloadPose('shotgun', 0.5).rz).toBeGreaterThan(0.8)
     expect(RELOAD_CUES.shotgun.filter((c) => c.sfx === 'clip').length).toBe(4)
     expect(reloadPose('shotgun', 0.87).hand[2]).toBeGreaterThan(0.08)
+  })
+
+  it('coach gun breaks open, takes two shells with the barrels down, and snaps shut', () => {
+    expect(breakOpen(0)).toBe(0)
+    expect(breakOpen(0.5)).toBe(1)
+    expect(breakOpen(0.95)).toBe(0)
+    expect(RELOAD_CUES.breakopen.filter((c) => c.sfx === 'clip').every((c) => breakOpen(c.at) === 1)).toBe(true)
+    expect(reloadPose('breakopen', 0.3).rx).toBeGreaterThan(0.5) // muzzle up to drop the empties
   })
 
   it('bolt action opens the bolt before the mag swap and closes it after', () => {

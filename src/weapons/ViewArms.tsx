@@ -118,7 +118,7 @@ function bindPos(mesh: THREE.SkinnedMesh, name: string): THREE.Vector3 {
 }
 
 /**
- * Tactical kit (plus the exoskeleton from addBrace): black fingerless gloves (padded cuff at the wrist, bare finger ends) on the arm mesh, and a separate
+ * Tactical kit: black fingerless gloves (padded cuff at the wrist, bare finger ends) on the arm mesh, and a separate
  * cloth sleeve built round it (armKit.ts) in Blender-baked twill tinted olive (scripts/blender/cloth_textures.py).
  */
 function dressArms(mesh: THREE.SkinnedMesh, tex: KitTextures): THREE.SkinnedMesh {
@@ -179,62 +179,6 @@ function dressArms(mesh: THREE.SkinnedMesh, tex: KitTextures): THREE.SkinnedMesh
   return sleeve
 }
 
-/** Exoskeleton frame: dark anodised alloy plates and rods with black pivot caps. */
-const EXO = new THREE.MeshStandardMaterial({ color: '#2c2f33', metalness: 0.85, roughness: 0.36 })
-const EXO_DARK = new THREE.MeshStandardMaterial({ color: '#141516', metalness: 0.6, roughness: 0.5 })
-
-/**
- * Bolt an exoskeleton onto one arm in its rest pose: a plate down the thumb side of the forearm between two side rods, a
- * cuff at the wrist, a hinge drum at the elbow and a strut up the outside of the upper arm. Each part is attached to
- * the bone it rides on, so it follows the IK pose without skinning.
- */
-function addBrace(root: THREE.Object3D, s: Side) {
-  const get = (n: string) => root.getObjectByName(n)!
-  const pos = (n: string) => get(n).getWorldPosition(new THREE.Vector3())
-  const elbow = pos(`forearm${s}`)
-  const wrist = pos(`forearm${s}_end`)
-  const shoulder = pos(`upper_arm${s}`)
-  const along = wrist.clone().sub(elbow)
-  const len = along.length()
-  const cm = len / FOREARM_CM
-  along.normalize()
-  // the thumb side of the forearm faces up while the hands hold a gun, so the plate rides there
-  const thumb = pos(`thumb01${s}`).sub(wrist)
-  const back = thumb.sub(along.clone().multiplyScalar(thumb.dot(along))).normalize()
-  const side = along.clone().cross(back).normalize()
-  const orient = (m: THREE.Object3D, y: THREE.Vector3, z: THREE.Vector3) => {
-    const x = y.clone().cross(z).normalize()
-    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z.clone().normalize()))
-  }
-  const part = (geo: THREE.BufferGeometry, mat: THREE.Material, at: THREE.Vector3, y: THREE.Vector3, z: THREE.Vector3, bone: string) => {
-    const m = new THREE.Mesh(geo, mat)
-    m.position.copy(at)
-    orient(m, y, z)
-    m.updateMatrixWorld(true)
-    get(bone).attach(m)
-    m.layers.set(VIEWMODEL_LAYER)
-    m.frustumCulled = false
-    m.raycast = () => {}
-  }
-  const mid = elbow.clone().lerp(wrist, 0.5)
-  // forearm: back plate and two side rods, from just past the elbow to the cuff
-  part(new THREE.BoxGeometry(3.6 * cm, len * 0.7, 0.7 * cm), EXO, mid.clone().addScaledVector(back, 5.4 * cm).addScaledVector(along, -0.04 * len), along, back, `forearm${s}`)
-  part(new THREE.BoxGeometry(1.6 * cm, len * 0.55, 0.9 * cm), EXO_DARK, mid.clone().addScaledVector(back, 6.1 * cm), along, back, `forearm${s}`)
-  for (const k of [-1, 1]) {
-    part(new THREE.CylinderGeometry(0.55 * cm, 0.55 * cm, len * 0.78, 10), EXO, mid.clone().addScaledVector(side, k * 4.9 * cm), along, back, `forearm${s}`)
-  }
-  // wrist cuff: an open ring round the sleeve end
-  part(new THREE.CylinderGeometry(5.3 * cm, 5.3 * cm, 2.6 * cm, 20, 1, true), EXO, elbow.clone().lerp(wrist, 0.84), along, back, `forearm${s}`)
-  // elbow hinge drums on both sides, and the upper-arm strut running back toward the shoulder
-  for (const k of [-1, 1]) part(new THREE.CylinderGeometry(2.3 * cm, 2.3 * cm, 1.4 * cm, 18), EXO_DARK, elbow.clone().addScaledVector(side, k * 5.6 * cm), side, back, `forearm${s}`)
-  const up = shoulder.clone().sub(elbow)
-  const upLen = up.length()
-  up.normalize()
-  const upBack = back.clone().sub(up.clone().multiplyScalar(back.dot(up))).normalize()
-  part(new THREE.BoxGeometry(3 * cm, upLen * 0.55, 0.8 * cm), EXO, elbow.clone().addScaledVector(up, upLen * 0.33).addScaledVector(upBack, 6 * cm), up, upBack, `upper_arm${s}`)
-  part(new THREE.CylinderGeometry(0.9 * cm, 0.9 * cm, upLen * 0.5, 10), EXO_DARK, elbow.clone().addScaledVector(up, upLen * 0.3).addScaledVector(upBack, 7.2 * cm), up, upBack, `upper_arm${s}`)
-}
-
 /** Realistic rigged first-person arms (CC0, "fps arms" by para) posed onto the gun with two-bone IK. */
 export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
   const fbx = useLoader(FBXLoader, '/models/arms/arms.fbx')
@@ -289,7 +233,6 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
       }
     }
     const arms = { R: arm('R'), L: arm('L') } as Record<Side, Arm>
-    for (const s of ['R', 'L'] as Side[]) addBrace(root, s)
     return { root, arms }
   }, [fbx, fabric, fabricNor, leather, leatherNor])
 

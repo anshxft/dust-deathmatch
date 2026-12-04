@@ -9,7 +9,7 @@ const bump = (p: number, a: number, b: number) => {
 /** 0 → 1 over [a, b], held, then 1 → 0 over [c, d] */
 const hold = (p: number, a: number, b: number, c: number, d: number) => ease(span(p, a, b)) * (1 - ease(span(p, c, d)))
 
-export type ReloadStyle = 'rifle' | 'smg' | 'revolver' | 'pistol' | 'bolt' | 'shotgun'
+export type ReloadStyle = 'rifle' | 'smg' | 'revolver' | 'pistol' | 'bolt' | 'shotgun' | 'breakopen'
 export const RELOAD_STYLE: Record<GunId, ReloadStyle> = {
   rifle: 'rifle',
   smg: 'smg',
@@ -17,6 +17,7 @@ export const RELOAD_STYLE: Record<GunId, ReloadStyle> = {
   heavy: 'pistol',
   sniper: 'bolt',
   shotgun: 'shotgun',
+  double: 'breakopen',
 }
 
 export type Vec3 = [number, number, number]
@@ -49,6 +50,7 @@ export const RELOAD_CUES: Record<ReloadStyle, Array<{ at: number; sfx: ReloadSfx
   pistol: [{ at: 0.16, sfx: 'mag_out' }, { at: 0.6, sfx: 'mag_in' }, { at: 0.8, sfx: 'bolt' }],
   bolt: [{ at: 0.12, sfx: 'bolt' }, { at: 0.32, sfx: 'mag_out' }, { at: 0.65, sfx: 'mag_in' }, { at: 0.86, sfx: 'bolt' }],
   shotgun: [...SHELLS.map((at) => ({ at, sfx: 'clip' as const })), { at: 0.86, sfx: 'pump' }],
+  breakopen: [{ at: 0.16, sfx: 'bolt' }, { at: 0.48, sfx: 'clip' }, { at: 0.6, sfx: 'clip' }, { at: 0.78, sfx: 'bolt' }],
 }
 
 const REST: ReloadPose = { rx: 0, ry: 0, rz: 0, ty: 0, hand: [0, 0, 0], reach: 0, magInHand: false }
@@ -67,6 +69,11 @@ function magSwap(p: number, out: [number, number], back: [number, number]) {
   const down = ease(span(p, out[0], out[1]))
   const up = ease(span(p, back[0], back[1]))
   return { handOut: down * (1 - up), magInHand: p > out[1] && p < back[1] + 0.02 }
+}
+
+/** Break-open guns: how far the barrels have swung down on their hinge, 0 (shut) .. 1 (fully open). */
+export function breakOpen(p: number): number {
+  return p <= 0 || p >= 1 ? 0 : hold(p, 0.1, 0.2, 0.72, 0.8)
 }
 
 /** Reload choreography for one gun by progress p (0..1). */
@@ -163,6 +170,24 @@ export function reloadPose(style: ReloadStyle, p: number): ReloadPose {
         hand: mix(POUCH, handOut, [0.1, 0.03, 0.16 + 0.06 * open], atBolt),
         reach: Math.min(1, handOut + atBolt),
         magInHand,
+      }
+    }
+    case 'breakopen': {
+      // thumb the lever and let the barrels drop, tip the muzzle up so the empties fall out, two shells from the
+      // belt into the chambers, then flick the gun up to snap the barrels shut
+      const lift = hold(p, 0, 0.12, 0.86, 1)
+      const dump = bump(p, 0.18, 0.4)
+      const snap = bump(p, 0.74, 0.84)
+      const k = Math.max(bump(p, 0.36, 0.5), bump(p, 0.5, 0.62)) // hand down to the belt and back, once per shell
+      const loading = p > 0.36 && p < 0.64 ? 1 : 0
+      return {
+        rx: lift * 0.35 + dump * 0.45 - loading * 0.25 + snap * 0.3,
+        ry: lift * 0.12,
+        rz: lift * 0.3,
+        ty: lift * 0.06 + snap * 0.02,
+        hand: [-0.03 * loading, (-0.06 - 0.12 * k) * loading, 0.04 * loading],
+        reach: loading * 0.8,
+        magInHand: loading === 1 && k > 0.2,
       }
     }
     case 'shotgun': {

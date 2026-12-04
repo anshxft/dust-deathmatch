@@ -1,7 +1,7 @@
 import type { GunSpec } from './gun'
 import { RIFLE } from './rifle'
 
-export type GunId = 'rifle' | 'pistol' | 'sniper' | 'smg' | 'shotgun' | 'heavy'
+export type GunId = 'rifle' | 'pistol' | 'sniper' | 'smg' | 'shotgun' | 'heavy' | 'double'
 export type LoadoutEntry = { id: GunId; name: string; spec: GunSpec }
 
 export const PISTOL: GunSpec = {
@@ -85,6 +85,18 @@ export const SHOTGUN: GunSpec = {
   pellets: 9,
 }
 
+/** Coach gun: two barrels fired back to back, a heavier pellet load than the pump, then a break-open reload. */
+export const DOUBLE: GunSpec = {
+  ...SHOTGUN,
+  rpm: 300,
+  magSize: 2,
+  reloadSec: 2.4,
+  baseDamage: 15,
+  pellets: 10,
+  recoil: [[0, 0.09], [0, 0.09]],
+  recoilResetSec: 0.6,
+}
+
 export const HEAVY_PISTOL: GunSpec = {
   rpm: 160,
   magSize: 7,
@@ -112,10 +124,11 @@ export const GUNS: Record<GunId, LoadoutEntry> = {
   smg: { id: 'smg', name: 'SMG', spec: SMG },
   shotgun: { id: 'shotgun', name: 'Shotgun', spec: SHOTGUN },
   heavy: { id: 'heavy', name: 'Heavy Pistol', spec: HEAVY_PISTOL },
+  double: { id: 'double', name: 'Coach Gun', spec: DOUBLE },
 }
 
 /** Which gun slot (0 primary, 1 sidearm, 2 sniper) each gun lives in. */
-export const GUN_SLOT: Record<GunId, number> = { rifle: 0, smg: 0, shotgun: 0, pistol: 1, heavy: 1, sniper: 2 }
+export const GUN_SLOT: Record<GunId, number> = { rifle: 0, smg: 0, shotgun: 0, double: 0, pistol: 1, heavy: 1, sniper: 2 }
 export const DEFAULT_GUNS: readonly GunId[] = ['rifle', 'pistol', 'sniper']
 export const LOADOUT: ReadonlyArray<LoadoutEntry> = DEFAULT_GUNS.map((id) => GUNS[id])
 

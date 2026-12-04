@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MOVE } from '../player/movement'
-import { RELOAD_CUES, RELOAD_STYLE, reloadPose } from './reloadPose'
+import { breakOpen, RELOAD_CUES, RELOAD_STYLE, reloadPose } from './reloadPose'
 import { registerTracer } from './fxBus'
 import { casing, impact, impactFor, muzzleSmoke, type Vec3 } from './particles'
 import { ViewArms, type ArmsUpdate } from './ViewArms'
@@ -35,15 +35,20 @@ const TRACERS = 12
 const TRACER_SEC = 0.06
 /** Viewmodel gun lengths (m). back: long guns sit this far toward the eye so the receiver fills the hands. */
 const GUN_MODELS: Record<GunId | 'knife', { url: string; len: number; back: number }> = {
-  rifle: { url: '/models/rifle.glb', len: 0.62, back: 0.14 },
-  pistol: { url: '/models/revolver.glb', len: 0.26, back: 0 },
-  sniper: { url: '/models/sniper.glb', len: 0.9, back: 0.18 },
-  smg: { url: '/models/smg.glb', len: 0.48, back: 0.08 },
-  shotgun: { url: '/models/shotgun.glb', len: 0.78, back: 0.16 },
-  heavy: { url: '/models/heavypistol.glb', len: 0.25, back: 0 },
+  rifle: { url: '/models/rifle.glb', len: 0.72, back: 0.14 },
+  pistol: { url: '/models/revolver.glb', len: 0.3, back: 0 },
+  sniper: { url: '/models/sniper.glb', len: 1.0, back: 0.18 },
+  smg: { url: '/models/smg.glb', len: 0.56, back: 0.08 },
+  shotgun: { url: '/models/shotgun.glb', len: 0.88, back: 0.16 },
+  double: { url: '/models/double.glb', len: 0.84, back: 0.15 },
+  heavy: { url: '/models/heavypistol.glb', len: 0.29, back: 0 },
   knife: { url: '/models/knife.glb', len: 0.3, back: 0 },
 }
 type ModelKey = keyof typeof GUN_MODELS
+/** How far a break-open gun's barrels swing down when opened (rad). */
+const BREAK_RAD = 0.7
+/** Gap kept between the eye and the back of the gun while aiming (m). */
+const ADS_CLEAR = 0.16
 const MODEL_KEYS = Object.keys(GUN_MODELS) as ModelKey[]
 const allGuns = () => Object.fromEntries(Object.values(GUNS).map((g) => [g.id, initGun(g.spec)])) as Record<GunId, GunState>
 
@@ -51,6 +56,8 @@ type V3 = [number, number, number]
 type GunPoints = { grip: V3; support: V3; muzzle: V3; sight: V3 }
 /** guns.py's pt_* points (grip, support hand, muzzle, sight line) in each gun group's space, read when the model loads. */
 const POINTS: Partial<Record<ModelKey, GunPoints>> = {}
+/** The hinged barrel node of break-open guns ('break' in the GLB, origin on the hinge pin). */
+const BREAKS: Partial<Record<ModelKey, THREE.Object3D>> = {}
 
 /**
  * Long guns are drawn shorter than life (len) but the arms longer (ViewArms ARM_SCALE), so at true proportions the
@@ -61,6 +68,7 @@ const BULK: Record<ModelKey, [number, number]> = {
   smg: [1.5, 1.3],
   sniper: [1.5, 1.35],
   shotgun: [1.6, 1.4],
+  double: [1.5, 1.35],
   pistol: [1.3, 1.15],
   heavy: [1.3, 1.15],
   knife: [1.2, 1.1],
@@ -87,6 +95,8 @@ function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: 
     }
     const p: GunPoints = { grip: at('grip'), support: at('support'), muzzle: at('muzzle'), sight: at('sight') }
     POINTS[modelKey] = p
+    const brk = g.getObjectByName('break')
+    if (brk) BREAKS[modelKey] = brk
     holder.traverse((o) => {
       o.layers.set(VIEWMODEL_LAYER)
       ;(o as THREE.Mesh).raycast = () => {}
@@ -435,7 +445,7 @@ export function Weapon({ player }: Props) {
         const eye = pl.getEye()
         emitShot(eye.position.toArray() as [number, number, number], 'player', performance.now() / 1000)
         kick.current = 1
-        sfx.play(gunId === 'rifle' ? 'shot' : `shot_${gunId}`)
+        sfx.play(gunId === 'rifle' ? 'shot' : gunId === 'double' ? 'shot_shotgun' : `shot_${gunId}`)
         sfx.play('tail')
         muzzle.current = MUZZLE_SEC
         // tracer starts a little below-right of the eye, roughly at the muzzle
@@ -527,6 +537,8 @@ export function Weapon({ player }: Props) {
     // each gun reloads its own way (mag swap, revolver cylinder, bolt action, shell by shell)
     const style = gunId ? RELOAD_STYLE[gunId] : 'rifle'
     const pose = reloadPose(style, rp)
+    const brk = modelKey ? BREAKS[modelKey] : undefined
+    if (brk) brk.rotation.z = -BREAK_RAD * breakOpen(rp) // muzzle drops about the hinge pin
     // reload sounds land on the motion: magazine out, magazine in, bolt / slide / pump
     if (gunId && reloading) {
       for (const c of RELOAD_CUES[style]) if (lastRp.current < c.at && rp >= c.at) sfx.play(c.sfx, 0.9)
@@ -557,7 +569,10 @@ export function Weapon({ player }: Props) {
       const aimY = sight ? -sight[1] : -0.112
       vm.translateY(THREE.MathUtils.lerp(-0.165, aimY, a) - reloadDip)
       // ADS: pull the gun in toward the eye so the iron sights (or the SMG's dot) fill the view, like a real sight picture
-      vm.translateZ(-0.45 + 0.1 * a + kick.current * 0.04)
+      // ADS: slide the gun forward until its back end sits clear in front of the eye, so the sight line is open
+      const gm = modelKey ? GUN_MODELS[modelKey] : null
+      const adsZ = gm ? Math.min(-0.45, -(gm.back + gm.len / 2) - ADS_CLEAR) : -0.45
+      vm.translateZ(THREE.MathUtils.lerp(-0.45, adsZ, a) + kick.current * 0.04)
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
       // reload: the gun moves as that gun's reload needs, the support hand does the work
       vm.rotateX(kick.current * 0.12 + pose.rx)

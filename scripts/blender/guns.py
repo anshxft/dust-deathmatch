@@ -529,6 +529,54 @@ def knife():
     return gun('knife', P), [point('grip', -0.07, 0, -0.004)]
 
 
+def double():
+    """Side-by-side coach gun: case-hardened boxlock action with a top lever and twin triggers, blued barrels on a
+    hinge (exported as their own node 'break', origin on the hinge pin, so the game can swing them open), walnut
+    splinter fore-end and straight-grip stock, brass bead."""
+    P = []
+    B = []  # the hinged barrel group
+    HX, HZ = 0.06, -0.022
+    for s in (-1, 1):
+        B.append(tube(f'barrel{s}', 0.0105, HX, 0.56, 'Blued', y=s * 0.0105, z=0.0, segs=24))
+        B.append(turned(f'bore{s}', [(0, 0.0105), (0.002, 0.0098), (0.002, 0.0078)], 'Black', 'X', (0.56, s * 0.0105, 0.0), 20))
+    B.append(box('rib', 0.07, 0.555, 0.008, 0.013, 0.008, 'Blued', bevel=0.0008))
+    B.append(box('lowrib', 0.07, 0.5, -0.013, -0.008, 0.012, 'Blued', bevel=0.0008))
+    B.append(turned('bead', [(0, 0.0), (0.0015, 0.0022), (0.0035, 0.0)], 'Brass', 'Z', (0.545, 0, 0.013), 12))
+    B.append(box('lump', HX - 0.004, 0.12, -0.03, -0.01, 0.03, 'Blued', bevel=0.002))
+    B.append(side('forend', [(0.085, -0.012), (0.29, -0.012), (0.3, -0.02), (0.28, -0.034), (0.1, -0.036), (0.085, -0.028)], 0.034, 'Wood', bevel=0.004))
+    B.append(box('forend_iron', 0.075, 0.1, -0.034, -0.014, 0.03, 'CaseHardened', bevel=0.002))
+    # action: boxlock frame with rounded fences, hinge pin, top lever and safety on the tang
+    act = side('action', [(-0.075, -0.034), (HX, -0.034), (HX + 0.004, -0.024), (HX, 0.012), (0.02, 0.016), (-0.05, 0.016), (-0.075, 0.006)], 0.046, 'CaseHardened', bevel=0.004)
+    P.append(act)
+    for s in (-1, 1):
+        P.append(turned(f'fence{s}', [(0, 0.0), (0, 0.014), (0.006, 0.0125), (0.01, 0.0)], 'CaseHardened', 'X', (HX - 0.012, s * 0.0105, 0.0), 18))
+    P.append(pin('hinge_pin', 0.006, HX, HZ, 0.05, 'CaseHardened', 16))
+    P.append(side('lever', [(-0.05, 0.016), (-0.02, 0.016), (-0.03, 0.022), (-0.075, 0.024), (-0.08, 0.02)], 0.012, 'Blued', bevel=0.0015))
+    P.append(box('safety', -0.09, -0.08, 0.016, 0.02, 0.008, 'Blued', bevel=0.0008))
+    P.append(side('guard', [(-0.07, -0.034), (0.0, -0.034), (-0.012, -0.066), (-0.07, -0.07), (-0.1, -0.06)], 0.01, 'Blued', bevel=0.0012,
+                  holes=[[(-0.064, -0.038), (-0.006, -0.038), (-0.016, -0.062), (-0.064, -0.064)]]))
+    for i, x in enumerate((-0.022, -0.042)):
+        P.append(side(f'trigger{i}', [(x, -0.034), (x + 0.006, -0.034), (x + 0.002, -0.05), (x - 0.006, -0.056)], 0.005, 'Blued', bevel=0.0006))
+    # walnut straight-grip stock
+    P.append(side('stock', [(-0.075, 0.014), (-0.075, -0.034), (-0.1, -0.044), (-0.2, -0.05), (-0.42, -0.1), (-0.43, -0.095), (-0.43, 0.03), (-0.2, 0.012), (-0.1, 0.016)],
+                  0.036, 'Wood', bevel=0.006))
+    P.append(box('buttplate', -0.44, -0.43, -0.1, 0.032, 0.04, 'Blued', bevel=0.002))
+    objs = gun('double', P)
+    # barrels join into one object (both finishes kept as primitives) whose origin is the hinge pin
+    for o in B:
+        apply_all(o)
+    for o in bpy.data.objects:
+        o.select_set(o in B)
+    bpy.context.view_layer.objects.active = B[0]
+    bpy.ops.object.join()
+    brk = bpy.context.active_object
+    brk.name = 'break'
+    bpy.context.scene.cursor.location = (HX, 0, HZ)
+    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
+    pts = [point('grip', -0.1, 0, -0.045), point('support', 0.2, 0, -0.034), point('muzzle', 0.56, 0, 0.0), point('sight', 0.0, 0, 0.013)]
+    return objs + [brk], pts
+
+
 GUNS = {
     'rifle': (rifle, 'rifle'),
     'pistol': (revolver, 'revolver'),
@@ -536,6 +584,7 @@ GUNS = {
     'smg': (smg, 'smg'),
     'shotgun': (shotgun, 'shotgun'),
     'heavy': (heavy, 'heavypistol'),
+    'double': (double, 'double'),
     'knife': (knife, 'knife'),
 }
 
