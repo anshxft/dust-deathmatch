@@ -4,10 +4,16 @@ The seven first-person weapons, modelled in Blender headless at real size (metre
 
 Each gun points along +X (Weapon.tsx turns it down -Z), Z up, Y across. Parts are side-profile extrusions, turned
 parts and boolean cuts, bevelled so edges catch the light. Materials carry only a NAME - Weapon.tsx's dressGun
-gives each its real finish (blued or worn steel, walnut, brass...) - so names must be keys of gunLook.ts LOOKS.
+gives each its real finish (blued steel, anodised black, walnut, OD green polymer...) - so names must be keys of
+gunLook.ts LOOKS.
 
-Writes public/models/{rifle,revolver,sniper,smg,shotgun,heavypistol,knife}.glb and prints each gun's size and
-muzzle offset from its centre (for GUN_MODELS.muzzleZ).
+Every gun also carries named points the game reads instead of hand-tuned numbers:
+  pt_grip     where the firing hand's palm closes (pistol grip / wrist)
+  pt_support  where the other hand holds it (handguard, pump, under the grip for pistols)
+  pt_muzzle   the bore's exit, for the muzzle flash
+  pt_sight    the sight line (iron sights, the red dot, the scope's axis), for aiming down sights
+
+Writes public/models/{rifle,revolver,sniper,smg,shotgun,heavypistol,knife}.glb.
 """
 import math
 import os
@@ -140,8 +146,21 @@ def pin(name, r, x, z, w, finish_name, segs=10):
     return turned(name, [(-w / 2, r), (w / 2, r)], finish_name, 'Y', (x, 0, z), segs)
 
 
-def curved_mag(name, x_top, z_top, length, depth, width, curve, finish_name):
-    """A curved box magazine: a rectangular section swept down an arc that bends forward, with a base plate."""
+def teeth(name, x0, x1, z, w, finish_name, pitch=0.01):
+    """Picatinny rail cross-teeth on top of a rail whose top is at z."""
+    out = []
+    x = x0
+    k = 0
+    while x + pitch * 0.5 <= x1:
+        out.append(box(f'{name}{k}', x, x + pitch * 0.5, z, z + 0.004, w, finish_name, bevel=0.0004))
+        x += pitch
+        k += 1
+    return out
+
+
+def curved_mag(name, x_top, z_top, length, depth, width, curve, finish_name, dx0=0.0, plate=True):
+    """A curved box magazine: a rectangular section swept down an arc that bends forward, with a base plate.
+    dx0 shifts the section fore/aft of the sweep line, so thin offset copies make raised ribs."""
     bm = bmesh.new()
     n = 14
     rings = []
@@ -152,7 +171,7 @@ def curved_mag(name, x_top, z_top, length, depth, width, curve, finish_name):
         cx = x_top + math.sin(ang * 0.5) * length * t * 0.9
         cz = z_top - length * t * math.cos(ang * 0.3)
         fx, fz = math.cos(ang), math.sin(ang)
-        rings.append([bm.verts.new((cx + dx * fx, dy, cz + dx * fz)) for dx, dy in
+        rings.append([bm.verts.new((cx + (dx0 + dx) * fx, dy, cz + (dx0 + dx) * fz)) for dx, dy in
                       ((-depth / 2, -width / 2), (depth / 2, -width / 2), (depth / 2, width / 2), (-depth / 2, width / 2))])
         end = (cx, cz, ang)
     for ra, rb in zip(rings, rings[1:]):
@@ -162,11 +181,21 @@ def curved_mag(name, x_top, z_top, length, depth, width, curve, finish_name):
     bm.faces.new(rings[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     ob = finish(link(name, bm), finish_name, 0.0018)
+    if not plate:
+        return [ob]
     cx, cz, ang = end
-    plate = box(name + '_base', -depth / 2 - 0.004, depth / 2 + 0.004, -0.006, 0.0, width + 0.004, finish_name, bevel=0.0015)
-    plate.rotation_euler = (0, -ang, 0)
-    plate.location = (cx, 0, cz)
-    return [ob, plate]
+    base = box(name + '_base', -depth / 2 - 0.004, depth / 2 + 0.004, -0.006, 0.0, width + 0.004, finish_name, bevel=0.0015)
+    base.rotation_euler = (0, -ang, 0)
+    base.location = (cx, 0, cz)
+    return [ob, base]
+
+
+def point(name, x, y, z):
+    """A named empty the game reads (grip, support, muzzle, sight)."""
+    e = bpy.data.objects.new('pt_' + name, None)
+    e.location = (x, y, z)
+    bpy.context.scene.collection.objects.link(e)
+    return e
 
 
 def gun(name, parts):
@@ -194,6 +223,8 @@ def bounds(objs):
     mn = Vector((1e9,) * 3)
     mx = Vector((-1e9,) * 3)
     for o in objs:
+        if o.type != 'MESH':
+            continue
         for v in o.data.vertices:
             w = o.matrix_world @ v.co
             mn = Vector(map(min, mn, w))
@@ -201,9 +232,9 @@ def bounds(objs):
     return mn, mx
 
 
-def export(name, file, objs, muzzle_x):
+def export(name, file, objs, points):
     for o in bpy.data.objects:
-        o.select_set(o in objs)
+        o.select_set(o in objs or o in points)
     path = os.path.join(OUT, file + '.glb')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_materials='EXPORT',
                               export_normals=True, export_texcoords=False, export_yup=True)
@@ -211,7 +242,7 @@ def export(name, file, objs, muzzle_x):
     size = mx - mn
     tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs)
     print(f'GUN {name} file={file}.glb tris={tris} size=({size.x:.3f},{size.y:.3f},{size.z:.3f}) '
-          f'muzzle_from_centre={muzzle_x - (mn.x + mx.x) / 2:.4f} maxdim={max(size):.4f} bytes={os.path.getsize(path)}')
+          f'points={sorted(p.name for p in points)} bytes={os.path.getsize(path)}')
 
 
 def clear():
@@ -224,42 +255,49 @@ def clear():
 # ---------------------------------------------------------------- guns
 
 def rifle():
-    """AK-pattern rifle: stamped receiver, wood furniture, curved magazine, gas tube, slant brake."""
+    """AK-pattern rifle (milled receiver): blued steel, walnut stock / handguards / pistol grip, ribbed curved
+    magazine, hooded front sight, tangent rear sight, cleaning rod, bayonet lug, muzzle nut."""
     P = []
     rec = side('rec', [(-0.2, 0.0), (0.165, 0.0), (0.165, 0.052), (0.15, 0.06), (-0.17, 0.062), (-0.2, 0.056)], 0.034, 'Blued', bevel=0.0018)
     cut(rec, box('port', -0.04, 0.07, 0.03, 0.05, 0.02, 'Blued', y=-0.017, bevel=0))
+    for s in (-1, 1):  # milled lightening cuts above the magazine, both sides
+        cut(rec, box(f'mill{s}', 0.015, 0.11, 0.008, 0.024, 0.006, 'Blued', y=s * 0.017, bevel=0))
     P.append(rec)
     P.append(box('cover_rib', -0.17, 0.14, 0.06, 0.066, 0.01, 'Blued', bevel=0.002))
     P.append(box('rear_sight_block', 0.12, 0.17, 0.06, 0.078, 0.026, 'Blued', bevel=0.002))
-    P.append(box('rear_sight_leaf', 0.125, 0.165, 0.078, 0.083, 0.012, 'DarkMetal', bevel=0.0006))
+    P.append(side('rear_sight_leaf', [(0.122, 0.078), (0.168, 0.078), (0.168, 0.081), (0.122, 0.085)], 0.014, 'DarkMetal', bevel=0.0005))
     P.append(box('charging_handle', 0.02, 0.04, 0.036, 0.046, 0.022, 'DarkMetal', y=-0.026, bevel=0.002))
     P.append(box('selector', -0.12, 0.03, 0.035, 0.043, 0.003, 'DarkMetal', y=-0.0185, bevel=0.0008))
+    P.append(box('mag_catch', -0.004, 0.01, -0.012, 0.004, 0.012, 'DarkMetal', bevel=0.001))
     for x, z in ((-0.17, 0.012), (-0.17, 0.045), (0.14, 0.012), (0.15, 0.045), (-0.02, 0.008), (0.06, 0.008)):
         P.append(pin(f'rivet{x}{z}', 0.0028, x, z, 0.0365, 'DarkMetal'))
-    P.append(tube('barrel', 0.0085, 0.165, 0.63, 'Blued', z=0.03))
+    P.append(tube('barrel', 0.0085, 0.165, 0.6, 'Blued', z=0.03))
+    P.append(turned('muzzle_nut', [(0, 0.0095), (0.024, 0.0095), (0.027, 0.0078), (0.027, 0.0)], 'Blued', 'X', (0.6, 0, 0.03), 20))
     P.append(box('gas_block', 0.36, 0.39, 0.02, 0.075, 0.024, 'Blued', bevel=0.003))
     P.append(tube('gas_tube', 0.0095, 0.17, 0.365, 'DarkMetal', z=0.064))
-    P.append(side('front_sight', [(0.545, 0.022), (0.585, 0.022), (0.585, 0.045), (0.578, 0.072), (0.552, 0.072), (0.545, 0.045)], 0.022, 'Blued', bevel=0.002,
-                  holes=[[(0.552, 0.05), (0.578, 0.05), (0.578, 0.068), (0.552, 0.068)]]))
-    P.append(box('front_post', 0.563, 0.567, 0.045, 0.072, 0.003, 'DarkMetal', bevel=0))
-    brake = turned('brake', [(0, 0.0105), (0.04, 0.0105), (0.04, 0.0)], 'Blued', 'X', (0.63, 0, 0.03), 20)
-    cut(brake, box('brake_slant', 0.655, 0.69, 0.035, 0.05, 0.03, 'Blued', bevel=0))
-    P.append(brake)
-    P.append(tube('cleaning_rod', 0.0028, 0.17, 0.6, 'LightMetal', z=0.013, segs=8))
+    P.append(side('front_sight', [(0.53, 0.022), (0.57, 0.022), (0.57, 0.045), (0.563, 0.074), (0.537, 0.074), (0.53, 0.045)], 0.022, 'Blued', bevel=0.002,
+                  holes=[[(0.537, 0.05), (0.563, 0.05), (0.563, 0.07), (0.537, 0.07)]]))
+    P.append(box('front_post', 0.548, 0.552, 0.045, 0.073, 0.003, 'DarkMetal', bevel=0))
+    P.append(box('bayonet_lug', 0.5, 0.526, 0.01, 0.022, 0.012, 'Blued', bevel=0.001))
+    P.append(tube('cleaning_rod', 0.0028, 0.17, 0.585, 'LightMetal', z=0.013, segs=8))
     lower = side('handguard_low', [(0.17, 0.004), (0.36, 0.006), (0.36, 0.05), (0.17, 0.052)], 0.038, 'Wood', bevel=0.004)
     for gx in (0.21, 0.25, 0.29):
         for s in (-1, 1):
             cut(lower, box(f'groove{gx}{s}', gx, gx + 0.02, 0.016, 0.022, 0.006, 'Wood', y=s * 0.0195, bevel=0))
     P.append(lower)
     P.append(turned('handguard_up', [(0, 0.012), (0.01, 0.015), (0.17, 0.0145), (0.185, 0.011)], 'Wood', 'X', (0.175, 0, 0.066), 20))
-    P.append(side('stock', [(-0.2, 0.054), (-0.2, 0.004), (-0.33, -0.03), (-0.6, -0.065), (-0.6, 0.035), (-0.42, 0.045), (-0.25, 0.056)], 0.04, 'Wood', bevel=0.005))
-    P.append(side('buttplate', [(-0.612, -0.067), (-0.6, -0.067), (-0.6, 0.037), (-0.612, 0.037)], 0.042, 'Blued', bevel=0.002))
-    P.append(side('grip', [(-0.075, 0.0), (-0.035, 0.0), (-0.055, -0.1), (-0.098, -0.11), (-0.1, -0.098)], 0.03, 'Black', bevel=0.005))
+    P.append(side('stock', [(-0.2, 0.054), (-0.2, 0.004), (-0.33, -0.028), (-0.6, -0.07), (-0.6, 0.034), (-0.42, 0.044), (-0.25, 0.056)], 0.04, 'Wood', bevel=0.005))
+    P.append(side('buttplate', [(-0.612, -0.072), (-0.6, -0.072), (-0.6, 0.036), (-0.612, 0.036)], 0.042, 'Blued', bevel=0.002))
+    P.append(turned('sling_loop', [(-0.006, 0.006), (0.006, 0.006)], 'Blued', 'Y', (-0.4, 0, -0.04), 12))
+    P.append(side('grip', [(-0.075, 0.0), (-0.035, 0.0), (-0.055, -0.1), (-0.098, -0.11), (-0.1, -0.098)], 0.03, 'Wood', bevel=0.005))
     P.append(side('guard', [(-0.04, 0.001), (0.03, 0.001), (0.03, -0.006), (0.01, -0.038), (-0.04, -0.04)], 0.012, 'Blued', bevel=0.0012,
                   holes=[[(-0.034, -0.004), (0.022, -0.004), (0.006, -0.032), (-0.034, -0.034)]]))
     P.append(side('trigger', [(-0.012, 0.0), (-0.004, 0.0), (-0.006, -0.012), (-0.014, -0.026), (-0.018, -0.024)], 0.006, 'DarkMetal', bevel=0.0008))
     P += curved_mag('mag', 0.06, 0.0, 0.25, 0.064, 0.026, 0.55, 'DarkMetal')
-    return gun('rifle', P), 0.67
+    for k, d in enumerate((-0.019, 0.0, 0.019)):  # the pressed ribs down each side
+        P += curved_mag(f'mag_rib{k}', 0.06, -0.012, 0.23, 0.007, 0.029, 0.55, 'DarkMetal', dx0=d, plate=False)
+    pts = [point('grip', -0.07, 0, -0.05), point('support', 0.265, 0, -0.016), point('muzzle', 0.627, 0, 0.03), point('sight', 0.0, 0, 0.073)]
+    return gun('rifle', P), pts
 
 
 def revolver():
@@ -289,102 +327,143 @@ def revolver():
     P.append(pin('grip_screw', 0.0028, -0.055, -0.04, 0.0355, 'LightMetal'))
     for x, z in ((0.0, 0.03), (-0.024, 0.008), (0.045, -0.012)):
         P.append(pin(f'screw{x}{z}', 0.0022, x, z, 0.0315, 'LightMetal'))
-    return gun('revolver', P), 0.202
+    pts = [point('grip', -0.055, 0, -0.04), point('support', -0.06, 0.03, -0.058), point('muzzle', 0.202, 0, 0.026), point('sight', 0.0, 0, 0.042)]
+    return gun('revolver', P), pts
 
 
 def sniper():
-    """Bolt-action hunting rifle: walnut stock with cheek piece, round receiver and bolt, scope in rings."""
+    """Precision bolt rifle in an OD-green thumbhole chassis: adjustable cheek riser, butt spike, box magazine,
+    heavy barrel with a two-port muzzle brake, big-objective scope on a rail."""
     P = []
-    P.append(side('stock', [(0.42, 0.02), (0.42, 0.0), (0.05, -0.012), (-0.06, -0.03), (-0.1, -0.1), (-0.14, -0.105), (-0.16, -0.05),
-                            (-0.62, -0.085), (-0.62, 0.04), (-0.34, 0.05), (-0.2, 0.03), (-0.13, 0.03)], 0.046, 'Wood', bevel=0.006))
-    P.append(side('cheek', [(-0.5, 0.03), (-0.27, 0.042), (-0.25, 0.058), (-0.48, 0.052)], 0.05, 'Wood', y=0.003, bevel=0.006))
-    P.append(side('buttpad', [(-0.64, -0.088), (-0.62, -0.088), (-0.62, 0.043), (-0.64, 0.043)], 0.048, 'Black', bevel=0.004))
-    P.append(side('forend_tip', [(0.42, 0.0), (0.445, 0.002), (0.445, 0.02), (0.42, 0.021)], 0.042, 'DarkWood', bevel=0.004))
-    P.append(tube('receiver', 0.017, -0.14, 0.08, 'Blued', z=0.038, segs=28))
-    P.append(turned('barrel', [(0, 0.012), (0.08, 0.011), (0.6, 0.0085), (0.605, 0.0075)], 'Blued', 'X', (0.08, 0, 0.038), 24))
-    P.append(tube('bolt', 0.0095, -0.16, -0.02, 'LightMetal', z=0.05, segs=16))
-    P.append(turned('bolt_handle', [(0, 0.004), (0.048, 0.004)], 'LightMetal', 'Y', (-0.1, -0.06, 0.045), 12))
-    P.append(turned('bolt_knob', [(0, 0.0), (0.004, 0.008), (0.012, 0.009), (0.02, 0.0)], 'Black', 'Y', (-0.1, -0.078, 0.045), 16))
-    P.append(turned('shroud', [(0, 0.012), (0.02, 0.012), (0.03, 0.007)], 'Blued', 'X', (-0.19, 0, 0.042), 18))
-    P.append(side('guard', [(-0.1, -0.012), (-0.02, -0.012), (-0.03, -0.042), (-0.09, -0.046)], 0.012, 'Blued', bevel=0.0012,
-                  holes=[[(-0.094, -0.016), (-0.026, -0.016), (-0.034, -0.038), (-0.086, -0.041)]]))
-    P.append(side('trigger', [(-0.06, -0.012), (-0.054, -0.012), (-0.058, -0.03), (-0.066, -0.034)], 0.005, 'LightMetal', bevel=0.0006))
-    P.append(box('floorplate', -0.02, 0.08, -0.016, -0.011, 0.034, 'Blued', bevel=0.0015))
-    P.append(turned('scope', [(0, 0.0), (0, 0.018), (0.012, 0.019), (0.05, 0.0135), (0.3, 0.0135), (0.34, 0.022), (0.37, 0.022), (0.37, 0.0)],
-                    'Black', 'X', (-0.175, 0, 0.1), 28))
-    P.append(turned('turret_top', [(0, 0.0105), (0.02, 0.0105), (0.022, 0.0)], 'Black', 'Z', (0.03, 0, 0.1105), 18))
-    P.append(turned('turret_side', [(0, 0.0105), (0.02, 0.0105), (0.022, 0.0)], 'Black', 'Y', (0.03, 0.0115, 0.1), 18))
-    for rx in (-0.08, 0.1):
-        P.append(turned(f'ring{rx}', [(0, 0.0165), (0.016, 0.0165)], 'DarkMetal', 'X', (rx, 0, 0.1), 24))
-        P.append(box(f'ring_foot{rx}', rx + 0.002, rx + 0.014, 0.05, 0.086, 0.012, 'DarkMetal', bevel=0.0015))
-    for gx, gr in ((-0.177, 0.0165), (0.196, 0.02)):
-        P.append(turned(f'glass{gx}', [(0, 0.0), (0, gr), (0.002, gr), (0.002, 0.0)], 'Glass', 'X', (gx, 0, 0.1), 28))
-    for sx, sz in ((-0.45, -0.075), (0.3, -0.012)):
-        P.append(turned(f'swivel{sx}', [(-0.004, 0.008), (0.004, 0.008)], 'LightMetal', 'Y', (sx, 0, sz - 0.008), 14))
-    return gun('sniper', P), 0.687
+    P.append(side('stock', [(0.42, 0.032), (0.42, 0.0), (0.36, -0.012), (0.06, -0.02), (-0.07, -0.02), (-0.09, -0.025), (-0.105, -0.125),
+                            (-0.15, -0.13), (-0.175, -0.115), (-0.2, -0.095), (-0.5, -0.095), (-0.6, -0.11), (-0.64, -0.115), (-0.64, 0.045),
+                            (-0.52, 0.045), (-0.34, 0.03), (-0.15, 0.032), (0.0, 0.032)], 0.05, 'Green', bevel=0.004,
+                  holes=[[(-0.152, -0.012), (-0.33, -0.006), (-0.33, -0.07), (-0.178, -0.078)]]))  # the thumbhole
+    P.append(box('cheek_riser', -0.5, -0.3, 0.03, 0.058, 0.044, 'Green', bevel=0.004))
+    for cx in (-0.47, -0.33):
+        P.append(turned(f'riser_post{cx}', [(0, 0.004), (0.012, 0.004)], 'DarkMetal', 'Z', (cx, 0, 0.026), 10))
+    P.append(box('buttpad', -0.66, -0.64, -0.118, 0.048, 0.052, 'Black', bevel=0.004))
+    P.append(turned('spike', [(0, 0.006), (0.05, 0.006), (0.05, 0.0)], 'Black', 'Z', (-0.56, 0, -0.16), 12))
+    P.append(turned('spike_foot', [(0, 0.0), (0, 0.012), (0.006, 0.012), (0.006, 0.0)], 'Black', 'Z', (-0.56, 0, -0.166), 14))
+    P.append(tube('receiver', 0.018, -0.17, 0.08, 'DarkMetal', z=0.045, segs=28))
+    P.append(box('rail', -0.17, 0.08, 0.062, 0.069, 0.016, 'DarkMetal', bevel=0.001))
+    P += teeth('rail_t', -0.165, 0.075, 0.069, 0.016, 'DarkMetal')
+    P.append(turned('barrel', [(0, 0.014), (0.06, 0.013), (0.54, 0.0095)], 'Blued', 'X', (0.08, 0, 0.045), 24))
+    brake = turned('brake', [(0, 0.015), (0.07, 0.015), (0.072, 0.012), (0.072, 0.0)], 'DarkMetal', 'X', (0.62, 0, 0.045), 20)
+    for k, bx in enumerate((0.632, 0.652)):
+        cut(brake, box(f'port{k}', bx, bx + 0.011, 0.036, 0.054, 0.05, 'DarkMetal', bevel=0))
+    P.append(brake)
+    P.append(tube('bolt', 0.0095, -0.2, -0.05, 'LightMetal', z=0.05, segs=16))
+    P.append(turned('bolt_handle', [(0, 0.004), (0.046, 0.004)], 'LightMetal', 'Y', (-0.12, -0.065, 0.05), 12))
+    P.append(turned('bolt_knob', [(0, 0.0), (0.004, 0.009), (0.014, 0.011), (0.022, 0.0)], 'Black', 'Y', (-0.12, -0.089, 0.05), 16))
+    P.append(side('guard', [(-0.09, -0.02), (-0.02, -0.02), (-0.025, -0.05), (-0.085, -0.055)], 0.012, 'Black', bevel=0.0015,
+                  holes=[[(-0.084, -0.024), (-0.027, -0.024), (-0.031, -0.046), (-0.08, -0.05)]]))
+    P.append(side('trigger', [(-0.056, -0.02), (-0.05, -0.02), (-0.054, -0.036), (-0.062, -0.04)], 0.005, 'LightMetal', bevel=0.0006))
+    P.append(box('mag', -0.012, 0.055, -0.08, -0.012, 0.03, 'Black', bevel=0.002))
+    P.append(box('mag_base', -0.015, 0.058, -0.086, -0.078, 0.034, 'Black', bevel=0.0015))
+    # scope: big objective bell, long tube, eyepiece; elevation, windage and parallax turrets; two rings on the rail
+    P.append(turned('scope', [(0, 0.0), (0, 0.021), (0.012, 0.022), (0.05, 0.016), (0.065, 0.015), (0.27, 0.015), (0.32, 0.029),
+                              (0.39, 0.03), (0.39, 0.0)], 'Black', 'X', (-0.2, 0, 0.106), 28))
+    P.append(turned('turret_top', [(0, 0.012), (0.022, 0.012), (0.024, 0.0)], 'Black', 'Z', (0.0, 0, 0.12), 20))
+    P.append(turned('turret_side', [(0, 0.012), (0.022, 0.012), (0.024, 0.0)], 'Black', 'Y', (0.0, -0.014, 0.106), 20))
+    P.append(turned('turret_parallax', [(0, 0.011), (0.02, 0.011), (0.022, 0.0)], 'Black', 'Y', (0.0, 0.014, 0.106), 20))
+    for rx in (-0.09, 0.05):
+        P.append(turned(f'ring{rx}', [(0, 0.018), (0.018, 0.018)], 'DarkMetal', 'X', (rx, 0, 0.106), 24))
+        P.append(box(f'ring_foot{rx}', rx + 0.002, rx + 0.016, 0.069, 0.09, 0.016, 'DarkMetal', bevel=0.0015))
+    for gx, gr in ((-0.202, 0.019), (0.192, 0.027)):
+        P.append(turned(f'glass{gx}', [(0, 0.0), (0, gr), (0.002, gr), (0.002, 0.0)], 'Glass', 'X', (gx, 0, 0.106), 28))
+    for sx, sz in ((-0.45, -0.1), (0.38, -0.014)):
+        P.append(turned(f'stud{sx}', [(-0.004, 0.007), (0.004, 0.007)], 'LightMetal', 'Y', (sx, 0, sz - 0.008), 14))
+    pts = [point('grip', -0.13, 0, -0.065), point('support', 0.25, 0, -0.036), point('muzzle', 0.692, 0, 0.045), point('sight', 0.0, 0, 0.106)]
+    return gun('sniper', P), pts
 
 
 def smg():
-    """Prohibition-era submachine gun: finned barrel with a compensator, wood grips front and back, stick magazine."""
+    """Modern 9 mm carbine: black anodised upper and lower, slotted free-float handguard, full-length top rail,
+    tube red-dot sight, flash hider, skeleton collapsible stock on a buffer tube, polymer grip, near-straight mag."""
     P = []
-    rec = side('rec', [(-0.13, 0.0), (0.13, 0.0), (0.13, 0.05), (0.11, 0.058), (-0.11, 0.058), (-0.13, 0.05)], 0.036, 'Blued', bevel=0.0025)
-    cut(rec, box('port', -0.03, 0.05, 0.03, 0.05, 0.02, 'Blued', y=-0.018, bevel=0))
-    P.append(rec)
-    P.append(turned('cock_knob', [(0, 0.006), (0.01, 0.006), (0.012, 0.0)], 'LightMetal', 'Z', (0.03, 0, 0.058), 14))
-    P.append(side('rear_sight', [(-0.1, 0.058), (-0.06, 0.058), (-0.065, 0.072), (-0.095, 0.072)], 0.014, 'Blued', bevel=0.001))
-    P.append(tube('barrel', 0.0095, 0.13, 0.36, 'Blued', z=0.028))
-    for k in range(16):  # cooling fins
-        P.append(turned(f'fin{k}', [(0, 0.0095), (0, 0.0165), (0.003, 0.0165), (0.003, 0.0095)], 'Blued', 'X', (0.14 + k * 0.009, 0, 0.028), 20, smooth=False))
-    comp = turned('comp', [(0, 0.012), (0.05, 0.012), (0.05, 0.0)], 'Blued', 'X', (0.36, 0, 0.028), 20)
-    for k in range(3):
-        cut(comp, box(f'slot{k}', 0.372 + k * 0.011, 0.378 + k * 0.011, 0.033, 0.05, 0.016, 'Blued', bevel=0))
-    P.append(comp)
-    P.append(side('front_sight', [(0.395, 0.04), (0.405, 0.04), (0.404, 0.05), (0.397, 0.05)], 0.003, 'Blued', bevel=0))
-    P.append(side('foregrip', [(0.1, 0.0), (0.15, 0.0), (0.155, -0.02), (0.15, -0.095), (0.115, -0.1), (0.1, -0.08), (0.105, -0.02)], 0.032, 'Wood', bevel=0.006))
-    for gz in (-0.03, -0.05, -0.07):
-        P.append(box(f'finger{gz}', 0.098, 0.103, gz - 0.003, gz + 0.003, 0.03, 'Wood', bevel=0.002))
-    P.append(side('grip', [(-0.07, 0.0), (-0.035, 0.0), (-0.045, -0.095), (-0.085, -0.1), (-0.09, -0.085)], 0.032, 'Wood', bevel=0.006))
-    P.append(side('guard', [(-0.04, 0.001), (0.02, 0.001), (0.01, -0.034), (-0.04, -0.036)], 0.012, 'Blued', bevel=0.0012,
-                  holes=[[(-0.034, -0.004), (0.014, -0.004), (0.006, -0.029), (-0.034, -0.031)]]))
-    P.append(side('trigger', [(-0.014, 0.0), (-0.006, 0.0), (-0.01, -0.016), (-0.018, -0.022)], 0.005, 'DarkMetal', bevel=0.0006))
-    P.append(side('stock', [(-0.13, 0.05), (-0.13, 0.005), (-0.2, -0.015), (-0.46, -0.06), (-0.46, 0.04), (-0.3, 0.048)], 0.04, 'Wood', bevel=0.006))
-    P.append(side('buttplate', [(-0.47, -0.062), (-0.46, -0.062), (-0.46, 0.042), (-0.47, 0.042)], 0.042, 'Blued', bevel=0.0015))
-    P.append(box('mag', 0.03, 0.07, -0.17, 0.002, 0.026, 'DarkMetal', bevel=0.002))
-    P.append(box('mag_base', 0.027, 0.073, -0.176, -0.168, 0.03, 'DarkMetal', bevel=0.0015))
-    for k in range(4):
-        P.append(box(f'mag_rib{k}', 0.033, 0.067, -0.15 + k * 0.035, -0.146 + k * 0.035, 0.0275, 'DarkMetal', bevel=0.0005))
-    return gun('smg', P), 0.41
+    upper = side('upper', [(-0.13, 0.02), (0.1, 0.02), (0.1, 0.065), (-0.13, 0.065)], 0.034, 'Black2', bevel=0.002)
+    cut(upper, box('port', -0.05, 0.02, 0.03, 0.05, 0.02, 'Black2', y=-0.017, bevel=0))
+    P.append(upper)
+    P.append(side('lower', [(-0.11, 0.02), (0.078, 0.02), (0.078, -0.025), (0.028, -0.025), (0.028, 0.0), (-0.11, 0.0)], 0.032, 'Black2', bevel=0.002))
+    hg = side('handguard', [(0.1, 0.006), (0.32, 0.006), (0.32, 0.065), (0.1, 0.065)], 0.042, 'Black2', bevel=0.004)
+    for i in range(6):  # slots through both sides, two rows
+        x = 0.118 + i * 0.033
+        for zc in (0.02, 0.043):
+            cut(hg, box(f'slot{i}{zc}', x, x + 0.022, zc - 0.0035, zc + 0.0035, 0.06, 'Black2', bevel=0))
+    P.append(hg)
+    P.append(box('rail', -0.13, 0.32, 0.065, 0.071, 0.022, 'Black2', bevel=0.0008))
+    P += teeth('rail_t', -0.125, 0.315, 0.071, 0.022, 'Black2')
+    P.append(tube('barrel', 0.0075, 0.32, 0.345, 'DarkMetal', z=0.042, segs=18))
+    hider = turned('hider', [(0, 0.0105), (0.03, 0.0105), (0.031, 0.0085), (0.031, 0.0)], 'DarkMetal', 'X', (0.345, 0, 0.042), 18)
+    cut(hider, box('hider_slot', 0.358, 0.378, 0.036, 0.048, 0.03, 'DarkMetal', bevel=0))
+    P.append(hider)
+    P.append(box('charging_handle', -0.15, -0.13, 0.05, 0.063, 0.04, 'Black2', bevel=0.0015))
+    P.append(box('mag_release', 0.04, 0.052, 0.004, 0.014, 0.036, 'Black2', bevel=0.001))
+    P.append(side('grip', [(-0.065, 0.0), (-0.03, 0.0), (-0.045, -0.1), (-0.088, -0.108), (-0.09, -0.095)], 0.03, 'Black', bevel=0.005))
+    P.append(side('guard', [(-0.04, 0.001), (0.028, 0.001), (0.028, -0.006), (0.012, -0.034), (-0.04, -0.036)], 0.012, 'Black2', bevel=0.0012,
+                  holes=[[(-0.034, -0.004), (0.02, -0.004), (0.006, -0.029), (-0.034, -0.031)]]))
+    P.append(side('trigger', [(-0.012, 0.0), (-0.005, 0.0), (-0.008, -0.014), (-0.016, -0.02)], 0.005, 'DarkMetal', bevel=0.0006))
+    P += curved_mag('mag', 0.0525, -0.02, 0.2, 0.042, 0.022, 0.18, 'Black')
+    P.append(tube('buffer', 0.014, -0.33, -0.13, 'Black2', z=0.045, segs=20))
+    P.append(side('stock', [(-0.25, 0.064), (-0.37, 0.064), (-0.385, 0.04), (-0.385, -0.055), (-0.36, -0.06), (-0.33, -0.05), (-0.24, 0.025), (-0.24, 0.064)],
+                  0.035, 'Black', bevel=0.003, holes=[[(-0.275, 0.027), (-0.357, 0.027), (-0.357, -0.04)]]))
+    P.append(box('buttpad', -0.395, -0.385, -0.062, 0.066, 0.038, 'Black', bevel=0.003))
+    # tube red dot on its riser: hollow tube with glass at the front and the dot inside
+    P.append(box('rd_mount', -0.03, 0.026, 0.075, 0.09, 0.028, 'Black2', bevel=0.002))
+    rd = turned('rd_tube', [(0, 0.016), (0.056, 0.016)], 'Black2', 'X', (-0.03, 0, 0.104), 24)
+    cut(rd, tube('rd_bore', 0.0132, -0.04, 0.04, 'Black2', z=0.104, segs=24))
+    P.append(rd)
+    P.append(turned('rd_knob', [(0, 0.006), (0.008, 0.006), (0.009, 0.0)], 'Black2', 'Y', (0.0, -0.016, 0.104), 14))
+    P.append(turned('rd_glass', [(0, 0.0), (0, 0.0132), (0.001, 0.0132), (0.001, 0.0)], 'Glass', 'X', (0.024, 0, 0.104), 24))
+    P.append(turned('rd_dot', [(0, 0.0), (0.0006, 0.0012), (0.0012, 0.0)], 'Dot', 'X', (0.023, 0, 0.104), 8))
+    pts = [point('grip', -0.062, 0, -0.05), point('support', 0.22, 0, -0.014), point('muzzle', 0.376, 0, 0.042), point('sight', 0.0, 0, 0.104)]
+    return gun('smg', P), pts
 
 
 def shotgun():
-    """1897-pattern pump gun: exposed hammer, long barrel over a magazine tube, grooved walnut slide, brass bead."""
+    """Tactical pump shotgun: black receiver with a short rail, extended magazine tube and barrel clamp, ribbed
+    polymer pump, pistol grip, skeleton stock carrying five red shells, bead front sight."""
     P = []
-    rec = side('rec', [(-0.09, -0.035), (0.1, -0.03), (0.1, 0.034), (0.07, 0.04), (-0.06, 0.04), (-0.09, 0.025)], 0.038, 'Blued', bevel=0.0025)
-    cut(rec, box('port', -0.02, 0.07, 0.006, 0.03, 0.02, 'Blued', y=-0.019, bevel=0))
+    rec = side('rec', [(-0.1, -0.03), (0.12, -0.03), (0.12, 0.03), (0.09, 0.036), (-0.07, 0.036), (-0.1, 0.026)], 0.036, 'Black2', bevel=0.0025)
+    cut(rec, box('port', -0.01, 0.08, 0.0, 0.024, 0.02, 'Black2', y=-0.018, bevel=0))
+    cut(rec, box('load', -0.02, 0.07, -0.036, -0.024, 0.024, 'Black2', bevel=0))
     P.append(rec)
-    P.append(side('hammer', [(-0.07, 0.035), (-0.058, 0.035), (-0.062, 0.05), (-0.076, 0.062), (-0.088, 0.06), (-0.078, 0.048)], 0.008, 'CaseHardened', bevel=0.001))
-    P.append(tube('barrel', 0.0115, 0.1, 0.72, 'Blued', z=0.02, segs=26))
-    P.append(turned('muzzle', [(0, 0.0115), (0.003, 0.0105), (0.003, 0.0075)], 'Blued', 'X', (0.72, 0, 0.02), 26))
-    P.append(turned('bead', [(0, 0.0), (0.0015, 0.0025), (0.004, 0.0)], 'Brass', 'Z', (0.71, 0, 0.0315), 12))
-    P.append(tube('mag_tube', 0.0095, 0.1, 0.62, 'Blued', z=-0.008, segs=20))
-    P.append(turned('mag_cap', [(0, 0.0095), (0.012, 0.0095), (0.014, 0.0)], 'Blued', 'X', (0.62, 0, -0.008), 20))
-    P.append(box('barrel_band', 0.6, 0.615, -0.018, 0.033, 0.026, 'Blued', bevel=0.003))
-    pump = turned('pump', [(0, 0.0), (0, 0.016), (0.008, 0.0195), (0.15, 0.0195), (0.158, 0.016), (0.158, 0.0)], 'Wood', 'X', (0.2, 0, -0.006), 26)
-    for k in range(9):
-        cut(pump, turned(f'groove{k}', [(0, 0.022), (0.004, 0.022), (0.004, 0.0185), (0.0, 0.0185)], 'Wood', 'X', (0.218 + k * 0.014, 0, -0.006), 26))
+    P.append(box('rail', -0.06, 0.08, 0.036, 0.042, 0.02, 'Black2', bevel=0.0008))
+    P += teeth('rail_t', -0.056, 0.076, 0.042, 0.02, 'Black2')
+    P.append(tube('barrel', 0.0115, 0.12, 0.6, 'Black2', z=0.016, segs=26))
+    P.append(turned('muzzle', [(0, 0.0115), (0.003, 0.0105), (0.003, 0.0078)], 'Black2', 'X', (0.6, 0, 0.016), 26))
+    P.append(turned('bead', [(0, 0.0), (0.0015, 0.0025), (0.004, 0.0)], 'Brass', 'Z', (0.59, 0, 0.0275), 12))
+    P.append(tube('mag_tube', 0.0105, 0.12, 0.5, 'Black2', z=-0.014, segs=20))
+    P.append(turned('mag_cap', [(0, 0.0105), (0.012, 0.0105), (0.014, 0.0)], 'Black2', 'X', (0.5, 0, -0.014), 20))
+    P.append(box('clamp', 0.47, 0.49, -0.027, 0.03, 0.03, 'Black2', bevel=0.003))
+    pump = turned('pump', [(0, 0.0), (0, 0.017), (0.008, 0.021), (0.15, 0.021), (0.158, 0.017), (0.158, 0.0)], 'Black', 'X', (0.2, 0, -0.01), 26)
+    for k in range(8):
+        cut(pump, turned(f'groove{k}', [(0, 0.024), (0.005, 0.024), (0.005, 0.0195), (0.0, 0.0195)], 'Black', 'X', (0.22 + k * 0.016, 0, -0.01), 26))
     P.append(pump)
-    P.append(side('stock', [(-0.09, 0.03), (-0.09, -0.03), (-0.16, -0.045), (-0.52, -0.105), (-0.52, 0.035), (-0.3, 0.035)], 0.042, 'Wood', bevel=0.006))
-    P.append(side('buttplate', [(-0.532, -0.107), (-0.52, -0.107), (-0.52, 0.037), (-0.532, 0.037)], 0.044, 'Blued', bevel=0.0015))
-    P.append(side('guard', [(-0.06, -0.033), (0.0, -0.032), (-0.01, -0.066), (-0.06, -0.07)], 0.012, 'Blued', bevel=0.0012,
-                  holes=[[(-0.054, -0.037), (-0.006, -0.036), (-0.014, -0.062), (-0.054, -0.065)]]))
-    P.append(side('trigger', [(-0.03, -0.034), (-0.024, -0.034), (-0.028, -0.05), (-0.036, -0.055)], 0.005, 'LightMetal', bevel=0.0006))
-    for x, z in ((-0.07, 0.0), (0.08, 0.0), (0.04, -0.02)):
-        P.append(pin(f'screw{x}{z}', 0.0026, x, z, 0.0395, 'LightMetal'))
-    return gun('shotgun', P), 0.723
+    for s in (-1, 1):  # action bars from the pump back into the receiver
+        P.append(box(f'bar{s}', 0.12, 0.2, -0.008, -0.003, 0.002, 'LightMetal', y=s * 0.0125, bevel=0))
+    P.append(side('guard', [(-0.06, -0.03), (0.0, -0.03), (-0.01, -0.064), (-0.06, -0.068)], 0.012, 'Black2', bevel=0.0012,
+                  holes=[[(-0.054, -0.034), (-0.006, -0.034), (-0.014, -0.06), (-0.054, -0.063)]]))
+    P.append(side('trigger', [(-0.03, -0.031), (-0.024, -0.031), (-0.028, -0.048), (-0.036, -0.053)], 0.005, 'LightMetal', bevel=0.0006))
+    P.append(pin('safety', 0.003, -0.062, -0.034, 0.04, 'Black2'))
+    P.append(side('grip', [(-0.1, -0.03), (-0.065, -0.03), (-0.085, -0.125), (-0.125, -0.13), (-0.13, -0.115)], 0.03, 'Black', bevel=0.005))
+    P.append(box('hinge', -0.135, -0.1, -0.01, 0.03, 0.03, 'Black2', bevel=0.002))
+    P.append(side('stock', [(-0.135, 0.03), (-0.135, -0.01), (-0.2, -0.02), (-0.46, -0.04), (-0.48, -0.09), (-0.5, -0.1), (-0.5, 0.04), (-0.46, 0.045), (-0.3, 0.035)],
+                  0.03, 'Black', bevel=0.003, holes=[[(-0.22, 0.01), (-0.42, 0.003), (-0.42, -0.024), (-0.22, -0.006)]]))
+    P.append(box('buttpad', -0.515, -0.5, -0.105, 0.05, 0.04, 'Black', bevel=0.003))
+    P.append(box('carrier', -0.47, -0.33, 0.035, 0.05, 0.034, 'Black', bevel=0.002))
+    for i in range(5):  # shells across the carrier, brass heads to the left
+        x = -0.455 + i * 0.027
+        P.append(turned(f'shell{i}', [(-0.026, 0.0095), (0.02, 0.0095), (0.022, 0.008), (0.022, 0.0)], 'Shell', 'Y', (x, 0, 0.06), 16))
+        P.append(turned(f'head{i}', [(0, 0.0), (0, 0.0103), (0.012, 0.0103), (0.012, 0.0)], 'Brass', 'Y', (x, -0.038, 0.06), 16))
+    P.append(box('loop', -0.47, -0.33, 0.052, 0.068, 0.012, 'Black', bevel=0.002))  # elastic band over the shells
+    pts = [point('grip', -0.094, 0, -0.075), point('support', 0.28, 0, -0.046), point('muzzle', 0.603, 0, 0.016), point('sight', 0.0, 0, 0.034)]
+    return gun('shotgun', P), pts
 
 
 def heavy():
-    """1911-pattern pistol: serrated slide, walnut grip panels on screws, safeties, barrel bushing."""
+    """1911-pattern pistol: serrated slide, checkered dark walnut grips on screws, safeties, barrel bushing."""
     P = []
     slide = side('slide', [(-0.075, 0.022), (0.13, 0.022), (0.13, 0.05), (0.124, 0.056), (-0.07, 0.056), (-0.075, 0.05)], 0.024, 'Blued', bevel=0.002)
     cut(slide, box('port', 0.0, 0.045, 0.036, 0.06, 0.016, 'Blued', y=-0.012, bevel=0))
@@ -396,23 +475,27 @@ def heavy():
     P.append(tube('barrel_vis', 0.0072, 0.0, 0.046, 'LightMetal', z=0.041, segs=16))
     P.append(turned('bushing', [(0, 0.0105), (0.006, 0.0105), (0.006, 0.0052)], 'DarkMetal', 'X', (0.13, 0, 0.038), 22))
     P.append(side('front_sight', [(0.118, 0.056), (0.125, 0.056), (0.124, 0.062), (0.12, 0.062)], 0.0035, 'Blued', bevel=0))
-    P.append(side('rear_sight', [(-0.068, 0.056), (-0.05, 0.056), (-0.052, 0.063), (-0.066, 0.063)], 0.012, 'Blued', bevel=0.0006,
-                  holes=[[(-0.062, 0.059), (-0.056, 0.059), (-0.056, 0.065), (-0.062, 0.065)]]))
+    P.append(side('rear_sight', [(-0.068, 0.056), (-0.05, 0.056), (-0.052, 0.063), (-0.066, 0.063)], 0.012, 'Blued', bevel=0.0006))
     P.append(side('frame', [(-0.07, 0.022), (0.128, 0.022), (0.128, 0.008), (0.03, 0.006), (0.015, -0.03), (-0.035, -0.03), (-0.045, -0.12),
-                            (-0.085, -0.12), (-0.09, -0.11), (-0.08, -0.004), (-0.076, 0.016)], 0.022, 'DarkMetal', bevel=0.0018,
+                            (-0.085, -0.12), (-0.09, -0.11), (-0.08, -0.004), (-0.076, 0.016)], 0.022, 'Blued', bevel=0.0018,
                   holes=[[(-0.022, -0.002), (0.025, -0.002), (0.008, -0.026), (-0.022, -0.026)]]))
-    P.append(side('beavertail', [(-0.076, 0.016), (-0.08, -0.004), (-0.096, 0.008), (-0.094, 0.016)], 0.02, 'DarkMetal', bevel=0.0015))
+    P.append(side('beavertail', [(-0.076, 0.016), (-0.08, -0.004), (-0.096, 0.008), (-0.094, 0.016)], 0.02, 'Blued', bevel=0.0015))
     P.append(side('hammer', [(-0.074, 0.03), (-0.082, 0.036), (-0.09, 0.05), (-0.084, 0.054), (-0.074, 0.044)], 0.007, 'DarkMetal', bevel=0.0008))
     P.append(side('trigger', [(-0.004, 0.0), (0.004, 0.0), (0.004, -0.008), (-0.004, -0.01)], 0.008, 'LightMetal', bevel=0.0008))
     P.append(box('thumb_safety', -0.064, -0.04, 0.013, 0.02, 0.003, 'DarkMetal', y=0.0125, bevel=0.0006))
     P.append(box('slide_stop', -0.006, 0.03, 0.013, 0.019, 0.003, 'DarkMetal', y=0.0125, bevel=0.0006))
     P.append(pin('mag_release', 0.0045, 0.0, -0.012, 0.025, 'DarkMetal', 12))
-    for s in (-1, 1):  # walnut grip panels, each on two screws
-        P.append(side(f'panel{s}', [(-0.04, -0.006), (-0.048, -0.112), (-0.084, -0.112), (-0.078, -0.006)], 0.004, 'Wood', y=s * 0.0125, bevel=0.0012))
+    for s in (-1, 1):  # dark walnut grip panels, checkered, each on two screws
+        panel = side(f'panel{s}', [(-0.04, -0.006), (-0.048, -0.112), (-0.084, -0.112), (-0.078, -0.006)], 0.004, 'DarkWood', y=s * 0.0125, bevel=0.0012)
+        for k in range(7):
+            gz = -0.016 - k * 0.013
+            cut(panel, box(f'chk{s}{k}', -0.09, -0.035, gz, gz + 0.0012, 0.0016, 'DarkWood', y=s * 0.0145, bevel=0))
+        P.append(panel)
         for gz in (-0.024, -0.096):
             P.append(turned(f'gs{s}{gz}', [(0, 0.0028), (0.0012, 0.0028), (0.0012, 0.0)], 'LightMetal', 'Y', (-0.06, s * 0.0145 - (0.0012 if s < 0 else 0), gz), 10))
     P.append(box('mag_base', -0.088, -0.04, -0.126, -0.12, 0.022, 'DarkMetal', bevel=0.0012))
-    return gun('heavy', P), 0.136
+    pts = [point('grip', -0.064, 0, -0.06), point('support', -0.066, 0.03, -0.078), point('muzzle', 0.136, 0, 0.038), point('sight', 0.0, 0, 0.0625)]
+    return gun('heavy', P), pts
 
 
 def knife():
@@ -443,7 +526,7 @@ def knife():
     pommel = turned('pommel', [(0, 0.0), (0, 0.016), (0.008, 0.017), (0.016, 0.012), (0.018, 0.0)], 'Brass', 'X', (-0.15, 0, -0.005), 20)
     pommel.scale = (1, 0.75, 1)
     P.append(pommel)
-    return gun('knife', P), 0.255
+    return gun('knife', P), [point('grip', -0.07, 0, -0.004)]
 
 
 GUNS = {
@@ -457,8 +540,9 @@ GUNS = {
 }
 
 PREVIEW_COLOURS = {'Blued': (0.13, 0.15, 0.18), 'DarkMetal': (0.18, 0.19, 0.2), 'Metal': (0.35, 0.36, 0.38), 'LightMetal': (0.62, 0.64, 0.66),
-                   'CaseHardened': (0.4, 0.38, 0.36), 'Brass': (0.75, 0.56, 0.22), 'Wood': (0.45, 0.27, 0.14), 'DarkWood': (0.3, 0.18, 0.1),
-                   'Black': (0.06, 0.06, 0.06), 'Glass': (0.1, 0.25, 0.28)}
+                   'CaseHardened': (0.4, 0.38, 0.36), 'Brass': (0.75, 0.56, 0.22), 'Wood': (0.45, 0.2, 0.1), 'DarkWood': (0.25, 0.14, 0.08),
+                   'Black': (0.06, 0.06, 0.06), 'Black2': (0.1, 0.1, 0.11), 'Glass': (0.1, 0.25, 0.28), 'Green': (0.2, 0.25, 0.17),
+                   'Shell': (0.55, 0.08, 0.08), 'Dot': (1, 0.1, 0.05)}
 
 
 def preview(path, objs):
@@ -475,10 +559,10 @@ def preview(path, objs):
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     scene.collection.objects.link(cam)
     scene.camera = cam
-    cam.data.lens = 50
-    d = max(mx - mn) * 1.25
-    cam.location = c + Vector((d * 0.25, -d * 1.3, d * 0.35))
-    cam.rotation_euler = (c - cam.location).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.type = 'ORTHO'
+    cam.data.ortho_scale = max(mx - mn) * 1.1
+    cam.location = c + Vector((0.0, -2.0, 0.0))
+    cam.rotation_euler = (math.pi / 2, 0, 0)
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
     bpy.data.objects.remove(cam, do_unlink=True)
@@ -490,8 +574,8 @@ def main():
         if ONLY and key not in ONLY:
             continue
         clear()
-        objs, muzzle_x = build()
-        export(key, file, objs, muzzle_x)
+        objs, pts = build()
+        export(key, file, objs, pts)
         if PREVIEW:
             preview(os.path.join(PREVIEW, f'gun_{key}.png'), objs)
 

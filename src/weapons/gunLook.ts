@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 /**
  * Turns the flat-colour low-poly gun pack into something that reads as real kit up close:
@@ -96,7 +96,7 @@ const WOOD = canvasTex(256, (g, r) => {
   }
 }, true)
 
-type Look = { color: string; metal: number; rough: number; kind: 'metal' | 'wood' | 'polymer' | 'glass' }
+type Look = { color: string; metal: number; rough: number; kind: 'metal' | 'wood' | 'polymer' | 'glass' | 'glow' }
 
 /** Pack material name -> real finish. */
 const LOOKS: Record<string, Look> = {
@@ -111,8 +111,10 @@ const LOOKS: Record<string, Look> = {
   Brass: { color: '#b08a3e', metal: 1, rough: 0.3, kind: 'metal' },
   Wood: { color: '#8c6a4e', metal: 0, rough: 0.5, kind: 'wood' },
   DarkWood: { color: '#6e4e36', metal: 0, rough: 0.48, kind: 'wood' },
-  Green: { color: '#4b5638', metal: 0.1, rough: 0.7, kind: 'polymer' },
+  Green: { color: '#5b6646', metal: 0.1, rough: 0.7, kind: 'polymer' }, // OD-green chassis
+  Shell: { color: '#8a1e1e', metal: 0.05, rough: 0.45, kind: 'polymer' }, // red plastic shotshell hulls
   Glass: { color: '#0d1a1c', metal: 0.2, rough: 0.05, kind: 'glass' },
+  Dot: { color: '#ff2a1a', metal: 0, rough: 1, kind: 'glow' }, // red-dot reticle
 }
 
 const cache = new Map<string, THREE.MeshStandardMaterial>()
@@ -128,6 +130,9 @@ function finish(name: string): THREE.MeshStandardMaterial {
   } else if (l.kind === 'wood') {
     m.map = WOOD
     m.color.multiplyScalar(1.25)
+  } else if (l.kind === 'glow') {
+    m.emissive.set(l.color)
+    m.emissiveIntensity = 3
   }
   cache.set(name, m)
   return m
@@ -162,16 +167,4 @@ export function dressGun(root: THREE.Object3D, metresPerUnit: number): void {
     const dressed = mats.map((m) => finish(m.name))
     mesh.material = Array.isArray(mesh.material) ? dressed : dressed[0]
   })
-}
-
-const RAIL_MAT = new THREE.MeshStandardMaterial({ color: '#2a2b2e', metalness: 0.85, roughness: 0.45 })
-
-/** Picatinny rail for the sight to sit on: a flat bar with cross slots; length in metres. */
-export function makeRail(length: number): THREE.Group {
-  const g = new THREE.Group()
-  // bar and every cross slot baked into one geometry: one draw call, not one per tooth
-  const parts = [new THREE.BoxGeometry(0.022, 0.006, length)]
-  for (let z = -length / 2 + 0.006; z < length / 2 - 0.004; z += 0.01) parts.push(new THREE.BoxGeometry(0.024, 0.004, 0.005).translate(0, 0.005, z))
-  g.add(new THREE.Mesh(mergeGeometries(parts), RAIL_MAT))
-  return g
 }
