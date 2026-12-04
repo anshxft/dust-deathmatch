@@ -4,8 +4,9 @@ Bake tileable uniform-fabric and glove-leather textures from procedural Blender 
 Run headless:
   blender --background --factory-startup --python scripts/blender/cloth_textures.py
 
-Writes public/textures/kit_{fabric,leather}_{diff,nor}.jpg: desert camo printed on ripstop (a square grid of
-heavier threads over a fine plain weave, with fibre fuzz), and pebbled leather. Used by src/weapons/ViewArms.tsx.
+Writes public/textures/kit_{fabric,leather}_{diff,nor}.jpg: faded indigo denim (diagonal twill, slubby yarn,
+sun-bleached patches) for the work-shirt sleeve, and tan pebbled cowhide for roper gloves. Used by
+src/weapons/ViewArms.tsx.
 """
 import os
 
@@ -117,46 +118,29 @@ def noise4(nt, uv_out, scale, seed, detail=2.0, rough=0.55, kind='ShaderNodeTexN
     return n
 
 
-def grid_lines(nt, uv_out, count, width):
-    """1 on thin lines every 1/count of the tile in U and V (tiles exactly), else 0."""
-    sep = node(nt, 'ShaderNodeSeparateXYZ')
-    nt.links.new(uv_out, sep.inputs['Vector'])
-    outs = []
-    for axis in ('X', 'Y'):
-        m = node(nt, 'ShaderNodeMath', operation='MULTIPLY')
-        m.inputs[1].default_value = count
-        link(nt, sep, axis, m, 0)
-        f = node(nt, 'ShaderNodeMath', operation='FRACT')
-        link(nt, m, 'Value', f, 0)
-        lt = node(nt, 'ShaderNodeMath', operation='LESS_THAN')
-        lt.inputs[1].default_value = width
-        link(nt, f, 'Value', lt, 0)
-        outs.append(lt)
-    mx = node(nt, 'ShaderNodeMath', operation='MAXIMUM')
-    link(nt, outs[0], 'Value', mx, 0)
-    link(nt, outs[1], 'Value', mx, 1)
-    return mx
-
-
-def ripstop_height(nt):
-    """Height field: fine plain weave + a heavier ripstop grid + soft fibre noise (about 0..1.3)."""
+def twill_height(nt):
+    """Height field for denim: diagonal twill ribs (tile exactly: whole cycles along u + v), slubby yarn, fibre fuzz."""
     uv = node(nt, 'ShaderNodeTexCoord')
     mapping = node(nt, 'ShaderNodeMapping')
     link(nt, uv, 'UV', mapping, 'Vector')
-    weave = node(nt, 'ShaderNodeTexBrick', in_Scale=60.0, in_Mortar_Size=0.0, offset=0.5)
-    weave.inputs['Color1'].default_value = (1, 1, 1, 1)
-    weave.inputs['Color2'].default_value = (0.55, 0.55, 0.55, 1)
-    link(nt, mapping, 'Vector', weave, 'Vector')
-    # ripstop: a heavier thread every 1/20 of the tile, both ways (tiles exactly)
-    grid = grid_lines(nt, mapping.outputs['Vector'], 20, 0.12)
-    ridge = node(nt, 'ShaderNodeMath', operation='MULTIPLY')
-    ridge.inputs[1].default_value = 0.35
-    link(nt, grid, 'Value', ridge, 0)
-    fuzz = noise4(nt, mapping.outputs['Vector'], 140.0, 3.0, detail=4.0)
+    sep = node(nt, 'ShaderNodeSeparateXYZ')
+    link(nt, mapping, 'Vector', sep, 'Vector')
+    diag = node(nt, 'ShaderNodeMath', operation='ADD')
+    link(nt, sep, 'X', diag, 0)
+    link(nt, sep, 'Y', diag, 1)
+    ang = node(nt, 'ShaderNodeMath', operation='MULTIPLY')
+    ang.inputs[1].default_value = 6.2832 * 90  # 90 ribs per tile
+    link(nt, diag, 'Value', ang, 0)
+    rib = node(nt, 'ShaderNodeMath', operation='SINE')
+    link(nt, ang, 'Value', rib, 0)
+    rib01 = node(nt, 'ShaderNodeMapRange', in_From_Min=-1.0, in_From_Max=1.0)
+    link(nt, rib, 'Value', rib01, 'Value')
+    slub = noise4(nt, mapping.outputs['Vector'], 40.0, 5.0, detail=3.0)
+    fuzz = noise4(nt, mapping.outputs['Vector'], 160.0, 9.0, detail=4.0)
     h = node(nt, 'ShaderNodeMath', operation='MULTIPLY_ADD')
-    h.inputs[1].default_value = 0.55
-    link(nt, weave, 'Fac', h, 0)
-    link(nt, ridge, 'Value', h, 2)
+    h.inputs[1].default_value = 0.4
+    link(nt, slub, 'Fac', h, 0)
+    link(nt, rib01, 'Result', h, 2)
     h2 = node(nt, 'ShaderNodeMath', operation='MULTIPLY_ADD')
     h2.inputs[1].default_value = 0.25
     link(nt, fuzz, 'Fac', h2, 0)
@@ -165,31 +149,28 @@ def ripstop_height(nt):
 
 
 def fabric(obj):
+    """Faded indigo denim work shirt: dark dyed warp, pale weft on the ribs, sun-bleached patches."""
     mat, nt = material(obj, 'fabric')
-    height, mapping = ripstop_height(nt)
-
-    # camo: blotch layers from noise thresholds (desert / olive / brown) printed on the cloth
-    def blot(scale, seed_w, lo):
-        n = noise4(nt, mapping.outputs['Vector'], scale, seed_w)
-        r = node(nt, 'ShaderNodeMapRange', in_From_Min=lo, in_From_Max=lo + 0.03)
-        link(nt, n, 'Fac', r, 'Value')
-        return r
+    height, mapping = twill_height(nt)
 
     def lin(r, g, b):
         return (r ** 2.2, g ** 2.2, b ** 2.2, 1)  # colours picked in sRGB; the bake works in linear
 
-    base = lin(0.55, 0.52, 0.38)
-    cols = [(lin(0.4, 0.4, 0.27), blot(3.0, 1.0, 0.52)), (lin(0.68, 0.62, 0.46), blot(3.5, 7.0, 0.55)), (lin(0.27, 0.25, 0.18), blot(4.0, 13.0, 0.6))]
-    prev = None
-    for col, fac in cols:
-        mix = node(nt, 'ShaderNodeMix', data_type='RGBA')
-        mix.inputs['B'].default_value = col
-        if prev is None:
-            mix.inputs['A'].default_value = base
-        else:
-            link(nt, prev, 'Result', mix, 'A')
-        link(nt, fac, 'Result', mix, 'Factor')
-        prev = mix
+    # the ribs show the pale weft, the grooves the indigo warp
+    ribs = node(nt, 'ShaderNodeMapRange', in_From_Min=0.3, in_From_Max=1.4)
+    link(nt, height, 'Value', ribs, 'Value')
+    weave = node(nt, 'ShaderNodeMix', data_type='RGBA')
+    weave.inputs['A'].default_value = lin(0.2, 0.27, 0.4)
+    weave.inputs['B'].default_value = lin(0.46, 0.53, 0.63)
+    link(nt, ribs, 'Result', weave, 'Factor')
+    # sun and wash fade: big soft patches where the indigo has gone pale and dusty
+    fade_n = noise4(nt, mapping.outputs['Vector'], 3.0, 21.0, detail=2.0)
+    fade = node(nt, 'ShaderNodeMapRange', in_From_Min=0.45, in_From_Max=0.7, in_To_Min=0.0, in_To_Max=0.45)
+    link(nt, fade_n, 'Fac', fade, 'Value')
+    prev = node(nt, 'ShaderNodeMix', data_type='RGBA')
+    link(nt, weave, 'Result', prev, 'A')
+    prev.inputs['B'].default_value = lin(0.62, 0.62, 0.6)
+    link(nt, fade, 'Result', prev, 'Factor')
     # weave shading: threads catch light, gaps darker
     shade = node(nt, 'ShaderNodeMapRange', in_From_Min=0.0, in_From_Max=1.2, in_To_Min=0.86, in_To_Max=1.04)
     link(nt, height, 'Value', shade, 'Value')
@@ -224,13 +205,15 @@ def leather(obj):
     h.inputs[1].default_value = 0.35
     link(nt, creases, 'Fac', h, 0)
     link(nt, pebble, 'Distance', h, 2)
-    shade = node(nt, 'ShaderNodeMapRange', in_From_Min=0.2, in_From_Max=1.1, in_To_Min=0.012, in_To_Max=0.03)
+    # roper-glove cowhide: tan on the pebble tops, darker worn brown down in the creases
+    shade = node(nt, 'ShaderNodeMapRange', in_From_Min=0.2, in_From_Max=1.1)
     link(nt, h, 'Value', shade, 'Value')
-    rgb = node(nt, 'ShaderNodeCombineColor')
-    for ch in ('Red', 'Green', 'Blue'):
-        link(nt, shade, 'Result', rgb, ch)
+    rgb = node(nt, 'ShaderNodeMix', data_type='RGBA')
+    rgb.inputs['A'].default_value = (0.3 ** 2.2, 0.17 ** 2.2, 0.09 ** 2.2, 1)
+    rgb.inputs['B'].default_value = (0.62 ** 2.2, 0.42 ** 2.2, 0.25 ** 2.2, 1)
+    link(nt, shade, 'Result', rgb, 'Factor')
     emit = node(nt, 'ShaderNodeEmission')
-    link(nt, rgb, 'Color', emit, 'Color')
+    link(nt, rgb, 'Result', emit, 'Color')
     out = node(nt, 'ShaderNodeOutputMaterial')
     link(nt, emit, 'Emission', out, 'Surface')
     bake(obj, nt, 'EMIT', os.path.join(OUT, 'kit_leather_diff.jpg'))

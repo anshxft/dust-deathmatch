@@ -41,7 +41,7 @@
 - Original, posed in Blender by scripts/blender/rifle_anims.py on the CC0 Quaternius skeleton (no third-party animation data).
 
 ## Uniform and glove textures (public/textures/kit_*.jpg)
-- Original, baked from procedural shaders in Blender by scripts/blender/cloth_textures.py (ripstop camo, pebbled leather).
+- Original, baked from procedural shaders in Blender by scripts/blender/cloth_textures.py (faded denim twill, tan pebbled cowhide).
 
 ## Building kit (public/textures/kit_{siding,tin,brick,lumber}_*.jpg, public/models/kit/)
 - Original, modelled and baked in Blender by scripts/blender/building_kit.py (lap siding, corrugated tin, brick, porch posts, window/door trim, shutters, cornices, chimney crowns, crates, troughs, lamp posts, lanterns, wells, fresh lumber, cross braces, derrick crane).

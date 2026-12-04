@@ -116,8 +116,8 @@ function bindPos(mesh: THREE.SkinnedMesh, name: string): THREE.Vector3 {
 }
 
 /**
- * Tactical kit: leather gloves (thick gauntlet at the wrist) on the arm mesh, and a separate cloth sleeve built
- * round it (armKit.ts) with the Blender-baked ripstop camo (scripts/blender/cloth_textures.py).
+ * Cowhand kit: tan roper gloves (thick gauntlet at the wrist) on the arm mesh, and a separate cloth sleeve built
+ * round it (armKit.ts) in Blender-baked faded denim work shirt (scripts/blender/cloth_textures.py).
  */
 function dressArms(mesh: THREE.SkinnedMesh, tex: KitTextures): THREE.SkinnedMesh {
   const geo = mesh.geometry
@@ -132,8 +132,8 @@ function dressArms(mesh: THREE.SkinnedMesh, tex: KitTextures): THREE.SkinnedMesh
   geo.setAttribute('glove', new THREE.BufferAttribute(glove, 1))
   const arms: ArmAxis[] = (['R', 'L'] as const).map((s) => ({ wrist: bindPos(mesh, `hand${s}`), elbow: bindPos(mesh, `forearm${s}`) }))
   const cm = arms[0].wrist.distanceTo(arms[0].elbow) / FOREARM_CM
-  // the glove: pebbled leather; it stands a few mm proud of the skin and swells into a gauntlet round the wrist
-  const mat = new THREE.MeshStandardMaterial({ map: tex.leather, normalMap: tex.leatherNor, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.6 })
+  // the glove: worn tan cowhide (tinted down: the desert sun is bright); a few mm proud of the skin, a gauntlet at the wrist
+  const mat = new THREE.MeshStandardMaterial({ map: tex.leather, color: '#8c7562', normalMap: tex.leatherNor, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.62 })
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCm = { value: cm }
     sh.vertexShader = sh.vertexShader
@@ -149,12 +149,13 @@ function dressArms(mesh: THREE.SkinnedMesh, tex: KitTextures): THREE.SkinnedMesh
   // the sleeve: its own skinned mesh on the same skeleton, so it bends with the arm
   const cloth = new THREE.MeshPhysicalMaterial({
     map: tex.fabric,
+    color: '#7f8db0', // deepen the faded indigo: in the bright desert light it washed out to grey
     normalMap: tex.fabricNor,
     normalScale: new THREE.Vector2(0.9, 0.9),
     roughness: 0.93,
     sheen: 0.25,
     sheenRoughness: 0.85,
-    sheenColor: new THREE.Color('#8a8468'),
+    sheenColor: new THREE.Color('#8f9bb0'),
   })
   const sleeve = new THREE.SkinnedMesh(buildSleeve(geo, glove, cm, arms), cloth)
   sleeve.name = 'sleeve'
@@ -170,7 +171,7 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
   const fbx = useLoader(FBXLoader, '/models/arms/arms.fbx')
   const [fabric, fabricNor, leather, leatherNor] = useTexture(KIT_URLS)
   const rig = useMemo(() => {
-    for (const [t, repeat, srgb] of [[fabric, 12, true], [fabricNor, 12, false], [leather, 3, true], [leatherNor, 3, false]] as const) {
+    for (const [t, repeat, srgb] of [[fabric, 12, true], [fabricNor, 12, false], [leather, 7, true], [leatherNor, 7, false]] as const) {
       t.wrapS = t.wrapT = THREE.RepeatWrapping
       t.repeat.set(repeat, repeat)
       t.anisotropy = 8
