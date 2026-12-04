@@ -100,8 +100,8 @@ type Look = { color: string; metal: number; rough: number; kind: 'metal' | 'wood
 
 /** Pack material name -> real finish. */
 const LOOKS: Record<string, Look> = {
-  Black: { color: '#26272a', metal: 0.35, rough: 0.62, kind: 'polymer' },
-  Black2: { color: '#1c1c1e', metal: 0.3, rough: 0.66, kind: 'polymer' },
+  Black: { color: '#3b3d41', metal: 0.35, rough: 0.62, kind: 'polymer' },
+  Black2: { color: '#2f3134', metal: 0.3, rough: 0.66, kind: 'polymer' },
   Grey: { color: '#3b3d40', metal: 0.4, rough: 0.58, kind: 'polymer' },
   DarkMetal: { color: '#666a70', metal: 0.88, rough: 0.42, kind: 'metal' },
   Metal: { color: '#9a9ea4', metal: 0.92, rough: 0.36, kind: 'metal' },

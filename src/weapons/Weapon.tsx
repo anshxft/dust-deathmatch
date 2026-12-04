@@ -35,13 +35,13 @@ const TRACERS = 12
 const TRACER_SEC = 0.06
 /** Viewmodel gun lengths (m). back: long guns sit this far toward the eye so the receiver fills the hands. */
 const GUN_MODELS: Record<GunId | 'knife', { url: string; len: number; back: number }> = {
-  rifle: { url: '/models/rifle.glb', len: 0.72, back: 0.14 },
-  pistol: { url: '/models/revolver.glb', len: 0.3, back: 0 },
-  sniper: { url: '/models/sniper.glb', len: 1.0, back: 0.18 },
-  smg: { url: '/models/smg.glb', len: 0.56, back: 0.08 },
-  shotgun: { url: '/models/shotgun.glb', len: 0.88, back: 0.16 },
-  double: { url: '/models/double.glb', len: 0.84, back: 0.15 },
-  heavy: { url: '/models/heavypistol.glb', len: 0.29, back: 0 },
+  rifle: { url: '/models/rifle.glb', len: 0.82, back: 0.14 },
+  pistol: { url: '/models/revolver.glb', len: 0.34, back: 0 },
+  sniper: { url: '/models/sniper.glb', len: 1.12, back: 0.18 },
+  smg: { url: '/models/smg.glb', len: 0.64, back: 0.08 },
+  shotgun: { url: '/models/shotgun.glb', len: 0.98, back: 0.16 },
+  double: { url: '/models/double.glb', len: 0.94, back: 0.15 },
+  heavy: { url: '/models/heavypistol.glb', len: 0.33, back: 0 },
   knife: { url: '/models/knife.glb', len: 0.3, back: 0 },
 }
 type ModelKey = keyof typeof GUN_MODELS
@@ -50,7 +50,7 @@ const BREAK_RAD = 0.7
 /** Gap kept between the eye and the back of the gun while aiming (m). */
 const ADS_CLEAR = 0.16
 /** How far ahead of the eye the gun sits at the hip (m): far enough that the whole gun reads, not just its stock. */
-const HIP_Z = -0.47
+const HIP_Z = -0.4
 const HIP_YAW = 0.3
 const HIP_CANT = 0.18
 const HIP_PITCH = 0.07
