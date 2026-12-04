@@ -122,7 +122,7 @@ function finish(name: string): THREE.MeshStandardMaterial {
   const hit = cache.get(name)
   if (hit) return hit
   const l = LOOKS[name] ?? LOOKS.DarkMetal
-  const m = new THREE.MeshStandardMaterial({ name, color: l.color, metalness: l.metal, roughness: l.rough, envMapIntensity: 0.45 })
+  const m = new THREE.MeshStandardMaterial({ name, color: l.color, metalness: l.metal, roughness: l.rough, envMapIntensity: 0.9 })
   if (l.kind === 'metal' || l.kind === 'polymer') {
     m.map = METAL_ALBEDO
     m.roughnessMap = METAL_ROUGH

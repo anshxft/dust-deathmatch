@@ -49,6 +49,10 @@ type ModelKey = keyof typeof GUN_MODELS
 const BREAK_RAD = 0.7
 /** Gap kept between the eye and the back of the gun while aiming (m). */
 const ADS_CLEAR = 0.16
+/** How far ahead of the eye the gun sits at the hip (m): far enough that the whole gun reads, not just its stock. */
+const HIP_Z = -0.56
+const HIP_YAW = 0.16
+const HIP_CANT = -0.08
 const MODEL_KEYS = Object.keys(GUN_MODELS) as ModelKey[]
 const allGuns = () => Object.fromEntries(Object.values(GUNS).map((g) => [g.id, initGun(g.spec)])) as Record<GunId, GunState>
 
@@ -64,14 +68,14 @@ const BREAKS: Partial<Record<ModelKey, THREE.Object3D>> = {}
  * gun looks thin in the hands: first person draws it chunkier (width, height) so it holds the screen and fills the grip.
  */
 const BULK: Record<ModelKey, [number, number]> = {
-  rifle: [1.6, 1.4],
-  smg: [1.5, 1.3],
-  sniper: [1.5, 1.35],
-  shotgun: [1.6, 1.4],
-  double: [1.5, 1.35],
-  pistol: [1.3, 1.15],
-  heavy: [1.3, 1.15],
-  knife: [1.2, 1.1],
+  rifle: [1.15, 1.1],
+  smg: [1.15, 1.1],
+  sniper: [1.15, 1.1],
+  shotgun: [1.15, 1.1],
+  double: [1.15, 1.1],
+  pistol: [1.15, 1.1],
+  heavy: [1.15, 1.1],
+  knife: [1.15, 1.1],
 }
 
 function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: ModelKey }) {
@@ -571,8 +575,11 @@ export function Weapon({ player }: Props) {
       // ADS: pull the gun in toward the eye so the iron sights (or the SMG's dot) fill the view, like a real sight picture
       // ADS: slide the gun forward until its back end sits clear in front of the eye, so the sight line is open
       const gm = modelKey ? GUN_MODELS[modelKey] : null
-      const adsZ = gm ? Math.min(-0.45, -(gm.back + gm.len / 2) - ADS_CLEAR) : -0.45
-      vm.translateZ(THREE.MathUtils.lerp(-0.45, adsZ, a) + kick.current * 0.04)
+      const adsZ = gm ? Math.min(HIP_Z, -(gm.back + gm.len / 2) - ADS_CLEAR) : HIP_Z
+      vm.translateZ(THREE.MathUtils.lerp(HIP_Z, adsZ, a) + kick.current * 0.04)
+      // at the hip the muzzle angles in toward the screen centre and the gun cants a touch, so its side and barrel show
+      vm.rotateY(HIP_YAW * (1 - a))
+      vm.rotateZ(HIP_CANT * (1 - a))
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
       // reload: the gun moves as that gun's reload needs, the support hand does the work
       vm.rotateX(kick.current * 0.12 + pose.rx)
