@@ -6,7 +6,7 @@ export type LoadoutEntry = { id: GunId; name: string; spec: GunSpec }
 
 export const PISTOL: GunSpec = {
   rpm: 360,
-  magSize: 12,
+  magSize: 6,
   reloadSec: 1.8,
   baseDamage: 10,
   headMult: 3,
@@ -66,7 +66,7 @@ export const SMG: GunSpec = {
 
 export const SHOTGUN: GunSpec = {
   rpm: 70,
-  magSize: 6,
+  magSize: 8,
   reloadSec: 2.8,
   baseDamage: 13,
   headMult: 2,

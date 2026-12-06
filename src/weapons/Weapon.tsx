@@ -50,7 +50,7 @@ const BREAK_RAD = 0.7
 /** Gap kept between the eye and the back of the gun while aiming (m). */
 const ADS_CLEAR = 0.16
 /** How far ahead of the eye the gun sits at the hip (m): far enough that the whole gun reads, not just its stock. */
-const HIP_Z = -0.4
+const HIP_Z = -0.46
 const HIP_YAW = 0.12
 const HIP_CANT = 0.06
 const HIP_PITCH = 0.03
@@ -576,7 +576,7 @@ export function Weapon({ player }: Props) {
       // aiming lowers the gun so the red dot (or the iron sights) lands on the screen centre
       const sight = modelKey ? POINTS[modelKey]?.sight : undefined
       const aimY = sight ? -sight[1] : -0.112
-      vm.translateY(THREE.MathUtils.lerp(-0.14, aimY, a) - reloadDip)
+      vm.translateY(THREE.MathUtils.lerp(-0.27, aimY, a) - reloadDip)
       // ADS: pull the gun in toward the eye so the iron sights (or the SMG's dot) fill the view, like a real sight picture
       // ADS: slide the gun forward until its back end sits clear in front of the eye, so the sight line is open
       const gm = modelKey ? GUN_MODELS[modelKey] : null
