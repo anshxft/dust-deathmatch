@@ -1,7 +1,7 @@
 import { getSettings } from '../ui/settings'
 
 /** Procedural placeholder sounds (WebAudio). Self-made, no asset files. Replace with recorded CC0 sounds in polish. */
-export type SfxName = 'shot' | 'shot_pistol' | 'shot_heavy' | 'shot_sniper' | 'shot_smg' | 'shot_shotgun' | 'tail' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch' | 'boom' | 'pop' | 'wind' | 'mag_out' | 'mag_in' | 'bolt' | 'clip' | 'pump'
+export type SfxName = 'shot' | 'shot_pistol' | 'shot_heavy' | 'shot_sniper' | 'shot_smg' | 'shot_shotgun' | 'tail' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch' | 'boom' | 'pop' | 'wind' | 'mag_out' | 'mag_in' | 'bolt' | 'clip' | 'pump' | 'animal'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
@@ -53,8 +53,9 @@ const STEPS = ['step_1', 'step_2', 'step_3', 'step_4', 'step_5', 'step_6', 'step
 /** A sound is one file, or several takes of which one is picked at random each time (footsteps). */
 const SAMPLE: Partial<Record<SfxName, [file: string | string[], rate: number]>> = {
   step: [STEPS, 1],
-  hit: ['hit', 1],
-  headshot: ['headshot', 1],
+  hit: [['hit_1', 'hit_2', 'hit_3'], 1],
+  headshot: [['head_1', 'head_2'], 1],
+  animal: [['animal_1', 'animal_2', 'animal_3', 'animal_4', 'animal_5', 'animal_6'], 1],
   kill: ['kill', 1],
   switch: ['switch', 1],
   boom: ['boom', 1],
