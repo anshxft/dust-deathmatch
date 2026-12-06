@@ -20,7 +20,7 @@ describe('tickGun', () => {
   })
 
   it('auto-reloads at empty, blocks fire during reload, refills after', () => {
-    const { state, shots } = fireFor(5.1, 1 / 120)
+    const { state, shots } = fireFor(4.6, 1 / 120)
     expect(shots).toBe(RIFLE.magSize)
     expect(state.ammo).toBe(0)
     expect(state.reloadLeft).toBeGreaterThan(0)
