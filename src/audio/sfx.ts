@@ -49,7 +49,17 @@ function tone(a: AudioContext, out: AudioNode, at: number, dur: number, from: nu
 }
 
 /** Recorded shots (public/sounds, credits in ASSET_CREDITS.md). Synth fallback until decoded or if decoding fails. */
-const SAMPLE: Partial<Record<SfxName, [file: string, rate: number]>> = {
+const STEPS = ['step_1', 'step_2', 'step_3', 'step_4', 'step_5', 'step_6', 'step_7', 'step_8']
+/** A sound is one file, or several takes of which one is picked at random each time (footsteps). */
+const SAMPLE: Partial<Record<SfxName, [file: string | string[], rate: number]>> = {
+  step: [STEPS, 1],
+  hit: ['hit', 1],
+  headshot: ['headshot', 1],
+  kill: ['kill', 1],
+  switch: ['switch', 1],
+  boom: ['boom', 1],
+  pop: ['pop', 1],
+  wind: ['wind', 1],
   shot: ['rifle', 1],
   shot_smg: ['rifle', 1.3],
   shot_pistol: ['pistol', 1],
@@ -68,7 +78,7 @@ let loading = false
 function loadSamples(a: AudioContext): void {
   if (loading) return
   loading = true
-  for (const file of new Set(Object.values(SAMPLE).map((v) => v[0]))) {
+  for (const file of new Set(Object.values(SAMPLE).flatMap((v) => v[0]))) {
     fetch(`/sounds/${file}.ogg`)
       .then((r) => r.arrayBuffer())
       .then((b) => a.decodeAudioData(b))
@@ -79,8 +89,10 @@ function loadSamples(a: AudioContext): void {
 
 function playSample(a: AudioContext, out: AudioNode, name: SfxName): boolean {
   const spec = SAMPLE[name]
-  const buf = spec && buffers.get(spec[0])
-  if (!spec || !buf) return false
+  if (!spec) return false
+  const takes = (Array.isArray(spec[0]) ? spec[0] : [spec[0]]).flatMap((f) => buffers.get(f) ?? [])
+  const buf = takes[Math.floor(Math.random() * takes.length)]
+  if (!buf) return false
   const src = a.createBufferSource()
   src.buffer = buf
   src.playbackRate.value = spec[1] * (0.96 + Math.random() * 0.08)

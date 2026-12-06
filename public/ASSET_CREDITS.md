@@ -45,3 +45,7 @@
 
 ## Building kit (public/textures/kit_{siding,tin,brick,lumber}_*.jpg, public/models/kit/)
 - Original, modelled and baked in Blender by scripts/blender/building_kit.py (lap siding, corrugated tin, brick, porch posts, window/door trim, shutters, cornices, chimney crowns, crates, troughs, lamp posts, lanterns, wells, fresh lumber, cross braces, derrick crane).
+
+## Sound effects (public/sounds/step_*, hit, headshot, kill, switch, boom, pop, wind)
+- Footsteps step_1..4, hit, headshot, kill, switch, boom, pop, wind: rendered with earshot (https://github.com/Leonxlnx/earshot, MIT). Its sounds are computed in code, partly from models learned from public-domain recordings; no third-party audio file is included. Files are mono Ogg, peak-normalised.
+- Footsteps step_5..8: cut from "footsteps boots gravel dirt quick but separated.wav" by kyles — CC0 — https://freesound.org/people/kyles/sounds/452628/ (found via Openverse; MP3 preview, peak-normalised).
