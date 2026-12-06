@@ -331,9 +331,9 @@ def rifle():
     P.append(side('guard', [(-0.04, 0.001), (0.03, 0.001), (0.03, -0.006), (0.01, -0.038), (-0.04, -0.04)], 0.012, 'Blued', bevel=0.0012,
                   holes=[[(-0.034, -0.004), (0.022, -0.004), (0.006, -0.032), (-0.034, -0.034)]]))
     P.append(side('trigger', [(-0.012, 0.0), (-0.004, 0.0), (-0.006, -0.012), (-0.014, -0.026), (-0.018, -0.024)], 0.006, 'DarkMetal', bevel=0.0008))
-    P += curved_mag('mag', 0.06, 0.0, 0.33, 0.064, 0.026, 0.8, 'DarkMetal')  # 45-round extended magazine
-    for k, d in enumerate((-0.019, 0.0, 0.019)):  # the pressed ribs down each side
-        P += curved_mag(f'mag_rib{k}', 0.06, -0.012, 0.31, 0.007, 0.029, 0.8, 'DarkMetal', dx0=d, plate=False)
+    P += curved_mag('mag', 0.058, 0.01, 0.3, 0.06, 0.026, 1.2, 'DarkMetal')  # 45-round banana magazine, tucked into the receiver
+    for k, d in enumerate((-0.017, 0.0, 0.017)):  # the pressed ribs down each side
+        P += curved_mag(f'mag_rib{k}', 0.058, -0.004, 0.275, 0.007, 0.029, 1.2, 'DarkMetal', dx0=d, plate=False)
     # upper handguard retainer, lower handguard retainer and the gas tube lever
     P.append(box('hg_retainer', 0.352, 0.366, 0.004, 0.075, 0.04, 'Blued', bevel=0.0015))
     P.append(box('gt_lever', 0.155, 0.17, 0.062, 0.084, 0.03, 'Blued', bevel=0.0015))
