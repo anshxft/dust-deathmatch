@@ -20,8 +20,8 @@ describe('tickGun', () => {
   })
 
   it('auto-reloads at empty, blocks fire during reload, refills after', () => {
-    const { state, shots } = fireFor(3.1, 1 / 120)
-    expect(shots).toBe(30)
+    const { state, shots } = fireFor(5.1, 1 / 120)
+    expect(shots).toBe(RIFLE.magSize)
     expect(state.ammo).toBe(0)
     expect(state.reloadLeft).toBeGreaterThan(0)
     let s = state
@@ -33,7 +33,7 @@ describe('tickGun', () => {
     }
     expect(during).toBe(0)
     for (let t = 0; t < 0.3; t += 1 / 120) s = tickGun(s, RIFLE, 1 / 120, false, false).state
-    expect(s.ammo).toBe(30)
+    expect(s.ammo).toBe(RIFLE.magSize)
     expect(s.ammo).toBeGreaterThanOrEqual(0)
   })
 

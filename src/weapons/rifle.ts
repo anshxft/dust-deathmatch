@@ -9,7 +9,7 @@ const pattern: Array<[number, number]> = Array.from({ length: 30 }, (_, i) => {
 
 export const RIFLE: GunSpec = {
   rpm: 600,
-  magSize: 30,
+  magSize: 45,
   reloadSec: 2.4,
   baseDamage: 17,
   headMult: 3,
