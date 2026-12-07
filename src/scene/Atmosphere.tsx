@@ -6,6 +6,7 @@ import { BlendFunction, Effect, EffectAttribute, ToneMappingMode } from 'postpro
 import * as THREE from 'three'
 import { FX_LAYER } from '../weapons/hitscan'
 import { sfx } from '../audio/sfx'
+import { isWorldReady } from '../game/worldReady'
 import { TOWN_BOUNDS } from '../map/town'
 import { QUALITY, stormFogDensity, stormVisibility, wrapAround, type Quality } from './atmosphereConfig'
 import { GRADE, patchFogChunks, SKY_HAZE_GLSL, SUN_DIR } from './fogChunks'
@@ -102,13 +103,14 @@ function SkyDome() {
   )
 }
 
-/** The town never moves, so the sun's shadow map is rendered once (plus a few frames while things load). */
+/** The town never moves, so the sun's shadow map is rendered once: until the world has loaded, plus 90 frames. */
 function StaticShadows() {
   const gl = useThree((s) => s.gl)
   const frames = useRef(0)
   useFrame(() => {
     if (frames.current > 90) return
-    frames.current += 1
+    // counted from app start, a slow load froze the map before the town had mounted
+    if (isWorldReady()) frames.current += 1
     gl.shadowMap.autoUpdate = false
     gl.shadowMap.needsUpdate = true
   })

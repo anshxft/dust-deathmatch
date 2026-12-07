@@ -141,7 +141,7 @@ export default function App() {
       </Suspense>
     </Canvas>
     {/* the post chain's vignette, as a plain overlay when there is no post chain */}
-    {!QUALITY[level].postFx && <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgba(0,0,0,0.38)_100%)]" />}
+    {!QUALITY[level].postFx && <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.1)_70%,rgba(0,0,0,0.38)_100%)]" />}
     <Hud />
     <FpsMeter />
     <ChainBadge />
