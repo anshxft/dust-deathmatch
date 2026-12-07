@@ -406,8 +406,13 @@ def sniper():
     P.append(side('guard', [(-0.09, -0.02), (-0.02, -0.02), (-0.025, -0.05), (-0.085, -0.055)], 0.012, 'Black', bevel=0.0015,
                   holes=[[(-0.084, -0.024), (-0.027, -0.024), (-0.031, -0.046), (-0.08, -0.05)]]))
     P.append(side('trigger', [(-0.056, -0.02), (-0.05, -0.02), (-0.054, -0.036), (-0.062, -0.04)], 0.005, 'LightMetal', bevel=0.0006))
-    P.append(box('mag', -0.012, 0.055, -0.08, -0.012, 0.03, 'Black', bevel=0.002))
-    P.append(box('mag_base', -0.015, 0.058, -0.086, -0.078, 0.034, 'Black', bevel=0.0015))
+    # 5-round box: raked front, two pressed ribs each side, floor plate with a toe, the top round showing
+    P.append(side('mag', [(-0.012, -0.012), (0.056, -0.012), (0.05, -0.092), (-0.012, -0.086)], 0.028, 'DarkMetal', bevel=0.002))
+    for s in (-1, 1):
+        for k, mx in enumerate((0.004, 0.03)):
+            P.append(box(f'mag_rib{s}{k}', mx, mx + 0.008, -0.084, -0.046, 0.002, 'DarkMetal', y=s * 0.0148, bevel=0.0006))
+    P.append(side('mag_base', [(-0.016, -0.085), (0.054, -0.092), (0.056, -0.101), (-0.016, -0.093)], 0.033, 'Black', bevel=0.0015))
+    P.append(tube('mag_round', 0.006, -0.006, 0.04, 'Brass', z=-0.01, segs=14))
     # scope: big objective bell, long tube, eyepiece; elevation, windage and parallax turrets; two rings on the rail
     P.append(turned('scope', [(0, 0.0), (0, 0.021), (0.012, 0.022), (0.05, 0.016), (0.065, 0.015), (0.27, 0.015), (0.32, 0.029),
                               (0.39, 0.03), (0.39, 0.0)], 'Black', 'X', (-0.2, 0, 0.106), 28))
@@ -461,7 +466,10 @@ def smg():
     P.append(side('guard', [(-0.04, 0.001), (0.028, 0.001), (0.028, -0.006), (0.012, -0.034), (-0.04, -0.036)], 0.012, 'Black2', bevel=0.0012,
                   holes=[[(-0.034, -0.004), (0.02, -0.004), (0.006, -0.029), (-0.034, -0.031)]]))
     P.append(side('trigger', [(-0.012, 0.0), (-0.005, 0.0), (-0.008, -0.014), (-0.016, -0.02)], 0.005, 'DarkMetal', bevel=0.0006))
-    P += curved_mag('mag', 0.0525, -0.02, 0.2, 0.042, 0.022, 0.18, 'Black')
+    P += curved_mag('mag', 0.0525, -0.02, 0.2, 0.04, 0.022, 0.42, 'DarkMetal')  # 30-round 9 mm stick
+    for k, d in enumerate((-0.01, 0.006)):  # pressed ribs, as on the rifle magazine
+        P += curved_mag(f'mag_rib{k}', 0.0525, -0.04, 0.165, 0.005, 0.025, 0.42, 'DarkMetal', dx0=d, plate=False)
+    P.append(tube('mag_round', 0.005, 0.037, 0.066, 'Brass', z=-0.018, segs=12))
     P.append(tube('buffer', 0.014, -0.33, -0.13, 'Black2', z=0.045, segs=20))
     P.append(side('stock', [(-0.25, 0.064), (-0.37, 0.064), (-0.385, 0.04), (-0.385, -0.055), (-0.36, -0.06), (-0.33, -0.05), (-0.24, 0.025), (-0.24, 0.064)],
                   0.035, 'Black', bevel=0.003, holes=[[(-0.275, 0.027), (-0.357, 0.027), (-0.357, -0.04)]]))
@@ -559,7 +567,7 @@ def heavy():
     P.append(side('trigger', [(-0.004, 0.0), (0.004, 0.0), (0.004, -0.008), (-0.004, -0.01)], 0.008, 'LightMetal', bevel=0.0008))
     P.append(box('thumb_safety', -0.064, -0.04, 0.013, 0.02, 0.003, 'DarkMetal', y=0.0125, bevel=0.0006))
     P.append(box('slide_stop', -0.006, 0.03, 0.013, 0.019, 0.003, 'DarkMetal', y=0.0125, bevel=0.0006))
-    P.append(pin('mag_release', 0.0045, 0.0, -0.012, 0.025, 'DarkMetal', 12))
+    P.append(pin('mag_release', 0.0045, -0.031, -0.014, 0.025, 'DarkMetal', 12))
     for s in (-1, 1):  # dark walnut grip panels, checkered, each on two screws
         panel = side(f'panel{s}', [(-0.04, -0.006), (-0.048, -0.112), (-0.084, -0.112), (-0.078, -0.006)], 0.004, 'DarkWood', y=s * 0.0125, bevel=0.0012)
         for k in range(7):
@@ -568,7 +576,10 @@ def heavy():
         P.append(panel)
         for gz in (-0.024, -0.096):
             P.append(turned(f'gs{s}{gz}', [(0, 0.0028), (0.0012, 0.0028), (0.0012, 0.0)], 'LightMetal', 'Y', (-0.06, s * 0.0145 - (0.0012 if s < 0 else 0), gz), 10))
-    P.append(box('mag_base', -0.088, -0.04, -0.126, -0.12, 0.022, 'DarkMetal', bevel=0.0012))
+    # the whole 7-round magazine sits inside the grip frame, so a reload pulls out a magazine and not just its plate
+    P.append(side('mag', [(-0.04, -0.004), (-0.072, -0.004), (-0.082, -0.118), (-0.05, -0.118)], 0.016, 'LightMetal', bevel=0.0015))
+    P.append(tube('mag_round', 0.0055, -0.07, -0.046, 'Brass', z=-0.002, segs=12))
+    P.append(side('mag_base', [(-0.09, -0.12), (-0.04, -0.12), (-0.036, -0.131), (-0.09, -0.131)], 0.025, 'Black', bevel=0.0018))
     # front cocking serrations, plunger tube, extractor and the slide-stop pin through the frame
     for k in range(6):
         P.append(box(f'fser{k}', 0.09 + k * 0.0045, 0.0918 + k * 0.0045, 0.028, 0.05, 0.0008, 'DarkMetal', y=0.0124, bevel=0))
@@ -695,7 +706,7 @@ def preview(path, objs):
     scene.collection.objects.link(cam)
     scene.camera = cam
     cam.data.type = 'ORTHO'
-    cam.data.ortho_scale = max(mx - mn) * 1.1
+    cam.data.ortho_scale = max(mx.x - mn.x, 2 * (mx.z - mn.z)) * 1.1  # the frame is 2:1
     cam.location = c + Vector((0.0, -2.0, 0.0))
     cam.rotation_euler = (math.pi / 2, 0, 0)
     scene.render.filepath = path
