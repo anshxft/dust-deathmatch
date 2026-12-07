@@ -4,8 +4,7 @@ import type { KitPiece } from './detail'
 
 /**
  * The water-pumping windmill in the yard west of town (Blender: kit_landmarks.py, from windmill.json). Its tower is
- * one kit piece; the wheel turns (TownDetail's WindWheel) about the hub. Colliders are the four slanting legs,
- * as stacked posts that follow the taper, and the pump.
+ * one kit piece; the wheel turns (TownDetail's WindWheel) about the hub. The ladder up it is in ladder.ts.
  */
 
 const [X, Z] = layout.pos
@@ -18,16 +17,14 @@ export const WINDMILL_HUB: Vec3 = [X + layout.hub[2], layout.hub[1], Z - layout.
 
 const half = (y: number) => BASE / 2 + ((TOP / 2 - BASE / 2) * y) / H
 
+/** The tower is solid to walk against (stepped boxes following the taper), with the deck on top and the mast on it. */
 export const WINDMILL_SOLIDS: Solid[] = [
-  ...[-1, 1].flatMap((sx) =>
-    [-1, 1].flatMap((sz) =>
-      [0, 1, 2].map((k): Solid => {
-        const y = ((k + 0.5) * H) / 3
-        return { pos: [X + sx * half(y), y, Z + sz * half(y)], size: [0.25, H / 3, 0.25], color: HIDDEN }
-      }),
-    ),
-  ),
-  { pos: [X, 0.475, Z], size: [0.3, 0.95, 0.3], color: HIDDEN }, // pump
+  ...[0, 1, 2].map((k): Solid => {
+    const y = ((k + 0.5) * H) / 3
+    return { pos: [X, y, Z], size: [2 * half(y) + 0.2, H / 3, 2 * half(y) + 0.2], color: HIDDEN }
+  }),
+  { pos: [X, H + 0.04, Z], size: [1.7, 0.08, 1.7], color: HIDDEN }, // deck
+  { pos: [X, H + 0.5, Z], size: [0.16, 0.84, 0.16], color: HIDDEN }, // mast
 ]
 
 export const WINDMILL_PIECES: KitPiece[] = [{ kind: 'windmill', pos: [X, 0, Z], yaw: WINDMILL_YAW, sx: 1, sy: 1 }]

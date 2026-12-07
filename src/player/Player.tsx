@@ -23,6 +23,7 @@ import { beginChainMatch } from '../chain/chainStore'
 import { farthestSpawn, livingActors, registerActor } from '../bots/actors'
 import type { Vec3 } from '../map/building'
 import { findVault, VAULT_SEC } from '../map/vaults'
+import { CLIMB_SPEED, DECK_SPOT, ladderGrab, LADDER_TOP, LADDER_YAW, onLadder } from '../map/ladder'
 
 export type PlayerHandle = {
   getEye: () => { position: THREE.Vector3; direction: THREE.Vector3 }
@@ -38,6 +39,8 @@ export type PlayerHandle = {
   takeWheel: () => number
   isDead: () => boolean
   getFeet: () => THREE.Vector3
+  /** feet height while on the windmill ladder (getting on and off included), else null */
+  getClimb: () => number | null
 }
 
 type Props = {
@@ -62,6 +65,9 @@ const SPAWN_PROTECT_MS = 4000
 const NEUTRAL: MoveInput = { forward: 0, right: 0, lean: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, drop: false, slot: null, cycleNade: false, crouchToggle: false, prone: false, useItem: null }
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 const aimDir = new THREE.Vector3()
+/** A scripted move of the body: through a window, onto or off the ladder. */
+type Move = { from: THREE.Vector3; to: THREE.Vector3; t: number; sec: number; hop: number; eye: number; ladder?: number }
+const bodyAt = ([x, y, z]: Vec3) => new THREE.Vector3(x, y + FOOT_TO_CENTER, z)
 
 export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }: Props) {
   const camera = useThree((s) => s.camera)
@@ -81,7 +87,11 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
   const stance = useRef<'stand' | 'crouch' | 'prone'>('stand')
   const crouching = useRef(false)
   const prevPress = useRef<{ c: boolean; z: boolean; item: string | null }>({ c: false, z: false, item: null })
-  const vault = useRef<{ from: THREE.Vector3; to: THREE.Vector3; t: number } | null>(null)
+  const vault = useRef<Move | null>(null)
+  /** feet height on the windmill ladder; `climbing` also covers the moves onto and off it */
+  const ladder = useRef<number | null>(null)
+  const climbing = useRef(false)
+  const rung = useRef(0)
   const lean = useRef(0)
   const stepDist = useRef(0)
   const sprinting = useRef(false)
@@ -212,6 +222,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     input: () => input.current,
     isDead: () => deadFor.current >= 0,
     getFeet: () => feet.current.clone(),
+    getClimb: () => (climbing.current ? feet.current.y : null),
     takeWheel: () => {
       const w = wheel.current
       wheel.current = 0
@@ -245,6 +256,12 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       }
     }
     const inp = dead ? NEUTRAL : input.current
+    if (dead && climbing.current) {
+      // shot off the ladder: drop where you are
+      ladder.current = null
+      vault.current = null
+      climbing.current = false
+    }
 
     const fovScale = camera instanceof THREE.PerspectiveCamera ? camera.fov / BASE_FOV : 1
     // aim friction: turning eases off a little while the crosshair is on a visible enemy (see aimAssist.ts)
@@ -308,30 +325,83 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
 
     const jumpPressed = inp.jump && !jumpHeld.current
     jumpHeld.current = inp.jump
+    // scripted moves and the ladder place the body and camera themselves (a kinematic body, no collision on the way)
+    const place = (pos: THREE.Vector3, eye: number, roll = 0, bob = 0) => {
+      rb.setNextKinematicTranslation(pos)
+      feet.current.set(pos.x, pos.y - FOOT_TO_CENTER, pos.z)
+      eyeHeight.current += (eye - eyeHeight.current) * Math.min(1, dt * 14)
+      camera.position.set(pos.x, pos.y - FOOT_TO_CENTER + eyeHeight.current + bob, pos.z)
+      camera.rotation.order = 'YXZ'
+      camera.rotation.set(pitch.current, yaw.current, roll)
+      if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - BASE_FOV) > 0.05) {
+        camera.fov += (BASE_FOV - camera.fov) * Math.min(1, dt * 8)
+        camera.updateProjectionMatrix()
+      }
+    }
+    const startMove = (to: THREE.Vector3, sec: number, hop: number, eye: number, then?: number) => {
+      const c = rb.translation()
+      vault.current = { from: new THREE.Vector3(c.x, c.y, c.z), to, t: 0, sec, hop, eye, ladder: then }
+      velH.current = [0, 0]
+      velY.current = 0
+      grounded.current = false
+    }
+    // walking into the windmill ladder takes hold of it
+    if (!dead && !climbing.current && !vault.current && !prone) {
+      const at = ladderGrab(feet.current, wish[0])
+      if (at !== null) {
+        climbing.current = true
+        stance.current = 'stand'
+        startMove(bodyAt(onLadder(at)), 0.4, 0.1, MOVE.eyeStand, at)
+      }
+    }
     // Space next to a ground-floor window while looking through it: climb through instead of jumping
-    if (jumpPressed && grounded.current && !vault.current) {
+    if (jumpPressed && grounded.current && !vault.current && !climbing.current) {
       const v = findVault(feet.current.x, feet.current.z, -sin, -cos)
       if (v) {
         const c = rb.translation()
-        vault.current = { from: new THREE.Vector3(c.x, c.y, c.z), to: new THREE.Vector3(v.to[0], c.y, v.to[1]), t: 0 }
-        velH.current = [0, 0]
-        velY.current = 0
+        startMove(new THREE.Vector3(v.to[0], c.y, v.to[1]), VAULT_SEC, 0.45, MOVE.eyeCrouch)
       }
     }
     if (vault.current) {
       const vt = vault.current
-      vt.t = Math.min(1, vt.t + dt / VAULT_SEC)
+      vt.t = Math.min(1, vt.t + dt / vt.sec)
       const k = vt.t * vt.t * (3 - 2 * vt.t)
-      // kinematic body: move straight through the opening, a little hop over the sill
       const pos = vt.from.clone().lerp(vt.to, k)
-      pos.y += Math.sin(Math.PI * vt.t) * 0.45
-      rb.setNextKinematicTranslation(pos)
-      feet.current.set(pos.x, pos.y - FOOT_TO_CENTER, pos.z)
-      eyeHeight.current += (MOVE.eyeCrouch - eyeHeight.current) * Math.min(1, dt * 14)
-      camera.position.set(pos.x, pos.y - FOOT_TO_CENTER + eyeHeight.current, pos.z)
-      camera.rotation.order = 'YXZ'
-      camera.rotation.set(pitch.current, yaw.current, 0)
-      if (vt.t >= 1) vault.current = null
+      pos.y += Math.sin(Math.PI * vt.t) * vt.hop
+      if (climbing.current && vt.ladder !== undefined) {
+        // turn to face the rungs while taking hold
+        const turn = Math.atan2(Math.sin(LADDER_YAW - yaw.current), Math.cos(LADDER_YAW - yaw.current))
+        yaw.current += turn * Math.min(1, dt * 10)
+        pitch.current += (0.1 - pitch.current) * Math.min(1, dt * 8)
+      }
+      place(pos, vt.eye, climbing.current ? Math.sin(Math.PI * vt.t) * 0.06 : 0)
+      if (vt.t >= 1) {
+        vault.current = null
+        if (vt.ladder !== undefined) ladder.current = vt.ladder
+        else climbing.current = false
+      }
+      return
+    }
+    if (ladder.current !== null) {
+      const y = THREE.MathUtils.clamp(ladder.current + inp.forward * CLIMB_SPEED * dt, 0, LADDER_TOP)
+      rung.current += Math.abs(y - ladder.current)
+      if (Math.floor(rung.current / 0.7) !== Math.floor((rung.current - Math.abs(y - ladder.current)) / 0.7)) sfx.play('step', 0.7)
+      ladder.current = y
+      // the body rocks from side to side and heaves up a little with each pair of rungs
+      const phase = (y / 0.7) * Math.PI * 2
+      place(bodyAt(onLadder(y)), MOVE.eyeStand, Math.sin(phase / 2) * 0.035, Math.abs(Math.sin(phase / 2)) * 0.05)
+      if (jumpPressed) {
+        // let go: drop away from the tower
+        ladder.current = null
+        climbing.current = false
+        velH.current = [-2, 0]
+      } else if (y >= LADDER_TOP && inp.forward > 0) {
+        ladder.current = null
+        startMove(bodyAt([DECK_SPOT[0], DECK_SPOT[1] + 0.02, DECK_SPOT[2]]), 0.75, 0.4, MOVE.eyeStand)
+      } else if (y <= 0.001 && inp.forward < 0) {
+        ladder.current = null
+        climbing.current = false
+      }
       return
     }
     if (grounded.current && jumpPressed && !standingUp) velY.current = MOVE.jumpSpeed

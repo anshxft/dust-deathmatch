@@ -45,7 +45,7 @@ describe('Boot Hill', () => {
 
 describe('windmill', () => {
   it('stands on four legs with its wheel up at the hub, clear of the tower', () => {
-    expect(WINDMILL_SOLIDS.length).toBe(13)
+    expect(WINDMILL_SOLIDS.length).toBe(5)
     expect(WINDMILL_HUB[1]).toBeGreaterThan(9)
     const wheel = { pos: WINDMILL_HUB, size: [0.3, 3.8, 3.8] as Vec3 }
     expect(WINDMILL_SOLIDS.some((s) => overlaps(s, wheel))).toBe(false)

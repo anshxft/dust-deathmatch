@@ -18,6 +18,7 @@ import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState 
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
 import { DEFAULT_GUNS, DRAW_SEC, grantGun, GRENADE_KINDS, GRENADE_SLOT, GUN_SLOT, GUNS, isEmptySlot, KNIFE_SLOT, restoreGuns, slotAfterDrop, wheelStep, type GunId } from './loadout'
 import { addDrop, nearestDrop, removeDrop } from '../game/droppedGuns'
+import { handOnLadder, LADDER_YAW } from '../map/ladder'
 import { mountScope, SCOPE_URL } from '../game/scopeMesh'
 import { addScopeDrop, nearestScope, removeScopeDrop, SCOPE_FITS, SCOPE_FOV, SCOPE_KINDS, scopeTarget, type Attached, type ScopeKind } from '../game/scopes'
 import { getChain } from '../chain/chainStore'
@@ -35,6 +36,8 @@ const VM_TAN = Math.tan((VIEWMODEL_FOV * Math.PI) / 360)
 const DECALS = 64
 const PUFFS = 24
 const MUZZLE_SEC = 0.05
+/** Hands on the ladder: turned to face the rungs, fingers up and over them. */
+const LADDER_GRIP = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.0, LADDER_YAW, 0, 'YXZ'))
 /** Camera-space shot origin when no gun is drawn (scoped in): a little below-right of the eye. */
 const NO_MUZZLE = new THREE.Vector3(0.12, -0.1, -0.5)
 const TRACERS = 12
@@ -491,7 +494,7 @@ export function Weapon({ player }: Props) {
     prevUse.current = inp.interact
     setHud({
       useText: near ? `pick up ${GUNS[near.gun].name}` : loose && target ? `fit the ${loose.kind} scope on your ${GUNS[target].name}` : null,
-      useHint: loose && !target ? `${loose.kind} scope: ${scopeHint(loose.kind, slotGuns.current, attached.current)}` : null,
+      useHint: pl.getClimb() !== null ? 'W climb up · S climb down · Space let go' : loose && !target ? `${loose.kind} scope: ${scopeHint(loose.kind, slotGuns.current, attached.current)}` : null,
     })
 
     if (sel.slot !== slot.current) {
@@ -506,7 +509,9 @@ export function Weapon({ player }: Props) {
     drawLeft.current = Math.max(0, drawLeft.current - dt)
 
     const sprinting = pl.isSprinting()
-    const ready = !dead && !isMatchOver() && drawLeft.current === 0
+    // both hands are on the ladder: no gun, no firing
+    const climb = pl.getClimb()
+    const ready = !dead && !isMatchOver() && drawLeft.current === 0 && climb === null
     const aiming = pl.isAiming()
     const gunId = slot.current < GRENADE_SLOT ? slotGuns.current[slot.current] : null
     const modelKey: ModelKey | null = gunId ?? (slot.current === KNIFE_SLOT ? 'knife' : null)
@@ -646,7 +651,7 @@ export function Weapon({ player }: Props) {
       const reloadDip = (modelKey ? 0 : 0.5) + reloadT.current * 0.03 + (sprinting ? 0.08 : drawLeft.current * 0.5)
       for (const k of MODEL_KEYS) {
         const m = models.current[k]
-        if (m) m.visible = k === modelKey && !scoped && !dead
+        if (m) m.visible = k === modelKey && !scoped && !dead && climb === null
       }
       const a = aimBlend.current
       // walk/run bob: a figure-eight sway tied to ground speed, mostly gone while aiming
@@ -727,7 +732,10 @@ export function Weapon({ player }: Props) {
       }
       // realistic arms: both hands follow the (invisible) anchors, so reloads move the real hand too
       const update = armsApi.current
-      if (update) {
+      if (update && climb !== null) {
+        // each hand holds its rung, then reaches past the other
+        update(camera, { right: new THREE.Vector3(...handOnLadder(climb, 1)), left: new THREE.Vector3(...handOnLadder(climb, -1)), frame: LADDER_GRIP, reach: 1, scale: 1 }, !dead)
+      } else if (update) {
         vm.updateMatrixWorld(true)
         const grip = model?.getObjectByName('gripAnchor')
         const support = model?.getObjectByName('supportAnchor')
