@@ -21,5 +21,7 @@ describe('height fog', () => {
     expect(THREE.ShaderChunk.fog_vertex).toContain('vFogWorld')
     expect(THREE.ShaderChunk.fog_pars_fragment.match(/vFogWorld/g)?.length).toBe(1)
     expect(THREE.ShaderChunk.fog_fragment).toContain('fogThin')
+    // the replace is silent if three ever renames its stub, which would drop the grade below high quality
+    expect(THREE.ShaderChunk.tonemapping_pars_fragment).toContain('AgXToneMapping( color ), vec3')
   })
 })

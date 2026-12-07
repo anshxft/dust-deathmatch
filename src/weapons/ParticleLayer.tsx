@@ -54,6 +54,8 @@ const FRAG = /* glsl */ `
     float a = texture2D(map, vUv).a * vColor.a;
     if (a < 0.01) discard;
     gl_FragColor = vec4(vColor.rgb, a);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
     #include <fog_fragment>
   }
 `

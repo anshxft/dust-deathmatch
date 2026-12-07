@@ -8,7 +8,7 @@ import { FX_LAYER } from '../weapons/hitscan'
 import { sfx } from '../audio/sfx'
 import { TOWN_BOUNDS } from '../map/town'
 import { QUALITY, stormFogDensity, stormVisibility, wrapAround, type Quality } from './atmosphereConfig'
-import { patchFogChunks, SKY_HAZE_GLSL, SUN_DIR } from './fogChunks'
+import { GRADE, patchFogChunks, SKY_HAZE_GLSL, SUN_DIR } from './fogChunks'
 import { renderBudget } from './renderBudget'
 
 // height fog + sun-tinted aerial perspective for every material, before anything compiles
@@ -70,6 +70,8 @@ void main() {
   float sun = max(dot(d, sunDir), 0.0);
   col += sunColor * (pow(sun, 8.0) * 0.35 + pow(sun, 400.0) * 1.5);
   gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }`
 
 /** Clear midday sky: pale blue horizon to deep blue zenith, white cumulus, a bright sun. */
@@ -359,6 +361,8 @@ void main() {
   // wispy holes so the layers never look like flat panels
   a *= smoothstep(0.15, 0.55, n + 0.25 * density);
   gl_FragColor = vec4(mix(dark, color, smoothstep(0.25, 0.85, n)), a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }`
 
 /** A few vultures riding the thermals high over town: dark silhouettes gliding in wide circles, a slow flap now and
@@ -529,8 +533,8 @@ function PostFx() {
       <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.2} intensity={0.45} />
       {/* filmic highlights instead of clipped whites (the composer turns the renderer's tone mapping off) */}
       <ToneMapping mode={ToneMappingMode.AGX} />
-      <HueSaturation saturation={0.08} hue={0} />
-      <BrightnessContrast brightness={0.04} contrast={0.12} />
+      <HueSaturation saturation={GRADE.saturation} hue={0} />
+      <BrightnessContrast brightness={GRADE.brightness} contrast={GRADE.contrast} />
       <Vignette offset={0.32} darkness={0.55} />
       <Noise opacity={0.06} blendFunction={BlendFunction.SOFT_LIGHT} />
       {/* smooth edges: the composer renders without MSAA */}

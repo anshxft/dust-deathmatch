@@ -31,6 +31,9 @@ export function heightFog(density: number, dist: number, camY: number, dirY: num
 
 const v3 = (a: number[]) => `vec3(${a.map((x) => x.toFixed(3)).join(', ')})`
 
+/** The film grade, shared by the post chain (high) and the tone mapper (below high). */
+export const GRADE = { saturation: 0.08, brightness: 0.04, contrast: 0.12 }
+
 let patched = false
 export function patchFogChunks(): void {
   if (patched) return
@@ -53,9 +56,26 @@ export function patchFogChunks(): void {
 		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
 	#endif
 	float fogSun = pow( max( dot( fogDir, ${v3(SUN_DIR.toArray())} ), 0.0 ), ${SUN_POWER.toFixed(1)} );
-	vec3 fogTint = mix( fogColor * ${v3(AWAY_TINT)}, ${v3(SUN_GLOW)}, fogSun * ${SUN_GLOW_MIX.toFixed(2)} );
+	vec3 fogBase = fogColor;
+	#ifdef TONE_MAPPING
+		fogBase = pow( fogColor, vec3( 2.2 ) ); // drawing straight to the screen, three hands this over display-encoded
+	#endif
+	vec3 fogTint = mix( fogBase * ${v3(AWAY_TINT)}, ${v3(SUN_GLOW)}, fogSun * ${SUN_GLOW_MIX.toFixed(2)} );
+	#ifdef TONE_MAPPING
+		fogTint = linearToOutputTexel( vec4( toneMapping( fogTint ), 1.0 ) ).rgb; // same grade as what it covers
+	#endif
 	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogTint, fogFactor );
 #endif`
+  // below high quality there is no post pass, so its grade lives in the tone mapper (THREE.CustomToneMapping)
+  C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(
+    'vec3 CustomToneMapping( vec3 color ) { return color; }',
+    `vec3 CustomToneMapping( vec3 color ) {
+	vec3 c = pow( AgXToneMapping( color ), vec3( 1.0 / 2.2 ) ); // grade in display space, like the post pass
+	c += ( dot( c, vec3( 1.0 / 3.0 ) ) - c ) * ( 1.0 - 1.0 / ( 1.001 - ${GRADE.saturation.toFixed(3)} ) );
+	c = ( c + ${(GRADE.brightness - 0.5).toFixed(3)} ) / ${(1 - GRADE.contrast).toFixed(3)} + 0.5;
+	return pow( clamp( c, 0.0, 1.0 ), vec3( 2.2 ) );
+}`,
+  )
 }
 
 /** GLSL for SkyDome: the fog's horizon colour in a direction, so the sky meets the land in the same haze. */

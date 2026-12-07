@@ -110,7 +110,7 @@ export default function App() {
   const [fx, setFx] = useState(true) // only the ?bench self-test ever turns effects off
   return (
     <div className="relative h-full w-full">
-    <Canvas shadows dpr={QUALITY[level].dpr} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.AgXToneMapping }}>
+    <Canvas shadows dpr={QUALITY[level].dpr} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.CustomToneMapping }}>
       {/* on every setting but an explicit 'low': a choice of 'high' on a PC that can't hold it would just lag */}
       {BENCH && <Bench setFx={setFx} />}
       {!BENCH && SAVED_QUALITY !== 'low' && lower && (
@@ -140,6 +140,8 @@ export default function App() {
         <WorldWarmup />
       </Suspense>
     </Canvas>
+    {/* the post chain's vignette, as a plain overlay when there is no post chain */}
+    {!QUALITY[level].postFx && <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgba(0,0,0,0.38)_100%)]" />}
     <Hud />
     <FpsMeter />
     <ChainBadge />
