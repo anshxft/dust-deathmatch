@@ -51,16 +51,16 @@ export function detectQuality(): Quality {
 }
 
 /**
- * postFx: 'full' = heat haze, ambient occlusion (N8AO), bloom, grading, SMAA; 'lite' keeps only the cheap single pass
- * that sets the look (bloom, tone mapping, grading) and drops the expensive full-screen passes; 'grade' is that pass
- * without bloom (its blur chain is the costly part): one cheap full-screen pass, so even low keeps the film look.
+ * postFx: the post chain (heat haze, ambient occlusion, bloom, grading, SMAA), high only. Even a single grading pass
+ * halved the frame rate on an integrated GPU (?bench: 23 fps with it, 46 without), so below high the renderer draws
+ * straight to the screen with its own tone mapping.
  */
 export const QUALITY = {
   // dpr is a fixed render scale: a [min, max] range would just clamp the screen's own ratio, which is 1 on most PCs,
   // so medium and low would never render fewer pixels
-  high: { dust: 1400, tumbleweeds: 8, shadowMap: 2048, postFx: 'full', dpr: 1 },
-  medium: { dust: 900, tumbleweeds: 5, shadowMap: 2048, postFx: 'lite', dpr: 0.85 },
-  low: { dust: 400, tumbleweeds: 3, shadowMap: 2048, postFx: 'grade', dpr: 0.75 },
+  high: { dust: 1400, tumbleweeds: 8, shadowMap: 2048, postFx: true, dpr: 1 },
+  medium: { dust: 900, tumbleweeds: 5, shadowMap: 2048, postFx: false, dpr: 0.85 },
+  low: { dust: 400, tumbleweeds: 3, shadowMap: 2048, postFx: false, dpr: 0.75 },
 } as const
 
 /** Where auto quality steps down to when the frame rate sags (one step at a time), or null at the bottom. */

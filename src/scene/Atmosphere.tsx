@@ -518,24 +518,8 @@ function DustStorm() {
   )
 }
 
-/**
- * The post chain. `lite` keeps the single pass that sets the look (bloom, tone mapping, grading, vignette, grain) and
- * drops the full-screen passes that cost the most: heat haze (needs its own pass), ambient occlusion and SMAA.
- */
-function PostFx({ mode }: { mode: 'full' | 'lite' | 'grade' }) {
-  if (mode !== 'full') {
-    // lite: one pass for the look (bloom's blur chain on top); grade: the same pass without bloom
-    return (
-      <EffectComposer multisampling={0}>
-        {mode === 'lite' ? <Bloom mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.2} intensity={0.45} /> : <></>}
-        <ToneMapping mode={ToneMappingMode.AGX} />
-        <HueSaturation saturation={0.08} hue={0} />
-        <BrightnessContrast brightness={0.04} contrast={0.12} />
-        <Vignette offset={0.32} darkness={0.55} />
-        <Noise opacity={0.06} blendFunction={BlendFunction.SOFT_LIGHT} />
-      </EffectComposer>
-    )
-  }
+/** The post chain (high quality only, see QUALITY). */
+function PostFx() {
   return (
     <EffectComposer multisampling={0}>
       <HeatHaze />
@@ -573,7 +557,7 @@ export function Atmosphere({ quality, shadowQuality = quality, fx = true }: { qu
       <DustGust />
       <Tumbleweeds count={q.tumbleweeds} />
       <Vultures />
-      {fx && <PostFx mode={q.postFx} />}
+      {fx && q.postFx && <PostFx />}
     </>
   )
 }
