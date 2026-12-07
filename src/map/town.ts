@@ -136,7 +136,7 @@ export const TOWN_SPAWNS: Array<{ pos: Vec3; yaw: number }> = [
   // outer districts: street intersections
   { pos: [-77, Y, -77], yaw: -Math.PI / 4 },
   { pos: [-77, Y, -11], yaw: Math.PI / 2 },
-  { pos: [-77, Y, 33], yaw: Math.PI / 2 }, // (the mesa's talus covers -77, 55 and -55, 77)
+  { pos: [-77, Y, 33], yaw: Math.PI / 2 },
   { pos: [-33, Y, 77], yaw: 0 },
   { pos: [0, Y, -88], yaw: Math.PI },
   { pos: [0, Y, 88], yaw: 0 },
@@ -146,6 +146,8 @@ export const TOWN_SPAWNS: Array<{ pos: Vec3; yaw: number }> = [
   { pos: [33, Y, 77], yaw: 0 },
   { pos: [-33, Y, -77], yaw: Math.PI },
   { pos: [77, Y, -77], yaw: -Math.PI / 2 },
+  { pos: [-77, Y, 55], yaw: Math.PI / 2 },
+  { pos: [-55, Y, 77], yaw: 0 },
 ]
 
 /** District props (barricades, fences, carts) never stand where a player spawns. */

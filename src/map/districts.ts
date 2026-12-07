@@ -1,6 +1,5 @@
 import { buildBuilding, HIDDEN, stairs, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
 import { inLandmarkZone } from './zones'
-import { inMesaZone } from './mesa'
 
 /**
  * Outer districts around the core town: a 9×9 lattice of 16 m blocks with 6 m streets.
@@ -35,7 +34,6 @@ export function isReserved(cx: number, cz: number): boolean {
   if (cx === -44 && (cz === -22 || cz === 0)) return true // windmill yard
   if (cx === 88) return true // train line
   if (cx === -22 && cz === 66) return true // the stockyard (stockyard.ts)
-  if (inMesaZone(cx, cz, 12)) return true // the mesa, its talus and the mine portals (mesa.ts)
   if (cx === -44 && cz === 22) return true // the hay barn (barn.ts)
   if (cx === -22 && cz === -66) return true // Boot Hill graveyard (graveyard.ts)
   return false
@@ -163,16 +161,22 @@ function barricades(r: () => number): Solid[] {
   return out
 }
 
+/** Cells in the south-west that were open ground: filled from their own RNG stream, so the rest of the town stays put. */
+const WEST_QUARTER = new Set(['-88,44', '-88,66', '-88,88', '-66,44', '-66,66', '-66,88', '-44,66', '-44,88'])
+
 export function buildDistricts(seed = 7): { solids: Solid[]; buildings: BuildingDef[]; named: NamedBuilding[] } {
   const r = mulberry32(seed)
+  const west = mulberry32(seed + 1)
   const solids: Solid[] = []
   const buildings: BuildingDef[] = []
   const named: NamedBuilding[] = []
   for (const cx of CELL_CENTERS) {
     for (const cz of CELL_CENTERS) {
       if (isReserved(cx, cz)) continue
-      const layout = pick(r, LAYOUTS)(r)
-      const turns = Math.floor(r() * 4)
+      const late = WEST_QUARTER.has(`${cx},${cz}`)
+      const rr = late ? west : r
+      const layout = pick(rr, LAYOUTS)(rr)
+      const turns = Math.floor(rr() * 4)
       let { defs, props } = layout
       for (let t = 0; t < turns; t += 1) {
         defs = defs.map(rotDef)
@@ -182,7 +186,7 @@ export function buildDistricts(seed = 7): { solids: Solid[]; buildings: Building
       buildings.push(...placed)
       solids.push(...placed.flatMap(buildBuilding))
       solids.push(...props.map((s) => ({ ...s, pos: [s.pos[0] + cx, s.pos[1], s.pos[2] + cz] as Vec3 })))
-      if (layout.named && named.length < SHOP_NAMES.length) named.push({ def: placed[0], name: SHOP_NAMES[named.length], front: placed[0].doors[0].side })
+      if (!late && layout.named && named.length < SHOP_NAMES.length) named.push({ def: placed[0], name: SHOP_NAMES[named.length], front: placed[0].doors[0].side })
     }
   }
   solids.push(...trainLine(), ...barricades(r).filter((b) => !inLandmarkZone(b.pos[0], b.pos[2], 1)))

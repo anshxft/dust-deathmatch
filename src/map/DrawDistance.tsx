@@ -6,12 +6,12 @@ import { renderBudget } from '../scene/renderBudget'
 /**
  * Draw distance: the town's map chunks (instanced trim, props, boxes, ground clutter) farther from the camera than
  * the quality's budget are not drawn at all; the haze is thick there, so nothing visibly pops. Collisions and
- * bullets are untouched (physics is separate, raycasts ignore visibility). Always drawn: the mesa, the ground, and
+ * bullets are untouched (physics is separate, raycasts ignore visibility). Always drawn: the ground and
  * anything huge. Starts after the static shadow map is made, so the whole town still casts its shadows.
  */
 const START_FRAME = 120 // the shadow map renders over the first 90 frames (Atmosphere's StaticShadows)
 const EVERY = 4 // frames between checks: walking 100 m takes seconds, so this is plenty
-const ALWAYS = new Set(['mesa', 'ground'])
+const ALWAYS = new Set(['ground'])
 const HUGE_M = 80 // bounding radius above which a mesh is drawn regardless (sky-wide or town-wide things)
 
 type Item = { obj: THREE.Object3D; centre: THREE.Vector3; radius: number }

@@ -5,7 +5,6 @@ import { WINDMILL_PIECES } from './windmill'
 import { BOXCAR_X, BOXCAR_Z } from './districts'
 import { batwings, hasInterior, interior } from './interiors'
 import { streetProps } from './street'
-import { minePieces } from './mesa'
 import { barnPieces } from './barn'
 import { vaultParts } from './vault'
 
@@ -127,7 +126,7 @@ const RAIL_Y = BOARDWALK_H + 0.85
  * rail out on the street. One-storey shops get a sloping lean-to roof; on two-storey ones the posts carry the balcony.
  */
 /** A Blender kit piece (public/models/kit/town.glb): where, facing out of the wall (yaw), and its x/y scale. */
-export type KitKind = 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney' | 'crate' | 'trough' | 'lamppost' | 'lantern' | 'well' | 'mineset' | 'rail' | 'minecart' | 'balustrade' | 'barn' | 'haybale' | 'vault' | 'fence' | 'fencepost' | 'ironfence' | 'ironpost' | 'headstone' | 'cross' | 'grave' | 'deadtree' | 'windmill' | 'boxcar'
+export type KitKind = 'window' | 'sash' | 'door' | 'shutter' | 'cornice' | 'bracket' | 'chimney' | 'crate' | 'trough' | 'lamppost' | 'lantern' | 'well' | 'balustrade' | 'barn' | 'haybale' | 'vault' | 'fence' | 'fencepost' | 'ironfence' | 'ironpost' | 'headstone' | 'cross' | 'grave' | 'deadtree' | 'windmill' | 'boxcar'
 export type KitPiece = { kind: KitKind; pos: Vec3; yaw: number; sx: number; sy: number; sz?: number }
 /** Turns the kit's +z (out of the wall) to face out of each side. */
 const FACING: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
@@ -383,7 +382,7 @@ export function townDetail(): TownDetailParts {
   const street = streetProps()
   boxes.push(...street.boxes)
   lamps.push(...street.lamps)
-  pieces.push(...street.pieces, ...LANDMARKS.pieces, ...minePieces(), ...barnPieces(), ...fencePieces(TOWN_SOLIDS), ...alleyFences(), ...WINDMILL_PIECES)
+  pieces.push(...street.pieces, ...LANDMARKS.pieces, ...barnPieces(), ...fencePieces(TOWN_SOLIDS), ...alleyFences(), ...WINDMILL_PIECES)
   pieces.push(...BOXCAR_Z.map((z): KitPiece => ({ kind: 'boxcar', pos: [BOXCAR_X, 0, z], yaw: Math.PI / 2, sx: 1, sy: 1 })))
   // every lamp, street or indoor, is the Blender lantern
   pieces.push(...lamps.map((p): KitPiece => ({ kind: 'lantern', pos: p, yaw: 0, sx: 1, sy: 1 })))
