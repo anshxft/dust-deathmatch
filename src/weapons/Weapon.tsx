@@ -65,6 +65,8 @@ type GunPoints = { grip: V3; support: V3; muzzle: V3; sight: V3 }
 const POINTS: Partial<Record<ModelKey, GunPoints>> = {}
 /** The hinged barrel node of break-open guns ('break' in the GLB, origin on the hinge pin). */
 const BREAKS: Partial<Record<ModelKey, THREE.Object3D>> = {}
+/** Butt stock ('stock' in the GLB): hidden while aiming, or its end plate fills the bottom of the screen. */
+const STOCKS: Partial<Record<ModelKey, THREE.Object3D>> = {}
 /** Detachable box magazine ('mag' in the GLB) and where it sits when seated. */
 const MAGS: Partial<Record<ModelKey, { node: THREE.Object3D; rest: THREE.Vector3 }>> = {}
 
@@ -104,16 +106,19 @@ function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: 
     }
     const p: GunPoints = { grip: at('grip'), support: at('support'), muzzle: at('muzzle'), sight: at('sight') }
     POINTS[modelKey] = p
-    const brk = g.getObjectByName('break')
-    if (brk) BREAKS[modelKey] = brk
-    const mag = g.getObjectByName('mag')
-    if (mag) MAGS[modelKey] = { node: mag, rest: mag.position.clone() }
     holder.traverse((o) => {
       o.layers.set(VIEWMODEL_LAYER)
       ;(o as THREE.Mesh).raycast = () => {}
     })
     return { obj: holder, pts: p }
   }, [scene, len, modelKey])
+  // moving parts are looked up on the model that was actually mounted: dev mode builds the memo twice and drops one
+  useEffect(() => {
+    BREAKS[modelKey] = obj.getObjectByName('break')
+    STOCKS[modelKey] = obj.getObjectByName('stock')
+    const mag = obj.getObjectByName('mag')
+    if (mag) MAGS[modelKey] = { node: mag, rest: mag.position.clone() }
+  }, [obj, modelKey])
   return (
     <>
       <primitive object={obj} />
@@ -135,8 +140,9 @@ const THUMB_GEO = new THREE.BoxGeometry(0.018, 0.018, 0.045)
 const CUFF_GEO = new THREE.CylinderGeometry(0.043, 0.043, 0.03, 10, 1, true)
 // open-ended: a capped cylinder's end disc used to fill the screen as a flat polygon when it reached the lens
 const ARM_GEO = new THREE.CylinderGeometry(0.038, 0.045, 1, 10, 1, true)
-const MAG_GEO = new THREE.BoxGeometry(0.035, 0.12, 0.07)
-const MAG_MAT = new THREE.MeshStandardMaterial({ color: '#2b2622', roughness: 0.5, metalness: 0.4 })
+/** A cartridge / speedloader in the support hand, for guns without a box magazine (theirs moves with the hand). */
+const SHELL_GEO = new THREE.CylinderGeometry(0.013, 0.013, 0.065, 12).rotateX(Math.PI / 2)
+const SHELL_MAT = new THREE.MeshStandardMaterial({ color: '#8a2f22', roughness: 0.45, metalness: 0.3 })
 
 /** Hand positions on each gun (viewmodel space, barrel along -Z) and the off-screen shoulders the arms run back to. */
 /** Hand positions on each gun (guns.py's grip and support points) and the off-screen shoulders the arms run back to. */
@@ -181,7 +187,7 @@ function Hands({ modelKey, pts }: { modelKey: ModelKey; pts: GunPoints }) {
   return (
     <group ref={setLayer}>
       {parts.map((p, i) => (
-        // the support (second) hand is animated during reloads and carries the spare magazine
+        // the support (second) hand is animated during reloads and carries the fresh shell
         <group key={i} name={i === 1 ? 'supportHand' : undefined}>
           {/* bare forearm, sleeve toward the elbow, glove cuff at the wrist */}
           <mesh visible={false} geometry={ARM_GEO} material={SKIN_2S} position={p.forePos} quaternion={p.armQuat} scale={[0.9, p.foreLen, 0.9]} />
@@ -195,7 +201,7 @@ function Hands({ modelKey, pts }: { modelKey: ModelKey; pts: GunPoints }) {
             ))}
             <mesh geometry={THUMB_GEO} material={GLOVE} position={[0.045, 0.004, -0.02]} rotation={[0, -0.6, 0]} />
           </group>
-          {i === 1 && <mesh name="spareMag" geometry={MAG_GEO} material={MAG_MAT} position={[p.hand[0], p.hand[1] + 0.07, p.hand[2]]} visible={false} />}
+          {i === 1 && <mesh name="spareShell" geometry={SHELL_GEO} material={SHELL_MAT}position={[p.hand[0], p.hand[1] + 0.07, p.hand[2]]} visible={false} />}
         </group>
       ))}
     </group>
@@ -636,12 +642,14 @@ export function Weapon({ player }: Props) {
       vm.rotateZ(pose.rz)
       vm.rotateY(pose.ry)
       vm.translateY(pose.ty)
+      const stock = modelKey ? STOCKS[modelKey] : undefined
+      if (stock) stock.visible = a < 0.5
       const model = modelKey ? models.current[modelKey] : null
       const hand = model?.getObjectByName('supportHand')
       if (hand) {
         hand.position.set(...pose.hand)
-        const mag = hand.getObjectByName('spareMag')
-        if (mag) mag.visible = pose.magInHand
+        const shell = hand.getObjectByName('spareShell')
+        if (shell) shell.visible = pose.magInHand && !(modelKey && MAGS[modelKey])
       }
       // viewmodel FOV: zooming (aim) or widening (sprint) the world camera must not blow the gun up or
       // shrink it. Scaling the whole viewmodel about the eye keeps its on-screen size fixed at VIEWMODEL_FOV.

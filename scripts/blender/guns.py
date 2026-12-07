@@ -206,22 +206,27 @@ def is_mag(o):
     return o.name.startswith('mag') and not o.name.startswith(MAG_FIXED)
 
 
+def merge(parts, name):
+    """Join parts into one object that the game can find by name."""
+    for p in parts:
+        apply_all(p)
+    for o in bpy.data.objects:
+        o.select_set(o in parts)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    ob = bpy.context.active_object
+    ob.name = name
+    return ob
+
+
 def gun(name, parts):
-    """Join each finish's parts into one mesh (one draw call per finish). A detachable box magazine is joined
-    separately into an object called 'mag', so the game can pull it out on reload."""
+    """Join each finish's parts into one mesh (one draw call per finish). A detachable box magazine ('mag', pulled out
+    on reload) and a butt stock ('stock', hidden while aiming) are joined separately so the game can move or hide them."""
     mags = [p for p in parts if is_mag(p)]
-    parts = [p for p in parts if not is_mag(p)]
-    mag = None
-    if mags:
-        for p in mags:
-            apply_all(p)
-        for o in bpy.data.objects:
-            o.select_set(o in mags)
-        bpy.context.view_layer.objects.active = mags[0]
-        if len(mags) > 1:
-            bpy.ops.object.join()
-        mag = bpy.context.active_object
-        mag.name = 'mag'
+    stocks = [p for p in parts if p.name.startswith('stock')]
+    parts = [p for p in parts if not is_mag(p) and p not in stocks]
+    named = [merge(group, key) for group, key in ((mags, 'mag'), (stocks, 'stock')) if group]
     by = {}
     for p in parts:
         apply_all(p)
@@ -238,7 +243,7 @@ def gun(name, parts):
         ob = bpy.context.active_object
         ob.name = f'{name}_{fin}'
         joined.append(ob)
-    return joined + ([mag] if mag else [])
+    return joined + named
 
 
 def bounds(objs):
@@ -325,8 +330,8 @@ def rifle():
     P.append(lower)
     P.append(turned('handguard_up', [(0, 0.012), (0.01, 0.015), (0.17, 0.0145), (0.185, 0.011)], 'Wood', 'X', (0.175, 0, 0.066), 20))
     P.append(side('stock', [(-0.2, 0.054), (-0.2, 0.004), (-0.33, -0.028), (-0.6, -0.07), (-0.6, 0.034), (-0.42, 0.044), (-0.25, 0.056)], 0.04, 'Wood', bevel=0.005))
-    P.append(side('buttplate', [(-0.612, -0.072), (-0.6, -0.072), (-0.6, 0.036), (-0.612, 0.036)], 0.042, 'Blued', bevel=0.002))
-    P.append(turned('sling_loop', [(-0.006, 0.006), (0.006, 0.006)], 'Blued', 'Y', (-0.4, 0, -0.04), 12))
+    P.append(side('stock_plate', [(-0.612, -0.072), (-0.6, -0.072), (-0.6, 0.036), (-0.612, 0.036)], 0.042, 'Blued', bevel=0.002))
+    P.append(turned('stock_loop', [(-0.006, 0.006), (0.006, 0.006)], 'Blued', 'Y', (-0.4, 0, -0.04), 12))
     P.append(side('grip', [(-0.075, 0.0), (-0.035, 0.0), (-0.055, -0.1), (-0.098, -0.11), (-0.1, -0.098)], 0.03, 'Wood', bevel=0.005))
     P.append(side('guard', [(-0.04, 0.001), (0.03, 0.001), (0.03, -0.006), (0.01, -0.038), (-0.04, -0.04)], 0.012, 'Blued', bevel=0.0012,
                   holes=[[(-0.034, -0.004), (0.022, -0.004), (0.006, -0.032), (-0.034, -0.034)]]))
@@ -382,7 +387,7 @@ def sniper():
     """Precision bolt rifle in an OD-green thumbhole chassis: adjustable cheek riser, butt spike, box magazine,
     heavy barrel with a two-port muzzle brake, big-objective scope on a rail."""
     P = []
-    P.append(side('stock', [(0.42, 0.032), (0.42, 0.0), (0.36, -0.012), (0.06, -0.02), (-0.07, -0.02), (-0.09, -0.025), (-0.105, -0.125),
+    P.append(side('chassis', [(0.42, 0.032), (0.42, 0.0), (0.36, -0.012), (0.06, -0.02), (-0.07, -0.02), (-0.09, -0.025), (-0.105, -0.125),
                             (-0.15, -0.13), (-0.175, -0.115), (-0.2, -0.095), (-0.5, -0.095), (-0.6, -0.11), (-0.64, -0.115), (-0.64, 0.045),
                             (-0.52, 0.045), (-0.34, 0.03), (-0.15, 0.032), (0.0, 0.032)], 0.05, 'Green', bevel=0.004,
                   holes=[[(-0.152, -0.012), (-0.33, -0.006), (-0.33, -0.07), (-0.178, -0.078)]]))  # the thumbhole
@@ -470,17 +475,16 @@ def smg():
     for k, d in enumerate((-0.01, 0.006)):  # pressed ribs, as on the rifle magazine
         P += curved_mag(f'mag_rib{k}', 0.0525, -0.04, 0.165, 0.005, 0.025, 0.42, 'DarkMetal', dx0=d, plate=False)
     P.append(tube('mag_round', 0.005, 0.037, 0.066, 'Brass', z=-0.018, segs=12))
-    P.append(tube('buffer', 0.014, -0.33, -0.13, 'Black2', z=0.045, segs=20))
+    P.append(tube('stock_buffer', 0.014, -0.33, -0.13, 'Black2', z=0.045, segs=20))
     P.append(side('stock', [(-0.25, 0.064), (-0.37, 0.064), (-0.385, 0.04), (-0.385, -0.055), (-0.36, -0.06), (-0.33, -0.05), (-0.24, 0.025), (-0.24, 0.064)],
                   0.035, 'Black', bevel=0.003, holes=[[(-0.275, 0.027), (-0.357, 0.027), (-0.357, -0.04)]]))
-    P.append(box('buttpad', -0.395, -0.385, -0.062, 0.066, 0.038, 'Black', bevel=0.003))
-    # tube red dot on its riser: hollow tube with glass at the front and the dot inside
+    P.append(box('stock_pad', -0.395, -0.385, -0.062, 0.066, 0.038, 'Black', bevel=0.003))
+    # tube red dot on its riser: an open tube (an opaque lens would black out the sight picture) with the dot inside
     P.append(box('rd_mount', -0.03, 0.026, 0.075, 0.09, 0.028, 'Black2', bevel=0.002))
     rd = turned('rd_tube', [(0, 0.016), (0.056, 0.016)], 'Black2', 'X', (-0.03, 0, 0.104), 24)
     cut(rd, tube('rd_bore', 0.0132, -0.04, 0.04, 'Black2', z=0.104, segs=24))
     P.append(rd)
     P.append(turned('rd_knob', [(0, 0.006), (0.008, 0.006), (0.009, 0.0)], 'Black2', 'Y', (0.0, -0.016, 0.104), 14))
-    P.append(turned('rd_glass', [(0, 0.0), (0, 0.0132), (0.001, 0.0132), (0.001, 0.0)], 'Glass', 'X', (0.024, 0, 0.104), 24))
     P.append(turned('rd_dot', [(0, 0.0), (0.0006, 0.0012), (0.0012, 0.0)], 'Dot', 'X', (0.023, 0, 0.104), 8))
     # forward assist, port cover with its rib, takedown pins, shell deflector, handguard and rail screws
     P.append(turned('forward_assist', [(0, 0.007), (0.02, 0.007), (0.022, 0.0)], 'Black2', 'Y', (-0.09, 0.017, 0.05), 14))
@@ -522,16 +526,16 @@ def shotgun():
     P.append(side('trigger', [(-0.03, -0.031), (-0.024, -0.031), (-0.028, -0.048), (-0.036, -0.053)], 0.005, 'LightMetal', bevel=0.0006))
     P.append(pin('safety', 0.003, -0.062, -0.034, 0.04, 'Black2'))
     P.append(side('grip', [(-0.1, -0.03), (-0.065, -0.03), (-0.085, -0.125), (-0.125, -0.13), (-0.13, -0.115)], 0.03, 'Black', bevel=0.005))
-    P.append(box('hinge', -0.135, -0.1, -0.01, 0.03, 0.03, 'Black2', bevel=0.002))
+    P.append(box('stock_hinge', -0.135, -0.1, -0.01, 0.03, 0.03, 'Black2', bevel=0.002))
     P.append(side('stock', [(-0.135, 0.03), (-0.135, -0.01), (-0.2, -0.02), (-0.46, -0.04), (-0.48, -0.09), (-0.5, -0.1), (-0.5, 0.04), (-0.46, 0.045), (-0.3, 0.035)],
                   0.03, 'Black', bevel=0.003, holes=[[(-0.22, 0.01), (-0.42, 0.003), (-0.42, -0.024), (-0.22, -0.006)]]))
-    P.append(box('buttpad', -0.515, -0.5, -0.105, 0.05, 0.04, 'Black', bevel=0.003))
-    P.append(box('carrier', -0.47, -0.33, 0.035, 0.05, 0.034, 'Black', bevel=0.002))
+    P.append(box('stock_pad', -0.515, -0.5, -0.105, 0.05, 0.04, 'Black', bevel=0.003))
+    P.append(box('stock_carrier', -0.47, -0.33, 0.035, 0.05, 0.034, 'Black', bevel=0.002))
     for i in range(5):  # shells across the carrier, brass heads to the left
         x = -0.455 + i * 0.027
-        P.append(turned(f'shell{i}', [(-0.026, 0.0095), (0.02, 0.0095), (0.022, 0.008), (0.022, 0.0)], 'Shell', 'Y', (x, 0, 0.06), 16))
-        P.append(turned(f'head{i}', [(0, 0.0), (0, 0.0103), (0.012, 0.0103), (0.012, 0.0)], 'Brass', 'Y', (x, -0.038, 0.06), 16))
-    P.append(box('loop', -0.47, -0.33, 0.052, 0.068, 0.012, 'Black', bevel=0.002))  # elastic band over the shells
+        P.append(turned(f'stock_shell{i}', [(-0.026, 0.0095), (0.02, 0.0095), (0.022, 0.008), (0.022, 0.0)], 'Shell', 'Y', (x, 0, 0.06), 16))
+        P.append(turned(f'stock_head{i}', [(0, 0.0), (0, 0.0103), (0.012, 0.0103), (0.012, 0.0)], 'Brass', 'Y', (x, -0.038, 0.06), 16))
+    P.append(box('stock_band', -0.47, -0.33, 0.052, 0.068, 0.012, 'Black', bevel=0.002))  # elastic band over the shells
     # vented heat shield over the barrel, receiver pins, slide release, front sling mount
     shield = side('heat_shield', [(0.13, 0.024), (0.34, 0.024), (0.34, 0.032), (0.13, 0.032)], 0.026, 'Black2', bevel=0.003)
     for k in range(6):
@@ -541,7 +545,7 @@ def shotgun():
         P.append(pin(f'rec_pin{x}', 0.0032, x, z, 0.038, 'LightMetal', segs=12))
     P.append(box('slide_release', -0.075, -0.06, -0.034, -0.026, 0.004, 'LightMetal', y=-0.0185, bevel=0.0008))
     P.append(turned('sling_mount', [(-0.004, 0.006), (0.004, 0.006)], 'Black2', 'Y', (0.48, 0, -0.033), 12))
-    pts = [point('grip', -0.094, 0, -0.075), point('support', 0.28, 0, -0.046), point('muzzle', 0.603, 0, 0.016), point('sight', 0.0, 0, 0.034)]
+    pts = [point('grip', -0.094, 0, -0.075), point('support', 0.28, 0, -0.046), point('muzzle', 0.603, 0, 0.016), point('sight', 0.0, 0, 0.048)]
     return gun('shotgun', P), pts
 
 
@@ -653,7 +657,7 @@ def double():
     # walnut straight-grip stock
     P.append(side('stock', [(-0.075, 0.014), (-0.075, -0.034), (-0.1, -0.044), (-0.2, -0.05), (-0.42, -0.1), (-0.43, -0.095), (-0.43, 0.03), (-0.2, 0.012), (-0.1, 0.016)],
                   0.036, 'Wood', bevel=0.006))
-    P.append(box('buttplate', -0.44, -0.43, -0.1, 0.032, 0.04, 'Blued', bevel=0.002))
+    P.append(box('stock_plate', -0.44, -0.43, -0.1, 0.032, 0.04, 'Blued', bevel=0.002))
     objs = gun('double', P)
     # barrels join into one object (both finishes kept as primitives) whose origin is the hinge pin
     for o in B:
@@ -670,7 +674,7 @@ def double():
     for x, z in ((-0.06, 0.0), (-0.035, -0.02), (-0.06, -0.025)):
         P.append(pin(f'plate_screw{x}{z}', 0.0028, x, z, 0.03, 'LightMetal', segs=10))
     P.append(turned('swivel', [(-0.003, 0.007), (0.003, 0.007)], 'Blued', 'Y', (-0.33, 0, -0.082), 12))
-    pts = [point('grip', -0.1, 0, -0.045), point('support', 0.2, 0, -0.034), point('muzzle', 0.56, 0, 0.0), point('sight', 0.0, 0, 0.013)]
+    pts = [point('grip', -0.1, 0, -0.045), point('support', 0.2, 0, -0.034), point('muzzle', 0.56, 0, 0.0), point('sight', 0.0, 0, 0.034)]
     return objs + [brk], pts
 
 

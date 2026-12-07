@@ -59,6 +59,7 @@ describe('reloadPose', () => {
     expect(breakOpen(0.95)).toBe(0)
     expect(RELOAD_CUES.breakopen.filter((c) => c.sfx === 'clip').every((c) => breakOpen(c.at) === 1)).toBe(true)
     expect(reloadPose('breakopen', 0.3).rx).toBeGreaterThan(0.5) // muzzle up to drop the empties
+    expect(reloadPose('breakopen', 0.3).ty).toBeGreaterThan(0.2) // lifted with the pitch, or it leaves the screen
   })
 
   it('bolt action opens the bolt before the mag swap and closes it after', () => {

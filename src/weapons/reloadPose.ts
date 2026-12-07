@@ -184,8 +184,10 @@ export function reloadPose(style: ReloadStyle, p: number): ReloadPose {
         rx: lift * 0.35 + dump * 0.45 - loading * 0.25 + snap * 0.3,
         ry: lift * 0.12,
         rz: lift * 0.3,
-        ty: lift * 0.06 + snap * 0.02,
-        hand: [-0.03 * loading, (-0.06 - 0.12 * k) * loading, 0.04 * loading],
+        // pitching the long gun muzzle-up drops its action below the screen, so lift in step with the pitch
+        ty: lift * 0.2 + dump * 0.1 + snap * 0.04,
+        // when not feeding shells the hand rides the fore-end down with the open barrels
+        hand: [-0.03 * loading, loading ? -0.06 - 0.12 * k : -0.09 * breakOpen(p), 0.04 * loading],
         reach: loading * 0.8,
         magInHand: loading === 1 && k > 0.2,
       }
