@@ -3,7 +3,8 @@ import { useFrame } from '@react-three/fiber'
 import { WINDMILL_HUB, WINDMILL_YAW } from './windmill'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { townDetail, type DoorLeaf, type Grime, type KitKind, type KitPiece, type Lean, type Pane, type Post, type Sign } from './detail'
+import { townDetail, type Grime, type KitKind, type KitPiece, type Lean, type Pane, type Post, type Sign } from './detail'
+import { Doors } from './Doors'
 import type { Solid, Vec3 } from './building'
 import { groundScatter, type Scatter } from './scatter'
 import { CACTUS, TOWN_SOLIDS } from './town'
@@ -415,7 +416,6 @@ function SignBoard({ sign }: { sign: Sign }) {
   )
 }
 
-const DOOR_GEO = new THREE.BoxGeometry(1, 2.2, 0.06)
 const UNIT = new THREE.BoxGeometry(1, 1, 1)
 const LEAN_T = 0.08
 
@@ -528,26 +528,10 @@ function PaneSet({ panes }: { panes: Pane[] }) {
   return <primitive object={mesh} />
 }
 
-function DoorSet({ doors, material }: { doors: DoorLeaf[]; material: THREE.Material }) {
-  const mesh = useMemo(() => {
-    const im = new THREE.InstancedMesh(DOOR_GEO, material, doors.length)
-    const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
-    const up = new THREE.Vector3(0, 1, 0)
-    doors.forEach((d, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(...d.pos), q.setFromAxisAngle(up, d.yaw), new THREE.Vector3(d.w, 1, 1))))
-    im.castShadow = true
-    im.receiveShadow = true
-    im.raycast = noRay
-    im.computeBoundingSphere()
-    return im
-  }, [doors, material])
-  return <primitive object={mesh} />
-}
-
 export function TownDetail() {
   const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts, pieces: buildingPieces } = useMemo(townDetail, [])
   const pieces = useMemo(() => [...buildingPieces, ...propPieces()], [buildingPieces])
-  const doorWood = useSurfaceMaterial('planks', '#a07a55')
+  const doorWood = useSurfaceMaterial('planks', '#7d8f86')
   const grimeMap = useMemo(grimeTexture, [])
   const iron = useSurfaceMaterial('iron', '#d8d4cc', 0.6)
   // roofs use their own UVs so the corrugations run down each slope
@@ -596,7 +580,7 @@ export function TownDetail() {
       <PostSet posts={posts} />
       <WindWheel />
       <KitSet pieces={pieces} />
-      <DoorSet doors={doors} material={doorWood} />
+      <Doors doors={doors} material={doorWood} />
       <LeanSet leans={leans} material={iron} />
       <PaneSet panes={panes} />
       <LampSet lamps={lamps} />

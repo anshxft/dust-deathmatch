@@ -17,8 +17,8 @@ export type Lean = { pos: Vec3; len: number; depth: number; pitch: number; side:
 /** Window glass pane (visual only). */
 export type Pane = { pos: Vec3; size: Vec3 }
 /** Grime overlay quad on a wall face: `kind` 0 = dirt band at the base, 1 = streak under a window. */
-/** Open door leaf: centre, yaw of its long (x) axis, width. Visual only. */
-export type DoorLeaf = { pos: Vec3; yaw: number; w: number }
+/** A door leaf on its hinge (mid height): yaw of its long (x) axis when shut, how far it swings into the room, width. */
+export type DoorLeaf = { hinge: Vec3; shut: number; swing: number; w: number }
 export type Grime = { pos: Vec3; yaw: number; w: number; h: number; kind: 0 | 1 }
 
 const YAW: Record<Side, number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }
@@ -40,17 +40,17 @@ const OPEN_ANGLE = (80 * Math.PI) / 180
 const DOOR_H_LEAF = 2.2
 const NORM: Record<Side, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }
 
-/** Each door leaf hangs from one jamb, swung ~80° into the room so the doorway stays clear. */
+/** Each door leaf hangs from one jamb and swings ~80° into the room, leaving the doorway clear. */
 function doorLeaves(def: BuildingDef): DoorLeaf[] {
   return def.doors.map((d) => {
     const [nx, nz] = NORM[d.side]
     const ax = alongX(d.side) ? 1 : 0
     const az = alongX(d.side) ? 0 : 1
     const wall = onSide(def, d.side, d.at - DOOR_W / 2, -WALL_T / 2, 0)
-    const dirX = ax * Math.cos(OPEN_ANGLE) - nx * Math.sin(OPEN_ANGLE)
-    const dirZ = az * Math.cos(OPEN_ANGLE) - nz * Math.sin(OPEN_ANGLE)
-    const w = DOOR_W - 0.06
-    return { pos: [wall[0] + (dirX * w) / 2, DOOR_H_LEAF / 2, wall[2] + (dirZ * w) / 2], yaw: Math.atan2(-dirZ, dirX), w }
+    const shut = Math.atan2(-az, ax)
+    const open = Math.atan2(-(az * Math.cos(OPEN_ANGLE) - nz * Math.sin(OPEN_ANGLE)), ax * Math.cos(OPEN_ANGLE) - nx * Math.sin(OPEN_ANGLE))
+    const swing = Math.atan2(Math.sin(open - shut), Math.cos(open - shut))
+    return { hinge: [wall[0], DOOR_H_LEAF / 2, wall[2]], shut, swing, w: DOOR_W - 0.06 }
   })
 }
 

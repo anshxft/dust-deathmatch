@@ -20,6 +20,7 @@ import { DEFAULT_GUNS, DRAW_SEC, grantGun, GRENADE_KINDS, GRENADE_SLOT, GUN_SLOT
 import { addDrop, nearestDrop, removeDrop } from '../game/droppedGuns'
 import { handOnLadder, LADDER_YAW } from '../map/ladder'
 import { mountScope, SCOPE_URL } from '../game/scopeMesh'
+import { isDoorOpen, nearestDoor, toggleDoor } from '../game/doors'
 import { addScopeDrop, nearestScope, removeScopeDrop, SCOPE_FITS, SCOPE_FOV, SCOPE_KINDS, scopeTarget, type Attached, type ScopeKind } from '../game/scopes'
 import { getChain } from '../chain/chainStore'
 import { isBackstab, KNIFE, KNIFE_RANGE_M, knifeDamage, type KnifeAttack } from './knife'
@@ -471,6 +472,7 @@ export function Weapon({ player }: Props) {
     const near = alive ? nearestDrop(feet) : null
     const loose = alive && !near ? nearestScope(feet) : null
     const target = loose ? scopeTarget(loose.kind, held, slotGuns.current, attached.current) : null
+    const door = alive && !near && !target ? nearestDoor(feet) : null
     if (inp.interact && !prevUse.current && getChain().nearCrate === null) {
       if (near) {
         const to = GUN_SLOT[near.gun]
@@ -489,11 +491,11 @@ export function Weapon({ player }: Props) {
         if (old) addScopeDrop(old, loose.pos) // swapping: the other scope stays on the floor
         attached.current = { ...attached.current, [target]: loose.kind }
         sfx.play('switch')
-      }
+      } else if (door !== null) toggleDoor(door, livingActors().map((a) => a.feet()))
     }
     prevUse.current = inp.interact
     setHud({
-      useText: near ? `pick up ${GUNS[near.gun].name}` : loose && target ? `fit the ${loose.kind} scope on your ${GUNS[target].name}` : null,
+      useText: near ? `pick up ${GUNS[near.gun].name}` : loose && target ? `fit the ${loose.kind} scope on your ${GUNS[target].name}` : door !== null ? `${isDoorOpen(door) ? 'close' : 'open'} the door` : null,
       useHint: pl.getClimb() !== null ? 'W climb up · S climb down · Space let go' : loose && !target ? `${loose.kind} scope: ${scopeHint(loose.kind, slotGuns.current, attached.current)}` : null,
     })
 
