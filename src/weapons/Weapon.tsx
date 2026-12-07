@@ -618,12 +618,14 @@ export function Weapon({ player }: Props) {
       // aiming lowers the gun so the red dot (or the iron sights) lands on the screen centre
       const sight = modelKey ? POINTS[modelKey]?.sight : undefined
       const aimY = sight ? -sight[1] : -0.112
-      vm.translateY(THREE.MathUtils.lerp(-0.27, aimY, a) - reloadDip)
+      // a handgun is short: at the long guns' height both hands sit below the screen and it seems to float
+      const handgun = modelKey === 'pistol' || modelKey === 'heavy'
+      vm.translateY(THREE.MathUtils.lerp(handgun ? -0.2 : -0.27, aimY, a) - reloadDip)
       // ADS: pull the gun in toward the eye so the iron sights (or the SMG's dot) fill the view, like a real sight picture
       // ADS: slide the gun forward until its back end sits clear in front of the eye, so the sight line is open
       const gm = modelKey ? GUN_MODELS[modelKey] : null
       const adsZ = gm ? Math.min(HIP_Z, -(gm.back + gm.len / 2) - ADS_CLEAR) : HIP_Z
-      vm.translateZ(THREE.MathUtils.lerp(HIP_Z, adsZ, a) + kick.current * 0.04)
+      vm.translateZ(THREE.MathUtils.lerp(handgun ? HIP_Z - 0.14 : HIP_Z, adsZ, a) + kick.current * 0.04)
       // at the hip the muzzle angles in toward the screen centre and the gun cants a touch, so its side and barrel show
       vm.rotateY(HIP_YAW * (1 - a))
       vm.rotateZ(HIP_CANT * (1 - a))

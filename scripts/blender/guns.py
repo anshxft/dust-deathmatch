@@ -374,7 +374,7 @@ def revolver():
         a = 2 * math.pi * k / 6
         P.append(box(f'flute{k}', -0.008, 0.044, 0.011 + math.sin(a) * 0.0205 - 0.002, 0.011 + math.sin(a) * 0.0205 + 0.002, 0.004, 'DarkMetal', y=math.cos(a) * 0.0205, bevel=0.0008))
     P.append(box('topstrap_groove', -0.03, 0.06, 0.042, 0.0445, 0.006, 'DarkMetal', bevel=0))
-    pts = [point('grip', -0.055, 0, -0.04), point('support', -0.06, 0.03, -0.058), point('muzzle', 0.202, 0, 0.026), point('sight', 0.0, 0, 0.042)]
+    pts = [point('grip', -0.055, 0, -0.028), point('support', -0.06, 0.03, -0.046), point('muzzle', 0.202, 0, 0.026), point('sight', 0.0, 0, 0.042)]
     return gun('revolver', P), pts
 
 
@@ -491,7 +491,7 @@ def smg():
         P.append(pin(f'tdpin{x}', 0.0035, x, z, 0.036, 'DarkMetal', segs=12))
     for x in (0.13, 0.2, 0.27):
         P.append(pin(f'hg_screw{x}', 0.0025, x, 0.058, 0.046, 'DarkMetal', segs=10))
-    pts = [point('grip', -0.062, 0, -0.05), point('support', 0.22, 0, -0.014), point('muzzle', 0.376, 0, 0.042), point('sight', 0.0, 0, 0.104)]
+    pts = [point('grip', -0.062, 0, -0.05), point('support', 0.18, 0, -0.014), point('muzzle', 0.376, 0, 0.042), point('sight', 0.0, 0, 0.104)]
     return gun('smg', P), pts
 
 
@@ -587,7 +587,7 @@ def heavy():
     P.append(tube('plunger_tube', 0.0025, -0.05, -0.02, 'DarkMetal', y=-0.0125, z=0.025, segs=10))
     P.append(box('extractor', -0.045, 0.0, 0.045, 0.048, 0.001, 'DarkMetal', y=0.0122, bevel=0))
     P.append(pin('stop_pin', 0.0028, 0.03, 0.016, 0.026, 'LightMetal', segs=10))
-    pts = [point('grip', -0.064, 0, -0.06), point('support', -0.066, 0.03, -0.078), point('muzzle', 0.136, 0, 0.038), point('sight', 0.0, 0, 0.0625)]
+    pts = [point('grip', -0.062, 0, -0.042), point('support', -0.064, 0.03, -0.06), point('muzzle', 0.136, 0, 0.038), point('sight', 0.0, 0, 0.0625)]
     return gun('heavy', P), pts
 
 
