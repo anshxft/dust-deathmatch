@@ -68,6 +68,13 @@ const UPPER_CLIPS = ['rifleAim', 'rifleAimUp', 'rifleAimDown', 'rifleLow', 'hitC
 const LOWER_CLIPS = ['idle', 'shoot', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk']
 const noRay = () => {}
 
+// off-screen bots are not drawn (their skinned meshes can't be culled by three itself); belt and vest only up close
+const BODY_RADIUS = 2 // covers the body, the gun and a fallen body
+const GEAR_DIST = 25
+const viewFrustum = new THREE.Frustum()
+const viewMatrix = new THREE.Matrix4()
+const bodySphere = new THREE.Sphere(new THREE.Vector3(), BODY_RADIUS)
+
 /** Animated cowboy for one bot. Purely cosmetic: never raycast, the hitbox meshes in Bot stay the truth. */
 export function BotModel({ look, color }: { look: RefObject<BotLook>; color: string }) {
   const gltf = useGLTF('/models/cowboy.glb')
@@ -80,7 +87,7 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   // most bots carry the assault rifle, every third an SMG (both automatic, matching how bots fire)
   const gunKind: BotGunKind = seed % 3 === 0 ? 'smg' : 'rifle'
   const gunModel = useGLTF(botGunUrl(gunKind))
-  const { root, mixer, actions, mats, botGun, arms, spine } = useMemo(() => {
+  const { root, mixer, actions, mats, botGun, arms, spine, gear } = useMemo(() => {
     const root = cloneSkinned(gltf.scene)
     root.scale.setScalar(MODEL_SCALE)
     const mats: THREE.MeshStandardMaterial[] = []
@@ -101,9 +108,10 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     const head = root.getObjectByName('Head')
     if (head) head.add(makeHelmet(color))
     const pelvis = root.getObjectByName('pelvis')
-    if (pelvis) pelvis.add(makeGunBelt())
+    const gear: THREE.Object3D[] = [] // small bits nobody can make out from far away
+    if (pelvis) gear.push(makeGunBelt()), pelvis.add(gear[gear.length - 1])
     const chest = root.getObjectByName('spine_03')
-    if (chest) chest.add(makePlateCarrier())
+    if (chest) gear.push(makePlateCarrier()), chest.add(gear[gear.length - 1])
     const arm = root.getObjectByName('upperarm_l')
     if (arm) arm.add(makeArmband(color))
     const botGun = makeBotGun(gunModel.scene, gunKind, FLASH_TEX)
@@ -132,7 +140,7 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     }
     for (const n of ['hitChestUpper', 'hitHeadUpper']) if (actions[n]) actions[n].timeScale = 1.4
     const spine = [root.getObjectByName('spine_02') ?? undefined, root.getObjectByName('spine_03') ?? undefined]
-    return { root, mixer, actions, mats, botGun, arms, spine }
+    return { root, mixer, actions, mats, botGun, arms, spine, gear }
   }, [gltf, extra, rifle, gunModel, gunKind, color, seed])
 
   /** current blend weight of every action that is fading in, playing or fading out */
@@ -156,9 +164,18 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     [mixer],
   )
 
-  useFrame((_, dt) => {
+  useFrame(({ camera }, dt) => {
     const l = look.current
     if (!l) return
+    const body = holder.current
+    if (body) {
+      // bullets use the separate hitboxes and bones still update while hidden, so this only skips drawing
+      body.getWorldPosition(bodySphere.center).y += 0.9
+      viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+      body.visible = viewFrustum.intersectsSphere(bodySphere)
+      const near = camera.position.distanceTo(bodySphere.center) < GEAR_DIST
+      for (const g of gear) g.visible = near
+    }
     clock.current += dt
     // what should be playing, as target weights: legs + an upper-body layer while aiming or reloading,
     // a short flinch on top when hit; every weight then eases toward its target so nothing pops

@@ -79,6 +79,8 @@ function Model({ kind }: { kind: PickupKind }) {
   }
 }
 
+const PICKUP_DRAW_DIST = 40
+
 /** Medkits, bandages, inhalers, armor and helmets lying around town; walk over one to take it if it helps. */
 export function Pickups({ player }: { player: RefObject<PlayerHandle | null> }) {
   const items = useRef<Array<THREE.Group | null>>([])
@@ -91,7 +93,8 @@ export function Pickups({ player }: { player: RefObject<PlayerHandle | null> }) 
       const g = items.current[i]
       if (!g) return
       const up = t >= backAt.current[i]
-      g.visible = up
+      // far pickups are a few pixels but several draw calls each
+      g.visible = up && state.camera.position.distanceTo(g.position) < PICKUP_DRAW_DIST
       if (!up) return
       const model = g.children[1]
       model.position.y = 0.35 + Math.sin(t * 2 + i) * 0.06
