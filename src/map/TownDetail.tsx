@@ -69,8 +69,6 @@ const KIT_MESH: Record<KitKind, string[]> = {
   lamppost: ['lamppost_wood', 'lamppost_iron'],
   lantern: ['lantern_frame', 'lantern_glass'],
   well: ['well_stone', 'well_wood', 'well_roof', 'well_iron'],
-  xbrace: ['xbrace'],
-  derrick: ['derrick', 'derrick_rope'],
   mineset: ['mine_set'],
   rail: ['rail_ties', 'rail_iron'],
   minecart: ['minecart_wood', 'minecart_iron', 'minecart_ore'],
@@ -90,7 +88,7 @@ const KIT_MESH: Record<KitKind, string[]> = {
   boxcar: ['boxcar_body', 'boxcar_iron', 'boxcar_roof', 'boxcar_walk'],
 }
 /** Kinds that cast shadows (small trim never shows one at range). */
-const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'xbrace', 'derrick', 'mineset', 'minecart', 'balustrade', 'barn', 'haybale', 'vault', 'headstone', 'deadtree', 'windmill', 'boxcar'])
+const SHADOWED = new Set<KitKind>(['cornice', 'door', 'chimney', 'crate', 'trough', 'lamppost', 'well', 'mineset', 'minecart', 'balustrade', 'barn', 'haybale', 'vault', 'headstone', 'deadtree', 'windmill', 'boxcar'])
 const tintOf = (c: string) => '#' + new THREE.Color(c).lerp(new THREE.Color('#ffffff'), 0.55).getHexString()
 
 /** Every kit piece of the town: one instanced draw per mesh, painted like the trim it replaced. */
@@ -144,9 +142,6 @@ function KitSet({ pieces }: { pieces: KitPiece[] }) {
       well_stone: stone,
       well_roof: roofWood,
       well_iron: iron,
-      xbrace: lumber,
-      derrick: lumber,
-      derrick_rope: iron,
       barn_walls: barnRed,
       barn_trim: cream,
       barn_roof: shingles,
