@@ -27,7 +27,9 @@ import { TouchControls } from './ui/TouchControls'
 import { WorldWarmup } from './game/WorldWarmup'
 import { isWorldReady } from './game/worldReady'
 import { Grenades } from './weapons/Grenades'
+import { Bench } from './ui/Bench'
 
+const BENCH = new URLSearchParams(window.location.search).has('bench')
 const PLAYER_SPAWN_INDEX = 1
 const SPAWN = TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
 const SAVED_QUALITY = getSettings().quality
@@ -105,18 +107,20 @@ export default function App() {
   const [level, setLevel] = useState<Quality>(QUALITY_LEVEL)
   const lower = STEP_DOWN[level]
   setRenderBudget(level) // draw distance and haze for this level (a plain store, read by the frame loop)
+  const [fx, setFx] = useState(true) // only the ?bench self-test ever turns effects off
   return (
     <div className="relative h-full w-full">
     <Canvas shadows dpr={QUALITY[level].dpr} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.AgXToneMapping }}>
       {/* on every setting but an explicit 'low': a choice of 'high' on a PC that can't hold it would just lag */}
-      {SAVED_QUALITY !== 'low' && lower && (
+      {BENCH && <Bench setFx={setFx} />}
+      {!BENCH && SAVED_QUALITY !== 'low' && lower && (
         // keyed by level: each step gets a fresh measurement before it may step down again
         // high steps down below 55 fps or on stutter; medium only below 30 (low is a last resort)
         <FrameRateGuard key={level} onSlow={() => setLevel(lower)} minFps={STEP_DOWN_BELOW[level]} hitches={level === 'high'} />
       )}
       {import.meta.env.DEV && <DevProbe />}
       <PerfProbe quality={level} />
-      <Atmosphere quality={level} shadowQuality={QUALITY_LEVEL} />
+      <Atmosphere quality={level} shadowQuality={QUALITY_LEVEL} fx={fx} />
       <Suspense fallback={null}>
         <Physics timeStep="vary">
           <TownMap />

@@ -556,7 +556,7 @@ function PostFx({ mode }: { mode: 'full' | 'lite' | 'grade' }) {
 }
 
 /** `shadowQuality` stays at the start-up level: the shadow map is rendered once, so resizing it later would blank it. */
-export function Atmosphere({ quality, shadowQuality = quality }: { quality: Quality; shadowQuality?: Quality }) {
+export function Atmosphere({ quality, shadowQuality = quality, fx = true }: { quality: Quality; shadowQuality?: Quality; fx?: boolean }) {
   const q = QUALITY[quality]
   return (
     <>
@@ -573,7 +573,7 @@ export function Atmosphere({ quality, shadowQuality = quality }: { quality: Qual
       <DustGust />
       <Tumbleweeds count={q.tumbleweeds} />
       <Vultures />
-      <PostFx mode={q.postFx} />
+      {fx && <PostFx mode={q.postFx} />}
     </>
   )
 }
