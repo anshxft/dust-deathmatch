@@ -65,8 +65,6 @@ type GunPoints = { grip: V3; support: V3; muzzle: V3; sight: V3 }
 const POINTS: Partial<Record<ModelKey, GunPoints>> = {}
 /** The hinged barrel node of break-open guns ('break' in the GLB, origin on the hinge pin). */
 const BREAKS: Partial<Record<ModelKey, THREE.Object3D>> = {}
-/** Butt stock ('stock' in the GLB): hidden while aiming, or its end plate fills the bottom of the screen. */
-const STOCKS: Partial<Record<ModelKey, THREE.Object3D>> = {}
 /** Detachable box magazine ('mag' in the GLB) and where it sits when seated. */
 const MAGS: Partial<Record<ModelKey, { node: THREE.Object3D; rest: THREE.Vector3 }>> = {}
 
@@ -115,7 +113,6 @@ function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: 
   // moving parts are looked up on the model that was actually mounted: dev mode builds the memo twice and drops one
   useEffect(() => {
     BREAKS[modelKey] = obj.getObjectByName('break')
-    STOCKS[modelKey] = obj.getObjectByName('stock')
     const mag = obj.getObjectByName('mag')
     if (mag) MAGS[modelKey] = { node: mag, rest: mag.position.clone() }
   }, [obj, modelKey])
@@ -642,8 +639,6 @@ export function Weapon({ player }: Props) {
       vm.rotateZ(pose.rz)
       vm.rotateY(pose.ry)
       vm.translateY(pose.ty)
-      const stock = modelKey ? STOCKS[modelKey] : undefined
-      if (stock) stock.visible = a < 0.5
       const model = modelKey ? models.current[modelKey] : null
       const hand = model?.getObjectByName('supportHand')
       if (hand) {

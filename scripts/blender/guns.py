@@ -222,11 +222,10 @@ def merge(parts, name):
 
 def gun(name, parts):
     """Join each finish's parts into one mesh (one draw call per finish). A detachable box magazine ('mag', pulled out
-    on reload) and a butt stock ('stock', hidden while aiming) are joined separately so the game can move or hide them."""
+    on reload) is joined separately so the game can move it."""
     mags = [p for p in parts if is_mag(p)]
-    stocks = [p for p in parts if p.name.startswith('stock')]
-    parts = [p for p in parts if not is_mag(p) and p not in stocks]
-    named = [merge(group, key) for group, key in ((mags, 'mag'), (stocks, 'stock')) if group]
+    parts = [p for p in parts if not is_mag(p)]
+    named = [merge(mags, 'mag')] if mags else []
     by = {}
     for p in parts:
         apply_all(p)
@@ -545,7 +544,7 @@ def shotgun():
         P.append(pin(f'rec_pin{x}', 0.0032, x, z, 0.038, 'LightMetal', segs=12))
     P.append(box('slide_release', -0.075, -0.06, -0.034, -0.026, 0.004, 'LightMetal', y=-0.0185, bevel=0.0008))
     P.append(turned('sling_mount', [(-0.004, 0.006), (0.004, 0.006)], 'Black2', 'Y', (0.48, 0, -0.033), 12))
-    pts = [point('grip', -0.094, 0, -0.075), point('support', 0.28, 0, -0.046), point('muzzle', 0.603, 0, 0.016), point('sight', 0.0, 0, 0.048)]
+    pts = [point('grip', -0.094, 0, -0.075), point('support', 0.28, 0, -0.046), point('muzzle', 0.603, 0, 0.016), point('sight', 0.0, 0, 0.076)]
     return gun('shotgun', P), pts
 
 
