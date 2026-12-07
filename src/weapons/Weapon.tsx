@@ -33,6 +33,8 @@ const VM_TAN = Math.tan((VIEWMODEL_FOV * Math.PI) / 360)
 const DECALS = 64
 const PUFFS = 24
 const MUZZLE_SEC = 0.05
+/** Camera-space shot origin when no gun is drawn (scoped in): a little below-right of the eye. */
+const NO_MUZZLE = new THREE.Vector3(0.12, -0.1, -0.5)
 const TRACERS = 12
 const TRACER_SEC = 0.06
 /** Viewmodel gun lengths (m). back: long guns sit this far toward the eye so the receiver fills the hands. */
@@ -265,6 +267,7 @@ export function Weapon({ player }: Props) {
   const muzzle = useRef(0)
   const viewmodel = useRef<THREE.Group>(null)
   const flash = useRef<THREE.Sprite>(null)
+  const muzzleCam = useRef(NO_MUZZLE.clone())
   const flashMap = useMemo(flashTexture, [])
   const reloadT = useRef(0)
   const nextDecal = useRef(0)
@@ -502,8 +505,7 @@ export function Weapon({ player }: Props) {
         sfx.play(gunId === 'rifle' ? 'shot' : gunId === 'double' ? 'shot_shotgun' : `shot_${gunId}`)
         sfx.play('tail')
         muzzle.current = MUZZLE_SEC
-        // tracer starts a little below-right of the eye, roughly at the muzzle
-        const muzzleWorld = eye.position.clone().add(new THREE.Vector3(0.12, -0.1, -0.5).applyQuaternion(camera.quaternion))
+        const muzzleWorld = muzzleCam.current.clone().applyQuaternion(camera.quaternion).add(eye.position)
         if (!scoped) muzzleSmoke(muzzleWorld.toArray() as Vec3, eye.direction.toArray() as Vec3)
         // spent case flicks out of the ejection port, to the right of the gun
         const rightDir = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
@@ -617,9 +619,10 @@ export function Weapon({ player }: Props) {
       vm.translateX(Math.sin(bobT.current) * bob)
       vm.translateY(-Math.abs(Math.cos(bobT.current)) * bob * 0.8)
       vm.rotateZ(Math.sin(bobT.current) * bob * 1.4)
-      vm.translateX(0.14 * (1 - a))
-      // aiming lowers the gun so the red dot (or the iron sights) lands on the screen centre
+      // aiming brings the gun in so the red dot (or the iron sights) lands on the screen centre. Sideways too: models
+      // are centred on their bounding box, so a gun with a handle on one side has its sight line off to the other
       const sight = modelKey ? POINTS[modelKey]?.sight : undefined
+      vm.translateX(THREE.MathUtils.lerp(0.14, sight ? -sight[0] : 0, a))
       const aimY = sight ? -sight[1] : -0.112
       // a handgun is short: at the long guns' height both hands sit below the screen and it seems to float
       const handgun = modelKey === 'pistol' || modelKey === 'heavy'
@@ -664,6 +667,20 @@ export function Weapon({ player }: Props) {
           const at = mg.node.parent.localToWorld(mg.rest.clone()).add(d.applyQuaternion(vm.quaternion).multiplyScalar(vmScale))
           mg.node.position.copy(mg.node.parent.worldToLocal(at))
         }
+      }
+      // where the drawn muzzle is, seen from the camera: next shot's tracer and smoke leave from there
+      const bore = modelKey ? POINTS[modelKey]?.muzzle : undefined
+      if (model && bore && !scoped) {
+        vm.updateMatrixWorld(true)
+        model.localToWorld(muzzleCam.current.set(...bore)).sub(camera.position).applyQuaternion(camera.quaternion.clone().invert())
+      } else muzzleCam.current.copy(NO_MUZZLE)
+      // recoil moves the gun in the very frame of the shot: pin each live tracer's tail to the muzzle as drawn now
+      const tail = muzzleCam.current.clone().applyQuaternion(camera.quaternion).add(camera.position)
+      for (const t of tracers) {
+        if (!t.line.visible) continue
+        const pos = t.line.geometry.attributes.position as THREE.BufferAttribute
+        pos.setXYZ(0, tail.x, tail.y, tail.z)
+        pos.needsUpdate = true
       }
       // realistic arms: both hands follow the (invisible) anchors, so reloads move the real hand too
       const update = armsApi.current
