@@ -32,11 +32,57 @@ export function AimDot() {
   return <div className="pointer-events-none absolute left-1/2 top-1/2 h-[4px] w-[4px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff4a3a] shadow-[0_0_3px_#000]" />
 }
 
-export function ScopeOverlay() {
+/** Window radius (vmin), how dark the world around it is, and the barrel's thickness: the world stays visible. */
+const OPTICS = {
+  sniper: { r: 40, dim: 0.5, ring: 2.6 },
+  '4x': { r: 34, dim: 0.38, ring: 2.4 },
+  '2x': { r: 29, dim: 0.18, ring: 1.6 },
+} as const
+
+function Reticle({ kind }: { kind: keyof typeof OPTICS }) {
+  if (kind === '2x') {
+    return (
+      <g fill="none" stroke="#ff4a3a" strokeWidth="0.5">
+        <circle r="7" />
+        <path d="M0 -10V-7M0 7V10M-10 0H-7M7 0H10" />
+        <circle r="0.8" fill="#ff4a3a" stroke="none" />
+      </g>
+    )
+  }
+  if (kind === '4x') {
+    return (
+      <g fill="none">
+        <path d="M-50 0H-14M14 0H50M0 50V22" stroke="#111" strokeWidth="1.2" />
+        <path d="M0 4V22M-3 8H3M-2.2 13H2.2M-1.5 18H1.5M-14 0H-6M6 0H14" stroke="#111" strokeWidth="0.35" />
+        <path d="M-3.2 3.8L0 0L3.2 3.8" stroke="#ff4a3a" strokeWidth="0.8" />
+      </g>
+    )
+  }
   return (
-    <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(circle at center, transparent 0 33vmin, #000 33.3vmin)' }}>
-      <div className="absolute left-1/2 top-0 h-full w-px -translate-x-1/2 bg-black/80" />
-      <div className="absolute left-0 top-1/2 h-px w-full -translate-y-1/2 bg-black/80" />
+    <g fill="none" stroke="#0a0a0a">
+      <path d="M-50 0H-18M18 0H50M0 18V50M0 -50V-18" strokeWidth="1.1" />
+      <path d="M-18 0H18M0 -18V18" strokeWidth="0.22" />
+      {[-12, -8, -4, 4, 8, 12].map((t) => (
+        <path key={t} d={`M${t} -1V1M-1 ${t}H1`} strokeWidth="0.25" />
+      ))}
+      <circle r="0.55" fill="#ff4a3a" stroke="none" />
+    </g>
+  )
+}
+
+/** Looking through a scope: its black barrel as a ring, glass inside, the town still there (dimmed) around it. */
+export function ScopeOverlay({ kind }: { kind: keyof typeof OPTICS }) {
+  const { r, dim, ring } = OPTICS[kind]
+  const v = (n: number) => `${n}vmin`
+  const stops = [
+    `transparent ${v(r * 0.82)}`, `rgba(0,0,0,0.45) ${v(r)}`, `#08080a ${v(r + 0.1)}`, `#2b2b30 ${v(r + ring * 0.4)}`,
+    `#0b0b0d ${v(r + ring)}`, `rgba(0,0,0,${dim}) ${v(r + ring + 0.2)}`,
+  ]
+  return (
+    <div className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(circle at center, ${stops.join(', ')})` }}>
+      <svg className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" style={{ width: v(r * 2), height: v(r * 2) }} viewBox="-50 -50 100 100">
+        <Reticle kind={kind} />
+      </svg>
     </div>
   )
 }
@@ -303,7 +349,7 @@ export function Hud() {
   const flashMs = useHud((s) => s.flashMs)
   return (
     <>
-      {scoped ? <ScopeOverlay /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
+      {scoped ? <ScopeOverlay kind={scoped} /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
       <WeaponBar active={slot} name={gunName} slots={slotNames} />
       <HealthBar hp={hp} helmet={helmet} />
       <PickupToast pickup={pickup} />

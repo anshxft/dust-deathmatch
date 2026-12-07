@@ -18,6 +18,8 @@ import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState 
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
 import { DEFAULT_GUNS, DRAW_SEC, grantGun, GRENADE_KINDS, GRENADE_SLOT, GUN_SLOT, GUNS, isEmptySlot, KNIFE_SLOT, restoreGuns, slotAfterDrop, wheelStep, type GunId } from './loadout'
 import { addDrop, nearestDrop, removeDrop } from '../game/droppedGuns'
+import { mountScope, SCOPE_URL } from '../game/scopeMesh'
+import { addScopeDrop, nearestScope, removeScopeDrop, SCOPE_FITS, SCOPE_FOV, SCOPE_KINDS, scopeTarget, type Attached, type ScopeKind } from '../game/scopes'
 import { getChain } from '../chain/chainStore'
 import { isBackstab, KNIFE, KNIFE_RANGE_M, knifeDamage, type KnifeAttack } from './knife'
 import { arsenal, NADE_NAMES, refillGrenades } from './arsenal'
@@ -61,6 +63,13 @@ const HIP_PITCH = 0.03
 const MODEL_KEYS = Object.keys(GUN_MODELS) as ModelKey[]
 const allGuns = () => Object.fromEntries(Object.values(GUNS).map((g) => [g.id, initGun(g.spec)])) as Record<GunId, GunState>
 
+/** Why a scope on the floor cannot be used right now. */
+function scopeHint(kind: ScopeKind, carried: ReadonlyArray<GunId | null>, attached: Attached): string {
+  if (carried.some((g) => g && attached[g] === kind)) return 'already fitted'
+  const takes = (Object.keys(SCOPE_FITS) as GunId[]).filter((g) => SCOPE_FITS[g].includes(kind))
+  return `only fits ${takes.map((g) => GUNS[g].name).join(' / ')}`
+}
+
 type V3 = [number, number, number]
 type GunPoints = { grip: V3; support: V3; muzzle: V3; sight: V3 }
 /** guns.py's pt_* points (grip, support hand, muzzle, sight line) in each gun group's space, read when the model loads. */
@@ -87,6 +96,8 @@ const BULK: Record<ModelKey, [number, number]> = {
 
 function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: ModelKey }) {
   const { scene } = useGLTF(url)
+  const two = useGLTF(SCOPE_URL['2x']).scene
+  const four = useGLTF(SCOPE_URL['4x']).scene
   const { obj, pts } = useMemo(() => {
     const g = scene.clone()
     g.rotation.y = Math.PI / 2 // models point along +X
@@ -96,6 +107,11 @@ function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: 
     const size = box.getSize(new THREE.Vector3())
     g.position.sub(box.getCenter(new THREE.Vector3()))
     const scale = len / Math.max(size.x, size.y, size.z)
+    // every scope this gun takes is clamped on hidden; the frame loop shows the attached one
+    if (modelKey !== 'knife') for (const kind of SCOPE_FITS[modelKey]) {
+      const att = mountScope(g, modelKey, kind, kind === '2x' ? two : four)
+      if (att) att.visible = false
+    }
     dressGun(g, scale)
     const [bx, by] = BULK[modelKey]
     holder.scale.set(scale * bx, scale * by, scale)
@@ -111,7 +127,7 @@ function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: 
       ;(o as THREE.Mesh).raycast = () => {}
     })
     return { obj: holder, pts: p }
-  }, [scene, len, modelKey])
+  }, [scene, two, four, len, modelKey])
   // moving parts are looked up on the model that was actually mounted: dev mode builds the memo twice and drops one
   useEffect(() => {
     BREAKS[modelKey] = obj.getObjectByName('break')
@@ -230,7 +246,8 @@ function flashTexture(): THREE.CanvasTexture {
 }
 
 type Spark = { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
-type Tracer = { line: THREE.Line; life: number }
+/** own: fired by the player. The pool is shared with the bots' shots. */
+type Tracer = { line: THREE.Line; life: number; own: boolean }
 
 type Puff = { mesh: THREE.Sprite; life: number }
 
@@ -268,6 +285,7 @@ export function Weapon({ player }: Props) {
   const viewmodel = useRef<THREE.Group>(null)
   const flash = useRef<THREE.Sprite>(null)
   const muzzleCam = useRef(NO_MUZZLE.clone())
+  const attached = useRef<Attached>({})
   const flashMap = useMemo(flashTexture, [])
   const reloadT = useRef(0)
   const nextDecal = useRef(0)
@@ -328,7 +346,7 @@ export function Weapon({ player }: Props) {
         line.frustumCulled = false
         line.visible = false
         line.layers.set(FX_LAYER)
-        return { line, life: 0 }
+        return { line, life: 0, own: false }
       }),
     [],
   )
@@ -350,6 +368,7 @@ export function Weapon({ player }: Props) {
     const offGrant = registerGrant((id) => {
       slotGuns.current = grantGun(slotGuns.current, id)
       guns.current = { ...guns.current, [id]: initGun(GUNS[id].spec) }
+      attached.current = { ...attached.current, [id]: undefined }
     })
     return () => {
       offRefill()
@@ -393,7 +412,7 @@ export function Weapon({ player }: Props) {
     }
   }
 
-  const spawnTracer = (from: THREE.Vector3, to: THREE.Vector3) => {
+  const spawnTracer = (from: THREE.Vector3, to: THREE.Vector3, own = false) => {
     const t = tracers[nextTracer.current]
     nextTracer.current = (nextTracer.current + 1) % TRACERS
     const pos = t.line.geometry.attributes.position as THREE.BufferAttribute
@@ -401,6 +420,7 @@ export function Weapon({ player }: Props) {
     pos.setXYZ(1, to.x, to.y, to.z)
     pos.needsUpdate = true
     t.life = TRACER_SEC
+    t.own = own
     t.line.visible = true
   }
   const tracerRef = useRef(spawnTracer)
@@ -428,7 +448,7 @@ export function Weapon({ player }: Props) {
     if (inp.cycleNade && !prevCycle.current) sel = { slot: GRENADE_SLOT, nade: sel.slot === GRENADE_SLOT ? (sel.nade + 1) % GRENADE_KINDS.length : sel.nade }
     prevCycle.current = inp.cycleNade
 
-    // X drops the gun in hand; F picks up the gun at your feet (a crate in reach wins, it uses F too)
+    // X drops the gun in hand. F does one thing per press: a crate in reach wins, then a gun at your feet, then a scope
     const held = slot.current < GRENADE_SLOT ? slotGuns.current[slot.current] : null
     const alive = !dead && !isMatchOver()
     const feet = pl.getFeet()
@@ -438,26 +458,41 @@ export function Weapon({ player }: Props) {
       const world = scene.getObjectByName('world')
       const wall = world ? castShot(eye.position, ahead, [world], DROP_AHEAD + 0.3, 'player') : null
       const reach = wall ? Math.max(0, wall.distance - 0.3) : DROP_AHEAD
-      addDrop(held, guns.current[held].ammo, [feet.x + ahead.x * reach, feet.y, feet.z + ahead.z * reach])
+      addDrop(held, guns.current[held].ammo, [feet.x + ahead.x * reach, feet.y, feet.z + ahead.z * reach], attached.current[held])
+      attached.current = { ...attached.current, [held]: undefined }
       slotGuns.current = slotGuns.current.map((g, i) => (i === slot.current ? null : g))
       sel = { slot: slotAfterDrop(slotGuns.current), nade: sel.nade }
       sfx.play('switch')
     }
     prevDrop.current = inp.drop
     const near = alive ? nearestDrop(feet) : null
-    if (inp.interact && !prevUse.current && near && getChain().nearCrate === null) {
-      const to = GUN_SLOT[near.gun]
-      const old = slotGuns.current[to]
-      removeDrop(near.key)
-      if (old) addDrop(old, guns.current[old].ammo, near.pos)
-      slotGuns.current = grantGun(slotGuns.current, near.gun)
-      guns.current = { ...guns.current, [near.gun]: { ...initGun(GUNS[near.gun].spec), ammo: near.ammo } }
-      sel = { slot: to, nade: sel.nade }
-      drawLeft.current = DRAW_SEC // also when the new gun lands in the slot already in hand
-      sfx.play('switch')
+    const loose = alive && !near ? nearestScope(feet) : null
+    const target = loose ? scopeTarget(loose.kind, held, slotGuns.current, attached.current) : null
+    if (inp.interact && !prevUse.current && getChain().nearCrate === null) {
+      if (near) {
+        const to = GUN_SLOT[near.gun]
+        const old = slotGuns.current[to]
+        removeDrop(near.key)
+        if (old) addDrop(old, guns.current[old].ammo, near.pos, attached.current[old])
+        slotGuns.current = grantGun(slotGuns.current, near.gun)
+        guns.current = { ...guns.current, [near.gun]: { ...initGun(GUNS[near.gun].spec), ammo: near.ammo } }
+        attached.current = { ...attached.current, [near.gun]: near.scope }
+        sel = { slot: to, nade: sel.nade }
+        drawLeft.current = DRAW_SEC // also when the new gun lands in the slot already in hand
+        sfx.play('switch')
+      } else if (loose && target) {
+        removeScopeDrop(loose.key)
+        const old = attached.current[target]
+        if (old) addScopeDrop(old, loose.pos) // swapping: the other scope stays on the floor
+        attached.current = { ...attached.current, [target]: loose.kind }
+        sfx.play('switch')
+      }
     }
     prevUse.current = inp.interact
-    setHud({ nearGun: near ? GUNS[near.gun].name : null })
+    setHud({
+      useText: near ? `pick up ${GUNS[near.gun].name}` : loose && target ? `fit the ${loose.kind} scope on your ${GUNS[target].name}` : null,
+      useHint: loose && !target ? `${loose.kind} scope: ${scopeHint(loose.kind, slotGuns.current, attached.current)}` : null,
+    })
 
     if (sel.slot !== slot.current) {
       const oldGun = slot.current < GRENADE_SLOT ? slotGuns.current[slot.current] : null
@@ -482,7 +517,7 @@ export function Weapon({ player }: Props) {
       sfx.play(res === 'kill' ? 'kill' : head ? 'headshot' : 'hit')
       setHud({ hit: { kind: res === 'kill' ? 'kill' : head ? 'head' : 'body', at: performance.now() } })
     }
-    let scoped = false
+    let scoped: 'sniper' | ScopeKind | null = null
     let spread = 0
     let reloading = false
 
@@ -493,7 +528,8 @@ export function Weapon({ player }: Props) {
       guns.current[gunId] = state
       reloading = state.reloadLeft > 0
       spread = spreadFor(spec, pl.getSpeed(), pl.isOnGround(), pl.isCrouching() || pl.isProne(), pl.isWalking()) * (aiming ? spec.aimSpreadMult : 1)
-      scoped = gunId === 'sniper' && aimBlend.current > 0.7
+      const optic = gunId === 'sniper' ? 'sniper' : (attached.current[gunId] ?? null)
+      scoped = aimBlend.current > 0.7 ? optic : null
       for (let s = 0; s < shots; s += 1) {
         const [ky, kp] = recoilAt(spec, before.shotIndex + s)
         pl.addLookKick(ky * RECOIL_SCALE, kp * RECOIL_SCALE)
@@ -514,7 +550,7 @@ export function Weapon({ player }: Props) {
         for (let p = 0; p < (spec.pellets ?? 1); p += 1) {
           const dir = applySpread(eye.direction, spread, Math.random)
           const hit = castShot(eye.position, dir, world, 300, 'player', MAX_PIERCES)
-          if (p < 3) spawnTracer(muzzleWorld, hit ? hit.point : eye.position.clone().addScaledVector(dir, 120))
+          if (p < 3) spawnTracer(muzzleWorld, hit ? hit.point : eye.position.clone().addScaledVector(dir, 120), true)
           if (!hit) continue
           spawnImpact(hit.point, hit.normal, hit.targetId !== null, hit.surface)
           if (!hit.targetId) continue
@@ -528,7 +564,8 @@ export function Weapon({ player }: Props) {
         pl.addLookKick(-punch.current.y * k, -punch.current.p * k)
         punch.current = { y: punch.current.y * (1 - k), p: punch.current.p * (1 - k) }
       }
-      setHud({ ammo: state.ammo, mag: spec.magSize, aimFov: spec.aimFov, gunName: GUNS[gunId].name })
+      const scope = attached.current[gunId]
+      setHud({ ammo: state.ammo, mag: spec.magSize, aimFov: scope ? SCOPE_FOV[scope] : spec.aimFov, gunName: scope ? `${GUNS[gunId].name} · ${scope}` : GUNS[gunId].name })
     } else if (slot.current === KNIFE_SLOT) {
       knifeCd.current = Math.max(0, knifeCd.current - dt)
       const pressed: KnifeAttack | null = inp.fire && !prevKnife.current.fire ? 'slash' : inp.aim && !prevKnife.current.aim ? 'stab' : null
@@ -643,6 +680,12 @@ export function Weapon({ player }: Props) {
       vm.rotateY(pose.ry)
       vm.translateY(pose.ty)
       const model = modelKey ? models.current[modelKey] : null
+      if (model && gunId) {
+        for (const kind of SCOPE_KINDS) {
+          const att = model.getObjectByName(`att_${kind}`)
+          if (att) att.visible = attached.current[gunId] === kind
+        }
+      }
       const hand = model?.getObjectByName('supportHand')
       if (hand) {
         hand.position.set(...pose.hand)
@@ -674,10 +717,10 @@ export function Weapon({ player }: Props) {
         vm.updateMatrixWorld(true)
         model.localToWorld(muzzleCam.current.set(...bore)).sub(camera.position).applyQuaternion(camera.quaternion.clone().invert())
       } else muzzleCam.current.copy(NO_MUZZLE)
-      // recoil moves the gun in the very frame of the shot: pin each live tracer's tail to the muzzle as drawn now
+      // recoil moves the gun in the very frame of the shot: pin the tail of each of our live tracers to the muzzle as drawn now
       const tail = muzzleCam.current.clone().applyQuaternion(camera.quaternion).add(camera.position)
       for (const t of tracers) {
-        if (!t.line.visible) continue
+        if (!t.own || !t.line.visible) continue
         const pos = t.line.geometry.attributes.position as THREE.BufferAttribute
         pos.setXYZ(0, tail.x, tail.y, tail.z)
         pos.needsUpdate = true

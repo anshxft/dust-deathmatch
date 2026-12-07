@@ -69,7 +69,7 @@ export function TouchControls() {
   const [playing, setPlaying] = useState(isTouchPlaying())
   // the open-crate hand only shows when a crate is in reach
   const nearCrate = useChain((s) => s.nearCrate) !== null
-  const nearGun = useHud((s) => s.nearGun) !== null
+  const canUse = useHud((s) => s.useText) !== null
   const holdingGun = useHud((s) => s.slot < 3)
   const [stick, setStick] = useState<Stick | null>(null)
   const [, setOrientation] = useState(0)
@@ -345,7 +345,7 @@ export function TouchControls() {
         </div>
       )}
       {btn('reload', 'h-11 w-11', 'Reload', ICONS.reload, hold('reload'))}
-      {(nearCrate || nearGun) && btn('use', 'h-14 w-14 animate-pulse border-[#ffd27a] bg-[#d4913f]/45', nearCrate ? 'Open crate' : 'Pick up gun', ICONS.use, hold('interact'))}
+      {(nearCrate || canUse) && btn('use', 'h-14 w-14 animate-pulse border-[#ffd27a] bg-[#d4913f]/45', nearCrate ? 'Open crate' : 'Use', ICONS.use, hold('interact'))}
       {holdingGun && btn('drop', 'h-10 w-10', 'Drop gun', ICONS.drop, hold('drop'))}
       {btn('pause', 'h-10 w-10', 'Pause', ICONS.pause, {
         onPointerDown: (e: RPointerEvent<HTMLButtonElement>) => {

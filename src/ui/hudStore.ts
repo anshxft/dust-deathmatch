@@ -10,13 +10,16 @@ export type HudState = {
   spread: number
   speed: number
   aiming: boolean
-  scoped: boolean
+  /** looking through an optic: which one */
+  scoped: 'sniper' | '2x' | '4x' | null
   aimFov: number
   gunName: string
   slot: number
   slotNames: string[]
   /** name of the gun within reach on the ground, or null */
-  nearGun: string | null
+  /** what F would do here (shown after "Press F to"), and why it can do nothing */
+  useText: string | null
+  useHint: string | null
   /** performance.now() until which the screen is whited out, and the flash length in ms */
   flashUntil: number
   flashMs: number
@@ -35,7 +38,7 @@ export type HudState = {
   killcam: Killcam | null
 }
 
-let state: HudState = { ammo: 45, mag: 45, reloading: false, spread: 0, speed: 0, aiming: false, scoped: false, aimFov: 50, gunName: 'Rifle', slot: 0, slotNames: ['Rifle', 'Pistol', 'Sniper', 'Smoke', 'Knife'], nearGun: null, flashUntil: 0, flashMs: 1, hp: 100, helmet: false, pickup: null, dead: false, respawnIn: 0, hurtAt: 0, hurtDir: null, protectedUntil: 0, killedBy: null, hit: null, killcam: null }
+let state: HudState = { ammo: 45, mag: 45, reloading: false, spread: 0, speed: 0, aiming: false, scoped: null, aimFov: 50, gunName: 'Rifle', slot: 0, slotNames: ['Rifle', 'Pistol', 'Sniper', 'Smoke', 'Knife'], useText: null, useHint: null, flashUntil: 0, flashMs: 1, hp: 100, helmet: false, pickup: null, dead: false, respawnIn: 0, hurtAt: 0, hurtDir: null, protectedUntil: 0, killedBy: null, hit: null, killcam: null }
 const listeners = new Set<() => void>()
 
 export function setHud(patch: Partial<HudState>): void {

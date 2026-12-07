@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { GUNS, type GunId } from '../weapons/loadout'
+import type { ScopeKind } from './scopes'
 
 /** Guns lying on the ground: dropped by the player, left by dead bots, or placed around town at the start. */
-export type Drop = { key: number; gun: GunId; ammo: number; pos: [number, number, number] }
+export type Drop = { key: number; gun: GunId; ammo: number; pos: [number, number, number]; scope?: ScopeKind }
 
 /** ponytail: one flat cap, oldest goes first (a long match would otherwise pile up bot rifles) */
 export const DROP_CAP = 12
@@ -20,7 +21,7 @@ export const STARTING_DROPS: ReadonlyArray<[GunId, number, number]> = [
 ]
 
 let nextKey = 0
-const make = (gun: GunId, ammo: number, pos: Drop['pos']): Drop => ({ key: (nextKey += 1), gun, ammo, pos })
+const make = (gun: GunId, ammo: number, pos: Drop['pos'], scope?: ScopeKind): Drop => ({ key: (nextKey += 1), gun, ammo, pos, scope })
 const starting = () => STARTING_DROPS.map(([gun, x, z]) => make(gun, GUNS[gun].spec.magSize, [x, 0, z]))
 
 let drops: readonly Drop[] = starting()
@@ -34,8 +35,8 @@ export function getDrops(): readonly Drop[] {
   return drops
 }
 
-export function addDrop(gun: GunId, ammo: number, pos: Drop['pos']): void {
-  set([...drops, make(gun, ammo, pos)].slice(-DROP_CAP))
+export function addDrop(gun: GunId, ammo: number, pos: Drop['pos'], scope?: ScopeKind): void {
+  set([...drops, make(gun, ammo, pos, scope)].slice(-DROP_CAP))
 }
 
 export function removeDrop(key: number): void {
@@ -46,11 +47,11 @@ export function resetDrops(): void {
   set(starting())
 }
 
-/** The closest gun within reach of the player's feet. */
-export function nearestDrop(feet: { x: number; y: number; z: number }): Drop | null {
-  let best: Drop | null = null
+/** The closest thing lying within reach of the player's feet. */
+export function nearestOf<T extends { pos: Drop['pos'] }>(items: readonly T[], feet: { x: number; y: number; z: number }): T | null {
+  let best: T | null = null
   let bestDist = PICK_REACH
-  for (const d of drops) {
+  for (const d of items) {
     if (Math.abs(feet.y - d.pos[1]) > PICK_HEIGHT) continue
     const dist = Math.hypot(feet.x - d.pos[0], feet.z - d.pos[2])
     if (dist <= bestDist) {
@@ -60,6 +61,8 @@ export function nearestDrop(feet: { x: number; y: number; z: number }): Drop | n
   }
   return best
 }
+
+export const nearestDrop = (feet: { x: number; y: number; z: number }): Drop | null => nearestOf(drops, feet)
 
 export function useDrops(): readonly Drop[] {
   return useSyncExternalStore(

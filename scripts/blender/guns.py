@@ -677,7 +677,35 @@ def double():
     return objs + [brk], pts
 
 
+def optic(name, length, r_eye, r_tube, r_obj, axis):
+    """A clamp-on scope: origin on the rail under its middle, pointing +X. Eyepiece, tube, objective bell, glass at
+    both ends, elevation and windage turrets, two clamp feet."""
+    P = []
+    h = length / 2
+    P.append(turned('body', [(0, r_eye - 0.003), (0, r_eye), (length * 0.18, r_eye), (length * 0.26, r_tube), (length * 0.66, r_tube),
+                             (length * 0.8, r_obj), (length, r_obj), (length, r_obj - 0.003)], 'Black', 'X', (-h, 0, axis), 28))
+    for gx, gr, tag in ((-h + 0.001, r_eye - 0.003, 'eye'), (h - 0.003, r_obj - 0.003, 'obj')):
+        P.append(turned(f'glass_{tag}', [(0, 0.0), (0, gr), (0.002, gr), (0.002, 0.0)], 'Glass', 'X', (gx, 0, axis), 28))
+    P.append(turned('turret_top', [(0, 0.009), (0.013, 0.009), (0.015, 0.0)], 'DarkMetal', 'Z', (-0.004, 0, axis + r_tube - 0.002), 18))
+    P.append(turned('turret_side', [(0, 0.008), (0.012, 0.008), (0.014, 0.0)], 'DarkMetal', 'Y', (-0.004, -r_tube + 0.002, axis), 18))
+    P.append(box('clamp', -length * 0.24, length * 0.18, 0.0, 0.008, 0.026, 'DarkMetal', bevel=0.0015))
+    for k, x in enumerate((-length * 0.2, length * 0.1)):
+        P.append(box(f'foot{k}', x, x + 0.012, 0.006, axis - r_tube + 0.003, 0.014, 'DarkMetal', bevel=0.0012))
+    P.append(pin('clamp_screw', 0.004, 0.0, 0.004, 0.032, 'LightMetal'))
+    return gun(name, P), [point('sight', 0.0, 0, axis)]
+
+
+def scope2x():
+    return optic('scope2x', 0.1, 0.019, 0.015, 0.021, 0.032)
+
+
+def scope4x():
+    return optic('scope4x', 0.17, 0.019, 0.015, 0.027, 0.038)
+
+
 GUNS = {
+    'scope2x': (scope2x, 'scope2x'),
+    'scope4x': (scope4x, 'scope4x'),
     'rifle': (rifle, 'rifle'),
     'pistol': (revolver, 'revolver'),
     'sniper': (sniper, 'sniper'),
