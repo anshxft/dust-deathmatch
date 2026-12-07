@@ -8,9 +8,6 @@ const GROUPS = {
   cactus_a: [10, 11, 12],
   cactus_b: [13],
   cactus_c: [14, 15, 16, 17],
-  wagon_covered: [4, 22, 23, 24],
-  wagon_a: [19, 20, 21],
-  wagon_b: [25, 26, 27, 28],
   barrel: [9],
 }
 const io = new NodeIO()

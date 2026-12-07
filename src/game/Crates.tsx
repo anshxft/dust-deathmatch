@@ -1,6 +1,7 @@
-import { useRef, type RefObject } from 'react'
+import { useMemo, useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
 import { openCrate, setNearCrate, useChain, getChain, type CrateState } from '../chain/chainStore'
 import { LOOT } from '../chain/rules'
@@ -8,6 +9,8 @@ import { FX_LAYER } from '../weapons/hitscan'
 import { CRATE_SIZE, CRATE_SPOTS } from './crateSpots'
 
 const REACH = 2.3
+/** Strongbox with a domed lid hinged at the back (scripts/blender/props.py). */
+const MODEL = '/models/crate.glb'
 
 const GLOW_TEX = (() => {
   const c = document.createElement('canvas')
@@ -25,7 +28,16 @@ const GLOW_TEX = (() => {
 })()
 
 function Crate({ index, state }: { index: number; state: CrateState }) {
-  const lid = useRef<THREE.Mesh>(null)
+  const { scene } = useGLTF(MODEL)
+  const model = useMemo(() => {
+    const copy = scene.clone(true)
+    copy.traverse((o) => {
+      o.layers.set(FX_LAYER)
+      o.castShadow = o.receiveShadow = true
+    })
+    return copy
+  }, [scene])
+  const lid = useMemo(() => model.getObjectByName('lid'), [model])
   // a glowing billboard, not a point light: 12 real lights made every lit pixel in town pay for each crate
   const glow = useRef<THREE.Sprite>(null)
   const [x, y, z] = CRATE_SPOTS[index]
@@ -33,14 +45,11 @@ function Crate({ index, state }: { index: number; state: CrateState }) {
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime
-    if (lid.current) {
-      if (state.status === 'opening') {
-        lid.current.position.y = CRATE_SIZE + 0.04 + Math.abs(Math.sin(t * 18)) * 0.05
-        lid.current.rotation.x = 0
-      } else if (state.status === 'open') {
-        lid.current.rotation.x = Math.min(1.9, lid.current.rotation.x + 0.08)
-        lid.current.position.y = CRATE_SIZE + 0.2
-      }
+    if (lid) {
+      // rattles while the chain decides, then swings back on its hinge
+      if (state.status === 'opening') lid.rotation.x = -Math.abs(Math.sin(t * 18)) * 0.09
+      else if (state.status === 'open') lid.rotation.x = Math.max(-1.9, lid.rotation.x - 0.08)
+      else lid.rotation.x = 0
     }
     if (glow.current) {
       const base = state.status === 'closed' ? 0.6 + Math.sin(t * 2.5 + index) * 0.25 : state.status === 'opening' ? 2 + Math.sin(t * 20) : 3
@@ -51,23 +60,8 @@ function Crate({ index, state }: { index: number; state: CrateState }) {
 
   return (
     <group position={[x, y, z]} onUpdate={(g) => g.traverse((o) => o.layers.set(FX_LAYER))}>
-      <mesh position={[0, CRATE_SIZE / 2, 0]} castShadow>
-        <boxGeometry args={[CRATE_SIZE, CRATE_SIZE, CRATE_SIZE]} />
-        <meshStandardMaterial color="#7a5332" roughness={0.85} />
-      </mesh>
-      {/* iron bands */}
-      <mesh position={[0, CRATE_SIZE * 0.3, 0]}>
-        <boxGeometry args={[CRATE_SIZE + 0.02, 0.06, CRATE_SIZE + 0.02]} />
-        <meshStandardMaterial color="#3b3530" metalness={0.6} roughness={0.5} />
-      </mesh>
-      <mesh position={[0, CRATE_SIZE * 0.75, 0]}>
-        <boxGeometry args={[CRATE_SIZE + 0.02, 0.06, CRATE_SIZE + 0.02]} />
-        <meshStandardMaterial color="#3b3530" metalness={0.6} roughness={0.5} />
-      </mesh>
-      <mesh ref={lid} position={[0, CRATE_SIZE + 0.04, -CRATE_SIZE / 2]}>
-        <boxGeometry args={[CRATE_SIZE + 0.04, 0.08, CRATE_SIZE + 0.04]} />
-        <meshStandardMaterial color="#5e3e24" roughness={0.9} />
-      </mesh>
+      {/* its front faces the main street */}
+      <primitive object={model} rotation-y={x > 0 ? -Math.PI / 2 : Math.PI / 2} />
       {state.status !== 'closed' && (
         <mesh position={[0, CRATE_SIZE + 0.35, 0]}>
           <sphereGeometry args={[0.12, 12, 8]} />

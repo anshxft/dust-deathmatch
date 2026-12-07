@@ -300,14 +300,12 @@ function signTexture(text: string): THREE.CanvasTexture {
 }
 
 /** Two grime stamps side by side in one canvas: [0] dirt rising from the ground, [1] rain streaks. */
-/** Props cut from the CC0 "Old West Town" pack (scripts/extract-props.mjs). Feet at y=0, centred. */
+/** Cacti and barrel are cut from the CC0 "Old West Town" pack (scripts/extract-props.mjs); wagons are ours (scripts/blender/props.py). Feet at y=0, centred. */
 const CACTI = ['cactus_a', 'cactus_b', 'cactus_c'].map((n) => `/models/props/${n}.glb`)
 const WAGON_MODELS = ['wagon_covered', 'wagon_a', 'wagon_b'].map((n) => `/models/props/${n}.glb`)
 const BARREL_MODEL = '/models/props/barrel.glb'
 /** source barrel is 0.70 m tall */
 const BARREL_H = 0.7
-/** source wagons are ~1.5 x 3.1 m; our wagon colliders are 2 x 4 m */
-const WAGON_SCALE = 1.3
 
 type Placement = { pos: [number, number, number]; yaw: number; scale: number }
 
@@ -561,7 +559,7 @@ export function TownDetail() {
     () => TOWN_SOLIDS.filter((s) => s.color === CACTUS).map((c, i) => ({ pos: [c.pos[0], 0, c.pos[2]], yaw: (i * 2.39) % (Math.PI * 2), scale: 0.9 + (i % 4) * 0.08 })),
     [],
   )
-  const wagonsAt = useMemo<Placement[]>(() => WAGONS.map(({ x, z, alongX }) => ({ pos: [x, 0, z], yaw: alongX ? Math.PI / 2 : 0, scale: WAGON_SCALE })), [])
+  const wagonsAt = useMemo<Placement[]>(() => WAGONS.map(({ x, z, alongX }) => ({ pos: [x, 0, z], yaw: alongX ? Math.PI / 2 : 0, scale: 1 })), [])
 
   return (
     <group name="decor">
