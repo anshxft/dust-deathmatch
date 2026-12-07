@@ -4,6 +4,7 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import { HIDDEN, type Solid } from './building'
 import { CACTUS, TOWN_BARRIERS, TOWN_BOUNDS, TOWN_SOLIDS } from './town'
+import { roadAlpha } from './road'
 import { TownDetail, BARREL, isCrate, isTrough, isWagon, isWell } from './TownDetail'
 import { surfaceFor, useSurfaceMaterial } from './materials'
 import { isPenetrable } from '../weapons/wallbang'
@@ -57,9 +58,28 @@ export function ColorBatch({ color, solids, decor = false }: { color: string; so
   )
 }
 
+const ROAD_W = 16
+
+/** The ground's own sand texture (same world UVs, so the grain runs straight through) with a feathered alpha mask. */
+function useRoadMaterial(): THREE.MeshStandardMaterial {
+  const mat = useSurfaceMaterial('sand', '#b89670', 1)
+  return useMemo(() => {
+    const [w, h] = [64, 1024]
+    const data = new Uint8Array(w * h * 4)
+    for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) data.fill(Math.round(255 * roadAlpha(x / (w - 1), y / (h - 1))), (y * w + x) * 4, (y * w + x) * 4 + 4)
+    const mask = new THREE.DataTexture(data, w, h)
+    mask.magFilter = mask.minFilter = THREE.LinearFilter
+    mask.needsUpdate = true
+    mat.alphaMap = mask
+    mat.transparent = true
+    mat.depthWrite = false
+    return mat
+  }, [mat])
+}
+
 export function TownMap() {
   const sand = useSurfaceMaterial('sand', '#e8d2b0', 1)
-  const gravel = useSurfaceMaterial('gravel', '#d8c2a0', 1)
+  const road = useRoadMaterial()
   const batches = useMemo(() => {
     const byColor = new Map<string, Solid[]>()
     // barrels, cacti and wagons render as models in TownDetail; their box colliders stay
@@ -96,10 +116,10 @@ export function TownMap() {
       <mesh geometry={groundGeo} receiveShadow name="ground">
         <primitive object={sand} attach="material" />
       </mesh>
-      {/* street strip, slightly darker */}
+      {/* the street: the same sand packed darker, fading out at ragged edges */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.01, 0]} receiveShadow>
-        <planeGeometry args={[14, TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ]} />
-        <primitive object={gravel} attach="material" />
+        <planeGeometry args={[ROAD_W, TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ]} />
+        <primitive object={road} attach="material" />
       </mesh>
       {batches.map(([key, color, solids]) => (
         <ColorBatch key={key} color={color} solids={solids} />
