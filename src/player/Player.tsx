@@ -59,7 +59,7 @@ const BASE_FOV = 75
 const SPRINT_FOV = 83
 const RESPAWN_SEC = 5
 const SPAWN_PROTECT_MS = 4000
-const NEUTRAL: MoveInput = { forward: 0, right: 0, lean: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, slot: null, cycleNade: false, crouchToggle: false, prone: false, useItem: null }
+const NEUTRAL: MoveInput = { forward: 0, right: 0, lean: 0, jump: false, crouch: false, walk: false, sprint: false, fire: false, aim: false, reload: false, interact: false, drop: false, slot: null, cycleNade: false, crouchToggle: false, prone: false, useItem: null }
 const PITCH_LIMIT = THREE.MathUtils.degToRad(89)
 const aimDir = new THREE.Vector3()
 

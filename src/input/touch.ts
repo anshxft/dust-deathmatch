@@ -11,6 +11,7 @@ export type TouchButtons = {
   crouch: boolean
   reload: boolean
   interact: boolean
+  drop: boolean
   slot: number | null
   cycleNade: boolean
   crouchToggle: boolean
@@ -20,7 +21,7 @@ export type TouchButtons = {
   useItem: 'medkit' | 'bandage' | 'inhaler' | null
 }
 
-export const NO_TOUCH: TouchButtons = { forward: 0, right: 0, fire: false, aim: false, jump: false, crouch: false, reload: false, interact: false, slot: null, cycleNade: false, crouchToggle: false, prone: false, sprint: false, lean: 0, useItem: null }
+export const NO_TOUCH: TouchButtons = { forward: 0, right: 0, fire: false, aim: false, jump: false, crouch: false, reload: false, interact: false, drop: false, slot: null, cycleNade: false, crouchToggle: false, prone: false, sprint: false, lean: 0, useItem: null }
 
 let playing = false
 let buttons: TouchButtons = NO_TOUCH
@@ -97,6 +98,7 @@ export function mergeTouch<T extends TouchButtons & { lean: number; sprint: bool
     crouch: base.crouch || t.crouch,
     reload: base.reload || t.reload,
     interact: base.interact || t.interact,
+    drop: base.drop || t.drop,
     slot: t.slot ?? base.slot,
     cycleNade: base.cycleNade || t.cycleNade,
     crouchToggle: base.crouchToggle || t.crouchToggle,

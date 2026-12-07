@@ -16,6 +16,7 @@ import { KillFeed, LiveBoard, MatchClock, MatchOver, Scoreboard, StartMenu, TopB
 import { BOT_COUNT } from './game/boot'
 import { Crates } from './game/Crates'
 import { Pickups } from './game/Pickups'
+import { GroundGuns } from './game/GroundGuns'
 import { BountyBanner, ChainBadge, CratePrompt, CrateReveal, Toast } from './ui/ChainHud'
 import { getSettings } from './ui/settings'
 import { SpatialAudio } from './audio/SpatialAudio'
@@ -137,6 +138,7 @@ export default function App() {
         <SpatialAudio />
         <Crates player={player} />
         <Pickups player={player} />
+        <GroundGuns />
         <WorldWarmup />
       </Suspense>
     </Canvas>

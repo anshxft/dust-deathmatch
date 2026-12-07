@@ -16,7 +16,9 @@ import { isMatchOver } from '../game/matchStore'
 import { damageMult, registerGrant, registerRefill } from '../game/effects'
 import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
-import { DEFAULT_GUNS, DRAW_SEC, grantGun, GRENADE_KINDS, GRENADE_SLOT, GUNS, KNIFE_SLOT, wheelStep, type GunId } from './loadout'
+import { DEFAULT_GUNS, DRAW_SEC, grantGun, GRENADE_KINDS, GRENADE_SLOT, GUN_SLOT, GUNS, isEmptySlot, KNIFE_SLOT, restoreGuns, slotAfterDrop, wheelStep, type GunId } from './loadout'
+import { addDrop, nearestDrop, removeDrop } from '../game/droppedGuns'
+import { getChain } from '../chain/chainStore'
 import { isBackstab, KNIFE, KNIFE_RANGE_M, knifeDamage, type KnifeAttack } from './knife'
 import { arsenal, NADE_NAMES, refillGrenades } from './arsenal'
 import { damageTarget } from './targets'
@@ -34,7 +36,7 @@ const MUZZLE_SEC = 0.05
 const TRACERS = 12
 const TRACER_SEC = 0.06
 /** Viewmodel gun lengths (m). back: long guns sit this far toward the eye so the receiver fills the hands. */
-const GUN_MODELS: Record<GunId | 'knife', { url: string; len: number; back: number }> = {
+export const GUN_MODELS: Record<GunId | 'knife', { url: string; len: number; back: number }> = {
   rifle: { url: '/models/rifle.glb', len: 0.82, back: 0.14 },
   pistol: { url: '/models/revolver.glb', len: 0.34, back: 0 },
   sniper: { url: '/models/sniper.glb', len: 1.12, back: 0.18 },
@@ -232,6 +234,8 @@ const RECOVER_DELAY = 0.12
 /** Overall kick on every gun's pattern (1 = full). */
 const RECOIL_SCALE = 0.7
 const BLOOD_DROPS = 36
+/** How far ahead of the feet a dropped gun lands (m), pulled back if a wall is closer. */
+const DROP_AHEAD = 1.3
 /** Peak viewmodel sway in metres at run speed. */
 const BOB_AMP = 0.014
 const RECOVER_RATE = 6
@@ -239,7 +243,9 @@ const RECOVER_RATE = 6
 export function Weapon({ player }: Props) {
   const { camera, scene } = useThree()
   const guns = useRef(allGuns())
-  const slotGuns = useRef<GunId[]>([...DEFAULT_GUNS])
+  const slotGuns = useRef<Array<GunId | null>>([...DEFAULT_GUNS])
+  const prevDrop = useRef(false)
+  const prevUse = useRef(false)
   const knifeCd = useRef(0)
   const prevCycle = useRef(false)
   const prevKnife = useRef({ fire: false, aim: false })
@@ -402,15 +408,51 @@ export function Weapon({ player }: Props) {
     const inp = pl.input()
 
     const dead = pl.isDead()
-    if (wasDead.current && !dead) refillGrenades()
+    if (wasDead.current && !dead) {
+      refillGrenades()
+      for (const [i, id] of restoreGuns(slotGuns.current).entries()) if (!slotGuns.current[i]) guns.current[id] = initGun(GUNS[id].spec)
+      slotGuns.current = restoreGuns(slotGuns.current)
+    }
     wasDead.current = dead
 
     // switching: number keys, mouse wheel (steps through grenade types), G cycles grenades
     let sel = { slot: slot.current, nade: arsenal.nade }
-    if (inp.slot !== null) sel = { slot: inp.slot, nade: sel.nade }
-    sel = wheelStep(sel, pl.takeWheel())
+    if (inp.slot !== null && !isEmptySlot(slotGuns.current, inp.slot)) sel = { slot: inp.slot, nade: sel.nade }
+    sel = wheelStep(sel, pl.takeWheel(), slotGuns.current)
     if (inp.cycleNade && !prevCycle.current) sel = { slot: GRENADE_SLOT, nade: sel.slot === GRENADE_SLOT ? (sel.nade + 1) % GRENADE_KINDS.length : sel.nade }
     prevCycle.current = inp.cycleNade
+
+    // X drops the gun in hand; F picks up the gun at your feet (a crate in reach wins, it uses F too)
+    const held = slot.current < GRENADE_SLOT ? slotGuns.current[slot.current] : null
+    const alive = !dead && !isMatchOver()
+    const feet = pl.getFeet()
+    if (inp.drop && !prevDrop.current && alive && held) {
+      const eye = pl.getEye()
+      const ahead = new THREE.Vector3(eye.direction.x, 0, eye.direction.z).normalize()
+      const world = scene.getObjectByName('world')
+      const wall = world ? castShot(eye.position, ahead, [world], DROP_AHEAD + 0.3, 'player') : null
+      const reach = wall ? Math.max(0, wall.distance - 0.3) : DROP_AHEAD
+      addDrop(held, guns.current[held].ammo, [feet.x + ahead.x * reach, feet.y, feet.z + ahead.z * reach])
+      slotGuns.current = slotGuns.current.map((g, i) => (i === slot.current ? null : g))
+      sel = { slot: slotAfterDrop(slotGuns.current), nade: sel.nade }
+      sfx.play('switch')
+    }
+    prevDrop.current = inp.drop
+    const near = alive ? nearestDrop(feet) : null
+    if (inp.interact && !prevUse.current && near && getChain().nearCrate === null) {
+      const to = GUN_SLOT[near.gun]
+      const old = slotGuns.current[to]
+      removeDrop(near.key)
+      if (old) addDrop(old, guns.current[old].ammo, near.pos)
+      slotGuns.current = grantGun(slotGuns.current, near.gun)
+      guns.current = { ...guns.current, [near.gun]: { ...initGun(GUNS[near.gun].spec), ammo: near.ammo } }
+      sel = { slot: to, nade: sel.nade }
+      drawLeft.current = DRAW_SEC // also when the new gun lands in the slot already in hand
+      sfx.play('switch')
+    }
+    prevUse.current = inp.interact
+    setHud({ nearGun: near ? GUNS[near.gun].name : null })
+
     if (sel.slot !== slot.current) {
       const oldGun = slot.current < GRENADE_SLOT ? slotGuns.current[slot.current] : null
       if (oldGun) guns.current[oldGun] = { ...guns.current[oldGun], reloadLeft: 0, triggerHeld: true } // switching cancels reload
@@ -427,7 +469,7 @@ export function Weapon({ player }: Props) {
     const aiming = pl.isAiming()
     const gunId = slot.current < GRENADE_SLOT ? slotGuns.current[slot.current] : null
     const modelKey: ModelKey | null = gunId ?? (slot.current === KNIFE_SLOT ? 'knife' : null)
-    const slotNames = [...slotGuns.current.map((g) => GUNS[g].name), NADE_NAMES[arsenal.nade], 'Knife']
+    const slotNames = [...slotGuns.current.map((g) => (g ? GUNS[g].name : '—')), NADE_NAMES[arsenal.nade], 'Knife']
     const shootables = () => [scene.getObjectByName('world'), scene.getObjectByName('targets')].filter((o): o is THREE.Object3D => !!o)
     const report = (res: ReturnType<typeof damageTarget>, head: boolean) => {
       if (res === 'ignored') return

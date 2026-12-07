@@ -138,22 +138,39 @@ export const SLOT_COUNT = 5
 export const GRENADE_KINDS = ['smoke', 'flash', 'he', 'molotov'] as const
 export type GrenadeKind = (typeof GRENADE_KINDS)[number]
 
+/** The three gun slots as carried: null once the gun in it has been dropped. */
+export type Carried = ReadonlyArray<GunId | null>
+
 /** A new gun replaces whatever was in its slot. */
-export function grantGun(slots: readonly GunId[], id: GunId): GunId[] {
+export function grantGun(slots: Carried, id: GunId): Array<GunId | null> {
   return slots.map((g, i) => (i === GUN_SLOT[id] ? id : g))
 }
 
+/** What to hold once the current gun is gone: the first gun still carried, else the knife. */
+export function slotAfterDrop(slots: Carried): number {
+  const i = slots.findIndex((g) => g !== null)
+  return i >= 0 ? i : KNIFE_SLOT
+}
+
+/** A respawn hands back the starting gun in every slot that was left empty. */
+export function restoreGuns(slots: Carried): GunId[] {
+  return slots.map((g, i) => g ?? DEFAULT_GUNS[i])
+}
+
+export const isEmptySlot = (slots: Carried, slot: number): boolean => slot < GRENADE_SLOT && slots[slot] === null
+
 export type Selection = { slot: number; nade: number }
 
-/** Mouse wheel walks every slot, stepping through each grenade type while on the grenade slot. */
-export function wheelStep(sel: Selection, dir: number): Selection {
+/** Mouse wheel walks every slot, stepping through each grenade type while on the grenade slot; empty gun slots are skipped. */
+export function wheelStep(sel: Selection, dir: number, held: Carried = DEFAULT_GUNS): Selection {
   if (dir === 0) return sel
   const step = Math.sign(dir)
   if (sel.slot === GRENADE_SLOT) {
     const nade = sel.nade + step
     if (nade >= 0 && nade < GRENADE_KINDS.length) return { slot: GRENADE_SLOT, nade }
   }
-  const slot = nextSlot(sel.slot, SLOT_COUNT, step)
+  let slot = nextSlot(sel.slot, SLOT_COUNT, step)
+  while (isEmptySlot(held, slot)) slot = nextSlot(slot, SLOT_COUNT, step)
   if (slot === GRENADE_SLOT) return { slot, nade: step > 0 ? 0 : GRENADE_KINDS.length - 1 }
   return { slot, nade: sel.nade }
 }

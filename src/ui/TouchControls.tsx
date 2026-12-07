@@ -48,6 +48,7 @@ const ICONS = {
   sprint: icon(<path d="M13 4a1.5 1.5 0 1 0 0 .1M9 20l3-6 3 2v5M7 11l4-3 4 1 2 3M12 14l-2-4" />),
   leanL: icon(<path d="M15 5l-7 7 7 7" />),
   leanR: icon(<path d="M9 5l7 7-7 7" />),
+  drop: icon(<path d="M12 4v11M7 11l5 5 5-5M5 20h14" />),
   bag: icon(<path d="M6 8h12l-1 12H7L6 8zM9 8V6a3 3 0 0 1 6 0v2M10 13h4" />),
 }
 
@@ -68,6 +69,8 @@ export function TouchControls() {
   const [playing, setPlaying] = useState(isTouchPlaying())
   // the open-crate hand only shows when a crate is in reach
   const nearCrate = useChain((s) => s.nearCrate) !== null
+  const nearGun = useHud((s) => s.nearGun) !== null
+  const holdingGun = useHud((s) => s.slot < 3)
   const [stick, setStick] = useState<Stick | null>(null)
   const [, setOrientation] = useState(0)
   const [selected, setSelected] = useState<ControlId>('fire')
@@ -154,6 +157,7 @@ export function TouchControls() {
         {editable('leanL', <div className={`${round} h-11 w-11`}>{ICONS.leanL}</div>)}
         {editable('leanR', <div className={`${round} h-11 w-11`}>{ICONS.leanR}</div>)}
         {editable('bag', <div className={`${round} h-11 w-11`}>{ICONS.bag}</div>)}
+        {editable('drop', <div className={`${round} h-10 w-10`}>{ICONS.drop}</div>)}
         {editable(
           'hotbar',
           <div className="flex gap-1">
@@ -341,7 +345,8 @@ export function TouchControls() {
         </div>
       )}
       {btn('reload', 'h-11 w-11', 'Reload', ICONS.reload, hold('reload'))}
-      {nearCrate && btn('use', 'h-14 w-14 animate-pulse border-[#ffd27a] bg-[#d4913f]/45', 'Open crate', ICONS.use, hold('interact'))}
+      {(nearCrate || nearGun) && btn('use', 'h-14 w-14 animate-pulse border-[#ffd27a] bg-[#d4913f]/45', nearCrate ? 'Open crate' : 'Pick up gun', ICONS.use, hold('interact'))}
+      {holdingGun && btn('drop', 'h-10 w-10', 'Drop gun', ICONS.drop, hold('drop'))}
       {btn('pause', 'h-10 w-10', 'Pause', ICONS.pause, {
         onPointerDown: (e: RPointerEvent<HTMLButtonElement>) => {
           e.stopPropagation()

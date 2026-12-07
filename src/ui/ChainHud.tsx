@@ -1,3 +1,4 @@
+import { useHud } from './hudStore'
 import { useEffect, useState } from 'react'
 import { addressUrl, txUrl } from '../chain/api'
 import { endChainMatch, useChain } from '../chain/chainStore'
@@ -52,7 +53,19 @@ export function Toast() {
 
 export function CratePrompt() {
   const near = useChain((s) => s.nearCrate)
-  if (near === null) return null
+  const gun = useHud((s) => s.nearGun)
+  if (near === null) {
+    if (!gun) return null
+    return (
+      <div className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#f4ead8]">
+        {isTouchDevice() ? `Tap the glowing hand to pick up ${gun}` : (
+          <>
+            Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">F</span> to pick up {gun}
+          </>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#f4ead8]">
       {isTouchDevice() ? 'Tap the glowing hand to open the mystery crate' : (

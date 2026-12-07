@@ -192,7 +192,8 @@ const CONTROLS: Array<[string, string]> = [
   ['R', 'Reload'],
   ['1-5 · wheel', 'Guns, grenades, knife'],
   ['G', 'Next grenade'],
-  ['F', 'Open crate'],
+  ['F', 'Pick up gun · open crate'],
+  ['X', 'Drop gun'],
   ['Tab', 'Scores'],
   ['Esc', 'Pause'],
 ]

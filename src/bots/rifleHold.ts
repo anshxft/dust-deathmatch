@@ -162,22 +162,3 @@ export function holdGun(
   reach(left, support, left.upper.getWorldPosition(new THREE.Vector3()).addScaledVector(UP, -0.5).addScaledVector(side, -0.3))
   pointFingers(left, d.clone().multiplyScalar(0.6).addScaledVector(side, 0.6).addScaledVector(gunUp, 0.2).normalize())
 }
-
-/** Hand → gun offset right now (taken every live frame, after the IK, so it is the real grip). */
-export function gripOffset(g: BotGun, hand: THREE.Object3D): THREE.Matrix4 {
-  const parent = g.gun.parent
-  if (!parent) return new THREE.Matrix4()
-  hand.updateWorldMatrix(true, false)
-  parent.updateWorldMatrix(true, false)
-  return hand.matrixWorld.clone().invert().multiply(parent.matrixWorld).multiply(g.gun.matrix)
-}
-
-/** Once dead, the gun stays in the right hand wherever the death clip throws it. */
-export function carryGun(g: BotGun, hand: THREE.Object3D, rel: THREE.Matrix4): void {
-  const parent = g.gun.parent
-  if (!parent) return
-  hand.updateWorldMatrix(true, false)
-  parent.updateWorldMatrix(true, false)
-  g.gun.matrix.copy(parent.matrixWorld).invert().multiply(hand.matrixWorld).multiply(rel)
-  g.gun.matrixWorldNeedsUpdate = true
-}

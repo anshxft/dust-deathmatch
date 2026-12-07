@@ -3,7 +3,9 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { armRig, botGunUrl, carryGun, gripOffset, holdGun, makeBotGun, type BotGunKind, type HoldState } from './rifleHold'
+import { armRig, botGunUrl, holdGun, makeBotGun, type BotGunKind, type HoldState } from './rifleHold'
+import { addDrop } from '../game/droppedGuns'
+import { GUNS } from '../weapons/loadout'
 
 export type BotAnim = 'idle' | 'walk' | 'run' | 'shoot' | 'death'
 /**
@@ -154,8 +156,6 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   const measured = useRef(0)
   const holder = useRef<THREE.Group>(null)
   const hold = useRef<HoldState>({ pitch: -0.55, reloadT: 0 })
-  /** hand → gun offset from the last live frame, so on death the gun falls with the body */
-  const grip = useRef<THREE.Matrix4 | null>(null)
   useEffect(
     () => () => {
       mixer.stopAllAction()
@@ -209,6 +209,12 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
       const since = clock.current - hitStart.current
       if (since < HIT_SEC) add(l.hitHead ? 'hitHeadUpper' : 'hitChestUpper', 1.5 * (1 - since / HIT_SEC))
     }
+    // the gun leaves the bot's hands for the ground, where it can be picked up
+    if (dead && !wasDead.current && body) {
+      const at = body.getWorldPosition(new THREE.Vector3())
+      addDrop(gunKind, GUNS[gunKind].spec.magSize, [at.x + 0.5, at.y, at.z + 0.3])
+    }
+    botGun.gun.visible = !dead
     wasDead.current = dead
     const rate = Math.min(1, dt * BLEND_RATE)
     for (const name of new Set([...weights.current.keys(), ...target.keys()])) {
@@ -242,13 +248,10 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     if (h) h.rotation.y += (Math.PI + l.turn - h.rotation.y) * Math.min(1, dt * 10)
     // the clips hold a pistol: put the long gun at the shoulder and both hands on it
     if (h && arms) {
-      if (dead) {
-        if (grip.current) carryGun(botGun, arms.right.hand, grip.current)
-      } else {
+      if (!dead) {
         h.updateMatrixWorld(true)
         const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion())).applyAxisAngle(UP, twist.current)
         holdGun(botGun, arms.right, arms.left, facing, l.upperAim || l.anim === 'shoot', l.aimPitch, l.reloading, dt, hold.current)
-        grip.current = gripOffset(botGun, arms.right.hand)
       }
     }
     // measure the posed character once and scale it to a real person's height
