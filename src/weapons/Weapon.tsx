@@ -5,6 +5,7 @@ import { MOVE } from '../player/movement'
 import { EJECT, moverAngle, RELOAD_CUES, RELOAD_STYLE, reloadPose, type GunParts } from './reloadPose'
 import { registerTracer } from './fxBus'
 import { casing, impact, impactFor, muzzleSmoke, type Vec3 } from './particles'
+import { FLASH_SEC, makeMuzzleFlash } from './muzzleFlash'
 import { ViewArms, type ArmsUpdate } from './ViewArms'
 import { dressGun } from './gunLook'
 import { useGLTF } from '@react-three/drei'
@@ -38,7 +39,8 @@ const VM_TAN = Math.tan((VIEWMODEL_FOV * Math.PI) / 360)
 
 const DECALS = 64
 const PUFFS = 24
-const MUZZLE_SEC = 0.05
+/** how big each gun's muzzle fire is; the rest are 1 */
+const FLASH_SIZE: Partial<Record<GunId, number>> = { pistol: 0.75, heavy: 0.85, mauser: 0.7, smg: 0.8, shotgun: 1.4, double: 1.5, sniper: 1.4, lmg: 1.25 }
 /** Hands on the ladder: turned to face the rungs, fingers up and over them. */
 const LADDER_GRIP = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.0, LADDER_YAW, 0, 'YXZ'))
 /** Camera-space shot origin when no gun is drawn (scoped in): a little below-right of the eye. */
@@ -253,28 +255,6 @@ function Hands({ modelKey, pts }: { modelKey: ModelKey; pts: GunPoints }) {
   )
 }
 
-function flashTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas')
-  c.width = c.height = 64
-  const ctx = c.getContext('2d')
-  if (ctx) {
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
-    g.addColorStop(0, 'rgba(255,250,220,1)')
-    g.addColorStop(0.3, 'rgba(255,190,90,0.9)')
-    g.addColorStop(1, 'rgba(255,120,30,0)')
-    ctx.fillStyle = g
-    // four-point star so the flash reads as a burst, not a ball
-    ctx.beginPath()
-    for (let i = 0; i < 8; i += 1) {
-      const r = i % 2 ? 9 : 32
-      const a = (i / 8) * Math.PI * 2
-      ctx.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r)
-    }
-    ctx.fill()
-  }
-  return new THREE.CanvasTexture(c)
-}
-
 type Spark = { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
 /** own: fired by the player. The pool is shared with the bots' shots. */
 type Tracer = { line: THREE.Line; life: number; own: boolean }
@@ -316,11 +296,10 @@ export function Weapon({ player }: Props) {
   const armsApi = useRef<ArmsUpdate | null>(null)
   const muzzle = useRef(0)
   const viewmodel = useRef<THREE.Group>(null)
-  const flash = useRef<THREE.Sprite>(null)
+  const flash = useMemo(makeMuzzleFlash, [])
   const muzzleCam = useRef(NO_MUZZLE.clone())
   const attached = useRef<Attached>({})
-  const flashMap = useMemo(flashTexture, [])
-  const reloadT = useRef(0)
+    const reloadT = useRef(0)
   const nextDecal = useRef(0)
 
   const decalGeo = useMemo(() => new THREE.PlaneGeometry(0.08, 0.08), [])
@@ -588,7 +567,7 @@ export function Weapon({ player }: Props) {
         sfx.play(SHOT_SFX[gunId])
         shotAt.current = performance.now()
         sfx.play('tail')
-        muzzle.current = MUZZLE_SEC
+        muzzle.current = FLASH_SEC
         const muzzleWorld = muzzleCam.current.clone().applyQuaternion(camera.quaternion).add(eye.position)
         // through glass the hidden gun's muzzle is off to the side: the tracer starts just under the crosshair instead
         // (the drop shrinks with `zoom`, or a narrow view would push it down the screen)
@@ -668,15 +647,10 @@ export function Weapon({ player }: Props) {
       if (t.life <= 0) t.line.visible = false
     }
     muzzle.current = Math.max(0, muzzle.current - dt)
-    if (flash.current) {
-      const f = flash.current
-      f.visible = muzzle.current > 0 && !scoped
+    {
       const mp = modelKey ? POINTS[modelKey]?.muzzle : undefined
-      f.position.set(mp ? mp[0] : 0, mp ? mp[1] : 0, mp && modelKey ? mp[2] + GUN_MODELS[modelKey].back : 0)
-      if (f.visible) {
-        f.material.rotation = Math.random() * Math.PI
-        f.scale.setScalar(0.12 + Math.random() * 0.06)
-      }
+      flash.root.position.set(mp ? mp[0] : 0, mp ? mp[1] : 0, mp && modelKey ? mp[2] + GUN_MODELS[modelKey].back : -0.3)
+      flash.update(scoped ? 0 : muzzle.current, (gunId && FLASH_SIZE[gunId]) || 1)
     }
     reloadT.current = reloading ? Math.min(1, reloadT.current + dt * 6) : Math.max(0, reloadT.current - dt * 6)
     const rp = gunId && reloading ? 1 - guns.current[gunId].reloadLeft / GUNS[gunId].spec.reloadSec : 0
@@ -827,9 +801,7 @@ export function Weapon({ player }: Props) {
           <GunModel url={GUN_MODELS[k].url} len={GUN_MODELS[k].len} modelKey={k} />
         </group>
       ))}
-      <sprite ref={flash} position={[0, 0.02, -0.3]} visible={false}>
-        <spriteMaterial map={flashMap} blending={THREE.AdditiveBlending} depthWrite={false} transparent />
-      </sprite>
+      <primitive object={flash.root} />
     </group>
     </>
   )

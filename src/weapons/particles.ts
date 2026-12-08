@@ -171,7 +171,7 @@ export function fireTick(at: Vec3, radius: number): void {
 
 /** A short wisp of smoke at the muzzle after a shot. */
 export function muzzleSmoke(at: Vec3, dir: Vec3): void {
-  soft.spawn({ pos: at, vel: [dir[0] * 0.6, dir[1] * 0.6 + 0.25, dir[2] * 0.6], from: [0.75, 0.72, 0.68], to: [0.85, 0.82, 0.78], size: 0.04, grow: 0.25, alpha: 0.14, life: 0.6, gravity: -0.3, drag: 2 })
+  soft.spawn({ pos: at, vel: [dir[0] * 0.6, dir[1] * 0.6 + 0.25, dir[2] * 0.6], from: [0.75, 0.72, 0.68], to: [0.85, 0.82, 0.78], size: 0.06, grow: 0.4, alpha: 0.22, life: 0.7, gravity: -0.3, drag: 2 })
 }
 
 /** A spent brass case flicked out to the right of the gun; it falls, bounces and lies there briefly. */
