@@ -36,6 +36,9 @@ export function overlaps(a: { pos: Vec3; size: Vec3 }, b: { pos: Vec3; size: Vec
   return true
 }
 
+/** Floor left clear between the north wall and the first step, so you can walk on from the front (player is 0.7 m wide). */
+export const STAIR_FOOT = 1
+
 /** Solid-block stairs climbing `rise` metres from height `base`, starting at (x, z) and running along dirZ. */
 export function stairs(x: number, z: number, dirZ: 1 | -1, rise: number, width: number, color: string, base = 0, rails: Flight['rails'] = [-1, 1]): Solid[] {
   const count = Math.round(rise / STEP_RISE)
@@ -108,7 +111,7 @@ export function buildBuilding(def: BuildingDef): Solid[] {
   if (def.floors === 2) {
     // stairs along the inner west wall, climbing toward +z from near the north wall
     const stairX = def.x - innerW / 2 + STAIR_W / 2
-    const stairZ0 = def.z - innerD / 2 + 0.2
+    const stairZ0 = def.z - innerD / 2 + STAIR_FOOT
     solids.push(...stairs(stairX, stairZ0, 1, FLOOR_H, STAIR_W, '#8c7a62', 0, [1]))
     const holeZ1 = stairZ0 + (FLOOR_H / STEP_RISE) * STEP_RUN
     const slabY = FLOOR_H - 0.1
@@ -128,7 +131,7 @@ export function buildBuilding(def: BuildingDef): Solid[] {
 function switchback(def: BuildingDef): Solid[] {
   const innerW = def.w - WALL_T
   const innerD = def.d - WALL_T
-  const z0 = def.z - innerD / 2 + 0.2
+  const z0 = def.z - innerD / 2 + STAIR_FOOT
   const z1 = z0 + (FLOOR_H / STEP_RISE) * STEP_RUN
   const zBack = def.z + innerD / 2
   const zFront = def.z - innerD / 2
@@ -195,8 +198,8 @@ export function stairZone(def: BuildingDef): { pos: Vec3; size: Vec3 } | null {
   if (def.floors === 1) return null
   const innerW = def.w - WALL_T
   const innerD = def.d - WALL_T
-  const z0 = def.z - innerD / 2 + 0.2
-  const z1 = z0 + (FLOOR_H / STEP_RISE) * STEP_RUN
+  const z0 = def.z - innerD / 2
+  const z1 = z0 + STAIR_FOOT + (FLOOR_H / STEP_RISE) * STEP_RUN
   const lanes = def.floors === 3 ? 2 : 1
   return {
     pos: [def.x - innerW / 2 + (STAIR_W * lanes) / 2, (FLOOR_H * def.floors) / 2, (z0 + z1) / 2],

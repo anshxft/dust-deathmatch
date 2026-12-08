@@ -58,7 +58,7 @@ describe('three storeys', () => {
     expect(topAt(3, 0, 3.3)).toBeCloseTo(3.2, 5)
     expect(topAt(3, 0, 6.5)).toBeCloseTo(6.4, 5)
     expect(topAt(lane0, -6, 3.3)).toBeLessThan(3) // the stairwell over the first flight
-    expect(topAt(lane1, -6, 6.5)).toBeLessThan(6) // and over the second
+    expect(topAt(lane1, -5.2, 6.5)).toBeLessThan(6) // and over the second (flights sit STAIR_FOOT off the north wall)
     expect(topAt(lane1, -6, 3.3)).toBeCloseTo(3.2, 5) // the turn is floor on level 1
   })
 })

@@ -28,7 +28,8 @@ export function dressFlight(f: Flight): { boards: Board[]; colliders: Solid[] } 
     board([x, f.base + f.rise / 2 + h / 2 - 0.1, midZ], [0.05, 0.3, slope], true, pitch)
   }
   for (const side of f.rails) {
-    const x = f.x + side * (f.width / 2 - 0.045)
+    // just outside the treads, so the handrail takes nothing off the walking width
+    const x = f.x + side * (f.width / 2 + 0.04)
     board([x, f.base + f.rise / 2 + h / 2 + RAIL_H, midZ], [0.09, 0.07, slope], true, pitch)
     for (let i = 0; i < n; i += 1) {
       const newel = i === 0 || i === n - 1
