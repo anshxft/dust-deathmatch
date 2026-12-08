@@ -10,9 +10,9 @@ import { buildSleeve, type ArmAxis } from './armKit'
 /**
  * Where each hand should grip this frame (world space), or null to tuck that arm out of view.
  * `frame` is the gun's world rotation so the hands tilt, recoil and bob with it;
- * `reach` (0..1) is how far the support hand has left the gun to work the magazine.
+ * `reach` / `rreach` (0..1) is how far the support / firing hand has left the gun to work a reload.
  */
-export type ArmTargets = { right: THREE.Vector3 | null; left: THREE.Vector3 | null; frame: THREE.Quaternion | null; reach: number; scale: number }
+export type ArmTargets = { right: THREE.Vector3 | null; left: THREE.Vector3 | null; frame: THREE.Quaternion | null; reach: number; rreach: number; scale: number }
 export type ArmsUpdate = (camera: THREE.Camera, targets: ArmTargets, visible: boolean) => void
 
 /** Shoulders sit just below the eye, slightly ahead, in camera space. */
@@ -25,8 +25,11 @@ const GRIP_FRAME = {
   R: { fingers: new THREE.Vector3(-0.15, -0.45, -1), palm: new THREE.Vector3(-1, 0, 0) },
   L: { fingers: new THREE.Vector3(0.9, 0.1, -0.4), palm: new THREE.Vector3(0.1, 1, 0) },
 }
-/** Support hand while it works the magazine and bolt: turned in toward the gun, fingers up. */
-const REACH_FRAME = { fingers: new THREE.Vector3(0.3, 0.8, -0.5), palm: new THREE.Vector3(1, 0.1, 0.2) }
+/** A hand while it works the magazine or bolt: turned in toward the gun, fingers up. */
+const REACH_FRAME = {
+  R: { fingers: new THREE.Vector3(-0.5, 0.6, -0.6), palm: new THREE.Vector3(-1, 0.1, 0.2) },
+  L: { fingers: new THREE.Vector3(0.3, 0.8, -0.5), palm: new THREE.Vector3(1, 0.1, 0.2) },
+}
 /** Finger curl per joint (radians) around the grip, and a lighter thumb. */
 const TUNE = {
   curl: 0.95,
@@ -251,11 +254,11 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
       const frameQ = targets.frame ?? camera.quaternion
       for (const s of ['R', 'L'] as Side[]) {
         const arm = arms[s]
-        const reach = s === 'L' ? targets.reach : 0
+        const reach = s === 'L' ? targets.reach : targets.rreach
         const anchor = (s === 'R' ? targets.right : targets.left) ?? TUCK[s].clone().applyQuaternion(camera.quaternion).add(camera.position)
         // the hand's frame on the gun: where the fingers run and which way the palm faces
-        const f = GRIP_FRAME[s].fingers.clone().normalize().lerp(REACH_FRAME.fingers.clone().normalize(), reach).normalize()
-        const palm = GRIP_FRAME[s].palm.clone().lerp(REACH_FRAME.palm, reach)
+        const f = GRIP_FRAME[s].fingers.clone().normalize().lerp(REACH_FRAME[s].fingers.clone().normalize(), reach).normalize()
+        const palm = GRIP_FRAME[s].palm.clone().lerp(REACH_FRAME[s].palm, reach)
         const n = palm.sub(f.clone().multiplyScalar(palm.dot(f))).normalize()
         // the palm (not the wrist) sits on the anchor: wrist sits back along the fingers and out behind the palm
         const local = TUNE.off[s].clone().multiplyScalar(1 - reach).addScaledVector(f, -TUNE.palmLen).addScaledVector(n, -TUNE.palmDepth).multiplyScalar(targets.scale)

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MOVE } from '../player/movement'
-import { moverAngle, RELOAD_CUES, RELOAD_STYLE, reloadPose } from './reloadPose'
+import { EJECT, moverAngle, RELOAD_CUES, RELOAD_STYLE, reloadPose, type GunParts } from './reloadPose'
 import { registerTracer } from './fxBus'
 import { casing, impact, impactFor, muzzleSmoke, type Vec3 } from './particles'
 import { ViewArms, type ArmsUpdate } from './ViewArms'
@@ -84,7 +84,7 @@ function scopeHint(kind: ScopeKind, carried: ReadonlyArray<GunId | null>, attach
 }
 
 type V3 = [number, number, number]
-type GunPoints = { grip: V3; support: V3; muzzle: V3; sight: V3 }
+type GunPoints = { grip: V3; support: V3; muzzle: V3; sight: V3; mag: V3 | null }
 /** guns.py's pt_* points (grip, support hand, muzzle, sight line) in each gun group's space, read when the model loads. */
 const POINTS: Partial<Record<ModelKey, GunPoints>> = {}
 /** The hinged barrel node of break-open guns ('break' in the GLB, origin on the hinge pin). */
@@ -137,7 +137,9 @@ function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: 
       const o = g.getObjectByName(`pt_${name}`)
       return o ? (o.getWorldPosition(new THREE.Vector3()).toArray() as V3) : [0, 0, 0]
     }
-    const p: GunPoints = { grip: at('grip'), support: at('support'), muzzle: at('muzzle'), sight: at('sight') }
+    const magNode = g.getObjectByName('mag')
+    const mag = magNode ? (new THREE.Box3().setFromObject(magNode).getCenter(new THREE.Vector3()).toArray() as V3) : null
+    const p: GunPoints = { grip: at('grip'), support: at('support'), muzzle: at('muzzle'), sight: at('sight'), mag }
     POINTS[modelKey] = p
     holder.traverse((o) => {
       o.layers.set(VIEWMODEL_LAYER)
@@ -193,6 +195,14 @@ function handPoses(key: ModelKey, pts: GunPoints): Array<{ hand: V3; shoulder: V
   ]
 }
 
+/** Where this gun's magazine and grip are from its support hand, so reloads reach the real parts. */
+function gunParts(pts: GunPoints | undefined): GunParts | undefined {
+  if (!pts) return undefined
+  const from = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+  const mag = pts.mag ?? pts.grip
+  return { mag: from(mag, pts.support), grip: from(pts.grip, pts.support) }
+}
+
 /** Simple first-person arms: a sleeve cylinder from shoulder to wrist and a gloved hand gripping the gun. */
 function Hands({ modelKey, pts }: { modelKey: ModelKey; pts: GunPoints }) {
   const parts = useMemo(() => {
@@ -223,7 +233,7 @@ function Hands({ modelKey, pts }: { modelKey: ModelKey; pts: GunPoints }) {
     <group ref={setLayer}>
       {parts.map((p, i) => (
         // the support (second) hand is animated during reloads and carries the fresh shell
-        <group key={i} name={i === 1 ? 'supportHand' : undefined}>
+        <group key={i} name={i === 1 ? 'supportHand' : 'gripHand'}>
           {/* bare forearm, sleeve toward the elbow, glove cuff at the wrist */}
           <mesh visible={false} geometry={ARM_GEO} material={SKIN_2S} position={p.forePos} quaternion={p.armQuat} scale={[0.9, p.foreLen, 0.9]} />
           <mesh visible={false} geometry={ARM_GEO} material={SLEEVE_2S} position={p.sleevePos} quaternion={p.armQuat} scale={[1.15, p.sleeveLen, 1.15]} />
@@ -672,13 +682,16 @@ export function Weapon({ player }: Props) {
     const rp = gunId && reloading ? 1 - guns.current[gunId].reloadLeft / GUNS[gunId].spec.reloadSec : 0
     // each gun reloads its own way (mag swap, revolver cylinder, bolt action, shell by shell)
     const style = gunId ? RELOAD_STYLE[gunId] : 'rifle'
-    const pose = reloadPose(style, rp)
+    const parts = gunParts(modelKey ? POINTS[modelKey] : undefined)
+    const pose = reloadPose(style, rp, parts)
     const brk = modelKey ? BREAKS[modelKey] : undefined
     if (brk) brk.rotation.z = moverAngle(style, rp, (performance.now() - shotAt.current) / 1000)
     // reload sounds land on the motion: magazine out, magazine in, bolt / slide / pump
     if (gunId && reloading) {
       for (const c of RELOAD_CUES[style]) if (lastRp.current < c.at && rp >= c.at) sfx.play(c.sfx, 0.9)
     }
+    const eject = reloading ? EJECT[style] : undefined
+    const ejectNow = eject && lastRp.current < eject.at && rp >= eject.at ? eject.count : 0
     lastRp.current = reloading ? rp : 0
     kick.current = Math.max(0, kick.current - dt * 14)
 
@@ -702,24 +715,24 @@ export function Weapon({ player }: Props) {
       // aiming brings the gun in so the red dot (or the iron sights) lands on the screen centre. Sideways too: models
       // are centred on their bounding box, so a gun with a handle on one side has its sight line off to the other
       const sight = modelKey ? POINTS[modelKey]?.sight : undefined
-      vm.translateX(THREE.MathUtils.lerp(0.14, sight ? -sight[0] : 0, a))
+      vm.translateX(THREE.MathUtils.lerp(0.14, sight ? -sight[0] : 0, a) + pose.at[0])
       const aimY = sight ? -sight[1] : -0.112
       // a handgun is short: at the long guns' height both hands sit below the screen and it seems to float
       const handgun = modelKey === 'pistol' || modelKey === 'heavy' || modelKey === 'mauser'
-      vm.translateY(THREE.MathUtils.lerp(handgun ? -0.2 : -0.27, aimY, a) - reloadDip)
+      vm.translateY(THREE.MathUtils.lerp(handgun ? -0.2 : -0.27, aimY, a) - reloadDip + pose.at[1])
       // ADS: pull the gun in toward the eye so the iron sights (or the SMG's dot) fill the view, like a real sight picture
       // ADS: slide the gun forward until its back end sits clear in front of the eye, so the sight line is open
       const gm = modelKey ? GUN_MODELS[modelKey] : null
       const adsZ = gm ? Math.min(HIP_Z, -(gm.back + gm.len / 2) - ADS_CLEAR) : HIP_Z
       // the gun itself jumps much less when shouldered
       const jump = kick.current * (1 - a * 0.7)
-      vm.translateZ(THREE.MathUtils.lerp(handgun ? HIP_Z - 0.14 : HIP_Z, adsZ, a) + jump * 0.025)
+      vm.translateZ(THREE.MathUtils.lerp(handgun ? HIP_Z - 0.14 : HIP_Z, adsZ, a) + jump * 0.025 + pose.at[2])
       // at the hip the muzzle angles in toward the screen centre and the gun cants a touch, so its side and barrel show
       vm.rotateY(HIP_YAW * (1 - a))
       vm.rotateZ(HIP_CANT * (1 - a))
       vm.rotateX(HIP_PITCH * (1 - a))
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
-      // reload: the gun moves as that gun's reload needs, the support hand does the work
+      // reload: the gun is held up and turned as that gun's reload needs, the hands do the work
       vm.rotateX(jump * 0.07 + pose.rx)
       vm.rotateZ(pose.rz)
       vm.rotateY(pose.ry)
@@ -731,6 +744,7 @@ export function Weapon({ player }: Props) {
           if (att) att.visible = attached.current[gunId] === kind
         }
       }
+      model?.getObjectByName('gripHand')?.position.set(...pose.rhand)
       const hand = model?.getObjectByName('supportHand')
       if (hand) {
         hand.position.set(...pose.hand)
@@ -749,12 +763,19 @@ export function Weapon({ player }: Props) {
         const tOut = RELOAD_CUES[style].find((c) => c.sfx === 'mag_out')?.at
         const tIn = RELOAD_CUES[style].find((c) => c.sfx === 'mag_in')?.at
         if (tOut !== undefined && tIn !== undefined && rp >= tOut && rp < tIn && mg.node.parent) {
-          const from = reloadPose(style, tOut).hand
+          const from = reloadPose(style, tOut, parts).hand
           const d = new THREE.Vector3(pose.hand[0] - from[0], pose.hand[1] - from[1], pose.hand[2] - from[2])
           vm.updateMatrixWorld(true)
           const at = mg.node.parent.localToWorld(mg.rest.clone()).add(d.applyQuaternion(vm.quaternion).multiplyScalar(vmScale))
           mg.node.position.copy(mg.node.parent.worldToLocal(at))
         }
+      }
+      const breech = modelKey ? POINTS[modelKey]?.grip : undefined
+      if (ejectNow && model && breech) {
+        vm.updateMatrixWorld(true)
+        const from = model.localToWorld(new THREE.Vector3(...breech)).toArray() as Vec3
+        const side = new THREE.Vector3(0.4, 0, 0.3).applyQuaternion(camera.quaternion).toArray() as Vec3
+        for (let i = 0; i < ejectNow; i += 1) casing(from, side)
       }
       // where the drawn muzzle is, seen from the camera: next shot's tracer and smoke leave from there
       const bore = modelKey ? POINTS[modelKey]?.muzzle : undefined
@@ -775,7 +796,7 @@ export function Weapon({ player }: Props) {
       const update = armsApi.current
       if (update && climb !== null) {
         // each hand holds its rung, then reaches past the other
-        update(camera, { right: new THREE.Vector3(...handOnLadder(climb, 1)), left: new THREE.Vector3(...handOnLadder(climb, -1)), frame: LADDER_GRIP, reach: 1, scale: 1 }, !dead)
+        update(camera, { right: new THREE.Vector3(...handOnLadder(climb, 1)), left: new THREE.Vector3(...handOnLadder(climb, -1)), frame: LADDER_GRIP, reach: 1, rreach: 0, scale: 1 }, !dead)
       } else if (update) {
         vm.updateMatrixWorld(true)
         const grip = model?.getObjectByName('gripAnchor')
@@ -787,6 +808,7 @@ export function Weapon({ player }: Props) {
             left: support ? support.getWorldPosition(new THREE.Vector3()) : null,
             frame: vm.getWorldQuaternion(new THREE.Quaternion()),
             reach: pose.reach,
+            rreach: pose.rreach,
             scale: vmScale,
           },
           !!model && !scoped && !dead,

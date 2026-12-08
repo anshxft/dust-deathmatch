@@ -28,19 +28,33 @@ export const RELOAD_STYLE: Record<GunId, ReloadStyle> = {
 export type Vec3 = [number, number, number]
 
 export type ReloadPose = {
-  /** viewmodel rotation (rad): pitch (+ muzzle up), yaw, roll */
+  /** viewmodel rotation (rad): pitch (+ muzzle up), yaw (+ muzzle left), roll */
   rx: number
   ry: number
   rz: number
-  /** viewmodel lift (m), for slaps and jolts */
+  /** viewmodel lift along its own up axis (m), for slaps and jolts */
   ty: number
-  /** support hand offset from its grip (m, viewmodel space: +x right, +y up, +z toward the player) */
+  /** where the gun is brought to for the reload: camera-space shift from the hip (m; +x right, +y up, +z toward you) */
+  at: Vec3
+  /** support (left) hand offset from its grip (m, viewmodel space: +x right, +y up, +z toward the player) */
   hand: Vec3
-  /** how far the support hand has left its grip, 0..1 (arms IK) */
+  /** firing (right) hand offset from the pistol grip */
+  rhand: Vec3
+  /** how far each hand has left the gun, 0..1 (arms IK) */
   reach: number
-  /** a fresh magazine / speedloader / shell is in the support hand */
+  rreach: number
+  /** a fresh magazine / speedloader / shell is on its way */
   magInHand: boolean
 }
+
+/** Where the real parts are on the gun being reloaded, read off its model: offsets from the support hand. */
+export type GunParts = {
+  /** magazine / drum / belt box, from the support hand */
+  mag: Vec3
+  /** the firing hand, from the support hand (loading ports sit just ahead of it) */
+  grip: Vec3
+}
+const DEFAULT_PARTS: GunParts = { mag: [0, -0.05, 0.12], grip: [0, 0, 0.26] }
 
 /** Shotgun: shells thumbed into the tube one at a time (each lands at these moments), then one pump. */
 const SHELLS = [0.28, 0.42, 0.56, 0.7]
@@ -63,22 +77,32 @@ export const RELOAD_CUES: Record<ReloadStyle, Array<{ at: number; sfx: ReloadSfx
   stripper: [{ at: 0.18, sfx: 'bolt' }, { at: 0.52, sfx: 'clip' }, { at: 0.66, sfx: 'mag_in' }, { at: 0.82, sfx: 'bolt' }],
 }
 
-const REST: ReloadPose = { rx: 0, ry: 0, rz: 0, ty: 0, hand: [0, 0, 0], reach: 0, magInHand: false }
-const POUCH: Vec3 = [-0.05, -0.2, 0.12]
-
-/** Rifle: the magazine (back along the gun from the handguard grip) and the charging handle on the right. */
-const RIFLE_MAG: Vec3 = [0, -0.01, 0.1]
-const RIFLE_RACK: Vec3 = [0.09, 0.04, 0.12]
+const ZERO: Vec3 = [0, 0, 0]
+const REST: ReloadPose = { rx: 0, ry: 0, rz: 0, ty: 0, at: ZERO, hand: ZERO, rhand: ZERO, reach: 0, rreach: 0, magInHand: false }
+/** Below the screen, where fresh magazines and shells come from. */
+const POUCH: Vec3 = [-0.12, -0.4, 0.14]
 const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+const add = (a: Vec3, x: number, y: number, z: number): Vec3 => [a[0] + x, a[1] + y, a[2] + z]
+/** A hand's path: from its grip, move to each target over [from, to] in turn. */
+const track = (p: number, steps: Array<[number, number, Vec3]>): Vec3 => steps.reduce<Vec3>((h, [a, b, to]) => lerp3(h, to, ease(span(p, a, b))), ZERO)
 
-/** a·ka + b·kb */
-const mix = (a: Vec3, ka: number, b: Vec3, kb: number): Vec3 => [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb]
-
-/** Box magazine swap shared by the mag-fed guns: hand drops to the pouch, brings a fresh mag, seats it. */
-function magSwap(p: number, out: [number, number], back: [number, number]) {
-  const down = ease(span(p, out[0], out[1]))
-  const up = ease(span(p, back[0], back[1]))
-  return { handOut: down * (1 - up), magInHand: p > out[1] && p < back[1] + 0.02 }
+/**
+ * How each gun is held up to be worked on: brought off the hip toward the middle of the screen and turned so the side
+ * being loaded faces the player. [x, y, z] shift and [pitch, yaw, roll].
+ */
+const STAGE: Record<ReloadStyle, { at: Vec3; rot: Vec3 }> = {
+  rifle: { at: [-0.11, 0.2, -0.12], rot: [0.5, 0.45, -0.7] },
+  smg: { at: [-0.1, 0.16, -0.06], rot: [0.4, 0.55, -0.6] },
+  carbine: { at: [-0.1, 0.2, -0.1], rot: [0.45, 0.55, -0.55] },
+  drum: { at: [-0.1, 0.16, -0.08], rot: [0.35, 0.65, -0.35] },
+  belt: { at: [-0.1, 0.13, -0.14], rot: [0.25, 0.6, -0.25] },
+  bolt: { at: [-0.12, 0.15, -0.12], rot: [0.3, 0.65, -0.45] },
+  shotgun: { at: [-0.15, 0.18, -0.26], rot: [0.3, 0.45, 0.95] },
+  lever: { at: [-0.15, 0.18, -0.24], rot: [0.3, 0.55, 0.55] },
+  breakopen: { at: [-0.1, 0.16, -0.18], rot: [0.3, 0.6, -0.3] },
+  pistol: { at: [-0.13, 0.17, -0.07], rot: [0.3, 0.9, 0.2] },
+  revolver: { at: [-0.13, 0.16, -0.08], rot: [0.2, 0.8, -0.4] },
+  stripper: { at: [-0.12, 0.16, -0.08], rot: [0.2, 0.8, -0.2] },
 }
 
 /** Break-open guns: how far the barrels have swung down on their hinge, 0 (shut) .. 1 (fully open). */
@@ -97,240 +121,190 @@ export function moverAngle(style: ReloadStyle, p: number, sinceShot: number): nu
   return 0
 }
 
-/** Reload choreography for one gun by progress p (0..1). */
-export function reloadPose(style: ReloadStyle, p: number): ReloadPose {
-  if (p <= 0 || p >= 1) return REST
+type Work = Partial<ReloadPose>
+
+/** What the hands do for one gun at progress p, and the jolts that answer them. Offsets are added to STAGE. */
+function work(style: ReloadStyle, p: number, g: GunParts): Work {
+  const { mag, grip } = g
   switch (style) {
     case 'rifle': {
-      // muzzle tipped up and brought up into view; the hand slides back to the mag, pulls it down and away, brings a
-      // fresh one up into the well, rocks it home, then reaches over to rack the charging handle on the right
-      const tilt = hold(p, 0, 0.12, 0.88, 1)
-      const slap = bump(p, 0.56, 0.64)
+      // AK: the left hand rocks the banana mag forward and out to the side, brings a fresh one, rocks it home, then
+      // reaches over the top to rack the charging handle
+      const out = add(mag, -0.15, -0.09, -0.06)
+      const rack = add(mag, 0.09, 0.14, 0.02)
       const jolt = bump(p, 0.78, 0.86)
-      let hand: Vec3 = [0, 0, 0]
-      hand = lerp3(hand, RIFLE_MAG, ease(span(p, 0.08, 0.18)))
-      hand = lerp3(hand, POUCH, ease(span(p, 0.22, 0.34)))
-      hand = lerp3(hand, RIFLE_MAG, ease(span(p, 0.44, 0.56)))
-      hand = lerp3(hand, RIFLE_RACK, ease(span(p, 0.64, 0.74)))
-      hand = lerp3(hand, [0, 0, 0], ease(span(p, 0.86, 0.96)))
-      hand = [hand[0], hand[1], hand[2] + jolt * 0.05] // yank the handle back
+      const slap = bump(p, 0.56, 0.66)
+      const h = track(p, [[0.05, 0.18, mag], [0.19, 0.28, out], [0.28, 0.37, POUCH], [0.42, 0.54, out], [0.55, 0.62, mag], [0.66, 0.76, rack], [0.88, 0.97, ZERO]])
+      return { rx: slap * 0.06, rz: -jolt * 0.08, ty: slap * 0.014, hand: add(h, 0, 0, jolt * 0.09), reach: hold(p, 0.03, 0.1, 0.88, 0.97), magInHand: p > 0.18 && p < 0.62 }
+    }
+    case 'smg': {
+      // mag out from below, fresh one in, cocking handle pulled back up front and slapped down
+      const knob: Vec3 = [-0.03, 0.11, -0.02]
+      const seat = bump(p, 0.56, 0.64)
+      const snap = bump(p, 0.84, 0.9)
       return {
-        rx: tilt * 0.5 + slap * 0.05,
-        ry: tilt * 0.14,
-        rz: tilt * 0.3 - jolt * 0.05,
-        ty: tilt * 0.08 + slap * 0.012,
-        hand,
-        reach: hold(p, 0.04, 0.1, 0.88, 0.96),
+        rx: seat * 0.06 + snap * 0.06,
+        ty: seat * 0.014 + snap * 0.01,
+        hand: track(p, [[0.08, 0.2, mag], [0.22, 0.34, POUCH], [0.42, 0.58, mag], [0.66, 0.74, knob], [0.74, 0.82, add(knob, 0, 0, 0.13)], [0.83, 0.88, add(knob, 0, -0.06, 0)], [0.9, 0.98, ZERO]]),
+        reach: hold(p, 0.06, 0.12, 0.9, 0.98),
         magInHand: p > 0.2 && p < 0.58,
       }
     }
-    case 'smg': {
-      // flatter cant the other way, mag from below, then slap the cocking handle up front
-      const tilt = hold(p, 0, 0.12, 0.9, 1)
-      const { handOut, magInHand } = magSwap(p, [0.14, 0.3], [0.4, 0.56])
-      const seat = bump(p, 0.56, 0.64)
-      const cock = bump(p, 0.7, 0.88)
-      const snap = bump(p, 0.84, 0.9)
-      return {
-        rx: tilt * 0.42 + seat * 0.05 + snap * 0.05,
-        ry: -tilt * 0.12,
-        rz: -tilt * 0.45,
-        ty: tilt * 0.07 + seat * 0.012 + snap * 0.01,
-        hand: mix(POUCH, handOut, [-0.02, 0.09, -0.04 + 0.08 * cock], cock),
-        reach: Math.min(1, handOut + cock),
-        magInHand,
-      }
-    }
-    case 'revolver': {
-      // swing the cylinder out, muzzle up to dump the empties, muzzle down, speedloader in, flick it shut
-      const open = hold(p, 0.02, 0.15, 0.8, 0.86)
-      const dump = bump(p, 0.14, 0.4)
-      const load = hold(p, 0.38, 0.48, 0.72, 0.8)
-      const flick = bump(p, 0.8, 0.88)
-      const pocket = bump(p, 0.18, 0.5)
-      const atCyl = hold(p, 0.42, 0.56, 0.7, 0.8)
-      return {
-        rx: dump * 0.75 - load * 0.35 + flick * 0.04,
-        ry: open * 0.1,
-        rz: -open * 0.55 - flick * 0.15,
-        ty: flick * 0.01,
-        hand: mix([-0.03, -0.18, 0.1], pocket, [0.01, -0.02, 0.06], atCyl),
-        reach: Math.min(1, pocket + atCyl),
-        magInHand: p > 0.3 && p < 0.7,
-      }
-    }
-    case 'pistol': {
-      // pistol brought up high and canted to watch the mag well: thumb the release, fresh mag in, slap, rack the slide
-      const tilt = hold(p, 0, 0.1, 0.9, 1)
-      const release = bump(p, 0.1, 0.18)
-      const { handOut, magInHand } = magSwap(p, [0.14, 0.32], [0.42, 0.58])
-      const seat = bump(p, 0.58, 0.66)
-      const rack = bump(p, 0.7, 0.88)
-      return {
-        rx: tilt * 0.5 + seat * 0.08 + rack * 0.08,
-        ry: tilt * 0.12,
-        rz: tilt * 0.4,
-        ty: tilt * 0.07 + release * 0.01 + seat * 0.012,
-        hand: mix([-0.03, -0.17, 0.12], handOut, [0, 0.07, 0.1 + 0.05 * rack], rack),
-        reach: Math.min(1, handOut + rack),
-        magInHand,
-      }
-    }
-    case 'bolt': {
-      // bolt up and back, swap the box mag, bolt forward and down
-      const roll = hold(p, 0, 0.08, 0.92, 1)
-      const atBolt = bump(p, 0.02, 0.24) + bump(p, 0.72, 0.95)
-      const open = hold(p, 0.08, 0.16, 0.8, 0.88)
-      const { handOut, magInHand } = magSwap(p, [0.26, 0.4], [0.5, 0.64])
-      const seat = bump(p, 0.62, 0.68)
-      return {
-        rx: roll * 0.06 + seat * 0.05,
-        ry: roll * 0.1,
-        rz: -roll * 0.22,
-        ty: seat * 0.01,
-        hand: mix(POUCH, handOut, [0.1, 0.03, 0.16 + 0.06 * open], atBolt),
-        reach: Math.min(1, handOut + atBolt),
-        magInHand,
-      }
-    }
-    case 'breakopen': {
-      // thumb the lever and let the barrels drop, tip the muzzle up so the empties fall out, two shells from the
-      // belt into the chambers, then flick the gun up to snap the barrels shut
-      const lift = hold(p, 0, 0.12, 0.86, 1)
-      const dump = bump(p, 0.18, 0.4)
-      const snap = bump(p, 0.74, 0.84)
-      const k = Math.max(bump(p, 0.36, 0.5), bump(p, 0.5, 0.62)) // hand down to the belt and back, once per shell
-      const loading = p > 0.36 && p < 0.64 ? 1 : 0
-      return {
-        rx: lift * 0.35 + dump * 0.45 - loading * 0.25 + snap * 0.3,
-        ry: lift * 0.12,
-        rz: lift * 0.3,
-        // pitching the long gun muzzle-up drops its action below the screen, so lift in step with the pitch
-        ty: lift * 0.2 + dump * 0.1 + snap * 0.04,
-        // when not feeding shells the hand rides the fore-end down with the open barrels
-        hand: [-0.03 * loading, loading ? -0.06 - 0.12 * k : -0.09 * breakOpen(p), 0.04 * loading],
-        reach: loading * 0.8,
-        magInHand: loading === 1 && k > 0.2,
-      }
-    }
     case 'carbine': {
-      // gun rolled to the right to show the well, spent mag stripped down fast, fresh one punched up, then the hand
-      // slaps the bolt release on the left of the receiver
-      const tilt = hold(p, 0, 0.1, 0.86, 0.98)
-      const { handOut, magInHand } = magSwap(p, [0.12, 0.3], [0.42, 0.58])
-      const punch = bump(p, 0.56, 0.66)
-      const slap = bump(p, 0.7, 0.88)
+      // spent mag stripped down fast, fresh one punched up, then the palm slaps the bolt catch on the left
+      const punch = bump(p, 0.58, 0.68)
+      const slap = bump(p, 0.77, 0.86)
+      const catchAt = add(mag, -0.06, 0.1, 0.03)
       return {
-        rx: tilt * 0.3 + punch * 0.07,
-        ry: -tilt * 0.2,
-        rz: -tilt * 0.55 + slap * 0.12,
-        ty: tilt * 0.06 + punch * 0.016 + slap * 0.008,
-        hand: mix(POUCH, handOut, [-0.07, 0.05, 0.12], slap),
-        reach: Math.min(1, handOut + slap),
-        magInHand,
-      }
-    }
-    case 'lever': {
-      // loading gate rolled up into view, cartridges thumbed in one by one, then two quick strokes of the lever
-      const roll = hold(p, 0, 0.14, 0.74, 0.82)
-      const k = SHELLS.reduce((m, at) => Math.max(m, bump(p, at - SHELL_CYCLE + 0.02, at + 0.02)), 0)
-      const loading = p > SHELLS[0] - SHELL_CYCLE && p < SHELLS[SHELLS.length - 1] + 0.03 ? 1 : 0
-      const work = Math.max(bump(p, 0.8, 0.9), bump(p, 0.9, 0.98))
-      return {
-        rx: roll * 0.1 - work * 0.12,
-        ry: roll * 0.22,
-        rz: roll * 0.7 - work * 0.1,
-        ty: roll * 0.13 + work * 0.014,
-        hand: [0.05 * loading, loading * (0.03 - 0.1 * k), 0.15 * loading],
-        reach: loading * 0.85,
-        magInHand: loading === 1 && k < 0.8,
+        rx: punch * 0.08,
+        rz: slap * 0.14,
+        ty: punch * 0.018 + slap * 0.008,
+        hand: track(p, [[0.04, 0.14, mag], [0.16, 0.3, POUCH], [0.42, 0.56, add(mag, 0, -0.09, 0)], [0.56, 0.6, mag], [0.68, 0.76, add(catchAt, -0.07, 0, 0)], [0.76, 0.8, catchAt], [0.88, 0.97, ZERO]]),
+        reach: hold(p, 0.03, 0.1, 0.88, 0.97),
+        magInHand: p > 0.14 && p < 0.6,
       }
     }
     case 'drum': {
-      // gun held flat, the drum slid out to the side, a full one slid back in, then the knob on top pulled back
-      const tilt = hold(p, 0, 0.1, 0.9, 1)
-      const side: Vec3 = [-0.17, -0.05, 0.04]
-      const knob: Vec3 = [0, 0.13, 0.02]
-      let hand: Vec3 = [0, 0, 0]
-      hand = lerp3(hand, [0, -0.04, 0.05], ease(span(p, 0.08, 0.2)))
-      hand = lerp3(hand, side, ease(span(p, 0.2, 0.32)))
-      hand = lerp3(hand, POUCH, ease(span(p, 0.32, 0.4)))
-      hand = lerp3(hand, side, ease(span(p, 0.44, 0.52)))
-      hand = lerp3(hand, [0, -0.04, 0.05], ease(span(p, 0.52, 0.64)))
-      hand = lerp3(hand, knob, ease(span(p, 0.7, 0.8)))
-      hand = lerp3(hand, [0, 0, 0], ease(span(p, 0.9, 0.98)))
+      // the drum is slid out of the side of the gun, a full one slid back in, then the knob on top pulled back
+      const out = add(mag, -0.2, -0.03, 0)
+      const knob: Vec3 = [0, 0.13, 0.04]
       const yank = bump(p, 0.8, 0.9)
-      const seat = bump(p, 0.62, 0.7)
+      const seat = bump(p, 0.64, 0.72)
       return {
-        rx: tilt * 0.22 + seat * 0.04,
-        ry: tilt * 0.1,
-        rz: tilt * 0.12 + yank * 0.2 + seat * 0.08,
-        ty: tilt * 0.09 + seat * 0.014 + yank * 0.008,
-        hand: [hand[0], hand[1], hand[2] + yank * 0.09],
+        rz: yank * 0.22 + seat * 0.1,
+        ty: seat * 0.016 + yank * 0.008,
+        hand: add(track(p, [[0.08, 0.2, mag], [0.2, 0.3, out], [0.32, 0.42, POUCH], [0.44, 0.54, out], [0.54, 0.64, mag], [0.7, 0.8, knob], [0.92, 0.99, ZERO]]), 0, 0, yank * 0.11),
         reach: hold(p, 0.05, 0.1, 0.92, 0.98),
-        magInHand: p > 0.2 && p < 0.66,
+        magInHand: p > 0.2 && p < 0.64,
       }
     }
     case 'belt': {
-      // open the feed cover, pull the empty box off, hang a full one, lay the belt in, slam the cover, charge
-      const tilt = hold(p, 0, 0.08, 0.94, 1)
-      const cover: Vec3 = [0.02, 0.15, 0.07]
-      const boxAt: Vec3 = [0.02, -0.02, 0.08]
-      let hand: Vec3 = [0, 0, 0]
-      hand = lerp3(hand, cover, ease(span(p, 0.06, 0.14)))
-      hand = lerp3(hand, boxAt, ease(span(p, 0.2, 0.28)))
-      hand = lerp3(hand, POUCH, ease(span(p, 0.3, 0.38)))
-      hand = lerp3(hand, boxAt, ease(span(p, 0.44, 0.54)))
-      hand = lerp3(hand, [0.04, 0.09, 0.08], ease(span(p, 0.58, 0.66)))
-      hand = lerp3(hand, cover, ease(span(p, 0.7, 0.76)))
-      hand = lerp3(hand, [0.11, 0.02, 0.04], ease(span(p, 0.8, 0.86)))
-      hand = lerp3(hand, [0, 0, 0], ease(span(p, 0.94, 1)))
-      const slam = bump(p, 0.74, 0.82)
+      // feed cover up, empty box off, full one hung, belt laid across, cover slammed, handle charged
+      const cover: Vec3 = [0.02, 0.16, 0.12]
+      const slam = bump(p, 0.7, 0.8)
       const charge = bump(p, 0.86, 0.95)
       return {
-        rx: tilt * 0.14 - slam * 0.08,
-        ry: tilt * 0.08,
-        rz: tilt * 0.28 - charge * 0.18,
-        ty: tilt * 0.045 - slam * 0.025 + charge * 0.012,
-        hand: [hand[0], hand[1], hand[2] + charge * 0.1],
+        rx: -slam * 0.1,
+        rz: -charge * 0.2,
+        ty: -slam * 0.028 + charge * 0.014,
+        hand: add(track(p, [[0.06, 0.14, cover], [0.18, 0.28, mag], [0.3, 0.4, POUCH], [0.42, 0.54, mag], [0.56, 0.64, add(cover, -0.07, -0.05, 0)], [0.64, 0.68, add(cover, 0.03, -0.05, 0)], [0.69, 0.74, cover], [0.8, 0.86, [0.11, 0.03, 0.08]], [0.95, 1, ZERO]]), 0, 0, charge * 0.11),
         reach: hold(p, 0.04, 0.09, 0.95, 1),
-        magInHand: p > 0.3 && p < 0.54,
+        magInHand: p > 0.28 && p < 0.54,
+      }
+    }
+    case 'bolt': {
+      // right hand lifts the bolt and draws it back, left swaps the box mag, right drives the bolt home
+      const handle: Vec3 = [0.07, 0.09, -0.02]
+      const back = add(handle, 0, 0.01, 0.11)
+      const seat = bump(p, 0.65, 0.72)
+      const r = track(p, [[0.02, 0.09, handle], [0.1, 0.17, back], [0.2, 0.28, ZERO], [0.72, 0.8, back], [0.83, 0.89, handle], [0.92, 0.98, ZERO]])
+      return {
+        rx: seat * 0.05,
+        ty: seat * 0.012 + bump(p, 0.84, 0.9) * 0.006,
+        rhand: r,
+        rreach: Math.max(hold(p, 0.02, 0.08, 0.2, 0.28), hold(p, 0.72, 0.79, 0.9, 0.98)),
+        hand: track(p, [[0.2, 0.32, mag], [0.33, 0.43, POUCH], [0.5, 0.65, mag], [0.7, 0.8, ZERO]]),
+        reach: hold(p, 0.2, 0.28, 0.68, 0.8),
+        magInHand: p > 0.32 && p < 0.65,
+      }
+    }
+    case 'pistol': {
+      // pistol up high: release, spent mag falls away, fresh one slapped into the grip, slide racked back
+      const base = add(mag, 0, -0.09, 0)
+      const slide: Vec3 = [0.01, 0.13, 0.02]
+      const seat = bump(p, 0.6, 0.68)
+      const rack = bump(p, 0.78, 0.9)
+      return {
+        rx: seat * 0.09 + rack * 0.1,
+        ty: bump(p, 0.12, 0.2) * 0.008 + seat * 0.014,
+        hand: add(track(p, [[0.04, 0.16, base], [0.17, 0.32, POUCH], [0.42, 0.54, add(base, 0, -0.08, 0)], [0.55, 0.6, base], [0.66, 0.76, slide], [0.9, 0.98, ZERO]]), 0, 0, rack * 0.1),
+        reach: hold(p, 0.03, 0.1, 0.9, 0.98),
+        magInHand: p > 0.16 && p < 0.6,
+      }
+    }
+    case 'revolver': {
+      // cylinder swung out, muzzle up so the empties drop as the palm hits the ejector, muzzle down, speedloader, flick shut
+      const cyl: Vec3 = [-0.02, 0.1, -0.03]
+      const dump = bump(p, 0.14, 0.4)
+      const load = hold(p, 0.38, 0.48, 0.72, 0.8)
+      const flick = bump(p, 0.8, 0.9)
+      return {
+        rx: dump * 0.85 - load * 0.45 + flick * 0.05,
+        rz: -flick * 0.2,
+        ty: flick * 0.012,
+        hand: track(p, [[0.06, 0.18, add(cyl, 0, 0, -0.08)], [0.22, 0.28, add(cyl, 0, 0, -0.02)], [0.31, 0.42, POUCH], [0.46, 0.6, add(cyl, 0, 0, 0.07)], [0.62, 0.68, add(cyl, 0, 0, 0.03)], [0.72, 0.8, ZERO]]),
+        reach: hold(p, 0.05, 0.12, 0.72, 0.8),
+        magInHand: p > 0.4 && p < 0.66,
       }
     }
     case 'stripper': {
-      // bolt pulled back, a clip stood in the guide on top, rounds thumbed down, clip flicked away, bolt snaps shut
-      const lift = hold(p, 0, 0.1, 0.88, 1)
-      const bolt = bump(p, 0.1, 0.24)
-      const atTop = hold(p, 0.34, 0.46, 0.68, 0.76)
-      const press = bump(p, 0.48, 0.64)
-      const snap = bump(p, 0.8, 0.9)
-      const fetch = bump(p, 0.24, 0.42)
+      // bolt drawn back, a clip stood in the guide on top, rounds thumbed down, clip flicked off, bolt snaps shut
+      const top: Vec3 = [0, 0.14, -0.02]
+      const press = bump(p, 0.52, 0.68)
+      const snap = bump(p, 0.82, 0.92)
       return {
-        rx: lift * 0.16 - press * 0.14 + snap * 0.1,
-        ry: lift * 0.24,
-        rz: -lift * 0.18,
-        ty: lift * 0.1 - press * 0.016 + snap * 0.012,
-        hand: mix(mix([-0.03, -0.16, 0.1], fetch, [0.02, 0.11 - press * 0.05, 0.08], atTop), 1, [0.03, 0.1, 0.14], bolt),
-        reach: Math.min(1, fetch + atTop + bolt),
-        magInHand: p > 0.3 && p < 0.7,
+        rx: -press * 0.16 + snap * 0.12,
+        ty: -press * 0.018 + snap * 0.014,
+        hand: track(p, [[0.05, 0.16, add(top, 0, -0.03, 0.04)], [0.17, 0.22, add(top, 0, -0.03, 0.11)], [0.26, 0.36, POUCH], [0.4, 0.52, add(top, 0, 0.06, 0)], [0.53, 0.66, add(top, 0, -0.01, 0)], [0.7, 0.8, add(top, 0, -0.03, 0.11)], [0.81, 0.85, add(top, 0, -0.03, 0.03)], [0.9, 0.98, ZERO]]),
+        reach: hold(p, 0.04, 0.12, 0.9, 0.98),
+        magInHand: p > 0.34 && p < 0.7,
       }
     }
-    case 'shotgun': {
-      // roll the gun belly-up, thumb shells into the tube one by one, roll back and pump
-      const roll = hold(p, 0, 0.14, 0.76, 0.84)
-      // each shell: the hand dips to the belt and comes back up to the loading port (k = 1 at the belt)
+    case 'breakopen': {
+      // right thumb on the top lever, barrels drop, muzzle up so the empties fall, two shells thumbed into the
+      // chambers one at a time, then a flick snaps the gun shut
+      const breech: Vec3 = [-0.01, 0.07, grip[2] - 0.12]
+      const dump = bump(p, 0.18, 0.4)
+      const snap = bump(p, 0.74, 0.86)
+      const feeding = p > 0.34 && p < 0.66
+      return {
+        rx: dump * 0.4 - hold(p, 0.36, 0.44, 0.62, 0.7) * 0.15 + snap * 0.35,
+        ty: dump * 0.06 + snap * 0.05,
+        rhand: [0, 0.07 * bump(p, 0.06, 0.2), 0],
+        rreach: bump(p, 0.06, 0.2) * 0.5,
+        // before and after feeding the left hand rides the fore-end down with the open barrels
+        hand: feeding ? track(p, [[0.34, 0.37, POUCH], [0.4, 0.48, breech], [0.49, 0.53, POUCH], [0.54, 0.6, add(breech, 0.025, 0, 0)], [0.62, 0.66, ZERO]]) : [0, -0.09 * breakOpen(p), 0],
+        reach: hold(p, 0.32, 0.38, 0.62, 0.68),
+        magInHand: feeding && (p < 0.48 || (p > 0.53 && p < 0.6)),
+      }
+    }
+    case 'shotgun':
+    case 'lever': {
+      // gun rolled so the loading port shows, shells pushed in one by one, then the pump (or two strokes of the lever)
+      const port: Vec3 = style === 'lever' ? [0.06, 0.03, grip[2] - 0.09] : [-0.01, -0.07, grip[2] - 0.1]
+      // each shell: the hand dips to the belt and comes back up to the port (k = 1 at the belt)
       const k = SHELLS.reduce((m, at) => Math.max(m, bump(p, at - SHELL_CYCLE + 0.02, at + 0.02)), 0)
-      const loading = p > SHELLS[0] - SHELL_CYCLE && p < SHELLS[SHELLS.length - 1] + 0.03 ? 1 : 0
-      const pump = bump(p, 0.8, 0.94)
-      return {
-        rx: roll * 0.16 + pump * 0.03,
-        ry: roll * 0.1,
-        rz: roll * 0.9,
-        ty: pump * 0.008,
-        hand: mix([-0.02, -0.07 - 0.1 * k, 0.06], loading, [0, 0, 0.1], pump),
-        reach: Math.min(1, loading * 0.7 + pump * 0.3),
-        magInHand: loading === 1 && k > 0.2,
+      const first = SHELLS[0] - SHELL_CYCLE
+      const last = SHELLS[SHELLS.length - 1] + 0.03
+      const loading = hold(p, first - 0.06, first + 0.02, last, last + 0.06)
+      const feed = lerp3(port, add(port, -0.08, -0.24, 0.08), k)
+      const shells = { reach: loading, magInHand: p > first && p < last && k > 0.15 }
+      if (style === 'lever') {
+        const stroke = Math.max(bump(p, 0.8, 0.9), bump(p, 0.9, 0.98))
+        return { ...shells, rx: -stroke * 0.14, rz: -stroke * 0.12, ty: stroke * 0.016, hand: lerp3(ZERO, feed, loading), rhand: [0, -0.09 * stroke, 0.05 * stroke], rreach: stroke * 0.3 }
       }
+      const pump = bump(p, 0.8, 0.94)
+      return { ...shells, rx: pump * 0.05, ty: pump * 0.01, hand: add(lerp3(ZERO, feed, loading), 0, 0, 0.13 * pump) }
     }
+  }
+}
+
+/** Spent cases that fly out of the gun: break-open and revolver cylinders are dumped all at once. */
+export const EJECT: Partial<Record<ReloadStyle, { at: number; count: number }>> = { breakopen: { at: 0.24, count: 2 }, revolver: { at: 0.24, count: 6 } }
+
+/** Reload choreography for one gun by progress p (0..1). */
+export function reloadPose(style: ReloadStyle, p: number, parts: GunParts = DEFAULT_PARTS): ReloadPose {
+  if (p <= 0 || p >= 1) return REST
+  const w = work(style, p, parts)
+  const { at, rot } = STAGE[style]
+  // the shotgun and lever roll back before they are worked; everything else stays up until the end
+  const up = style === 'shotgun' || style === 'lever' ? hold(p, 0, 0.14, 0.76, 0.9) : hold(p, 0, 0.13, 0.88, 1)
+  return {
+    ...REST,
+    ...w,
+    rx: rot[0] * up + (w.rx ?? 0),
+    ry: rot[1] * up + (w.ry ?? 0),
+    rz: rot[2] * up + (w.rz ?? 0),
+    at: [at[0] * up, at[1] * up, at[2] * up],
   }
 }

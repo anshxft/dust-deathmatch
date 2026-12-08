@@ -9,8 +9,17 @@ describe('reloadPose', () => {
     for (const s of STYLES) {
       for (const p of [0, 1, 0.999]) {
         const r = reloadPose(s, p)
-        expect(Math.abs(r.rx) + Math.abs(r.rz) + away(s, p), `${s} at ${p}`).toBeLessThan(0.02)
+        const off = Math.abs(r.rx) + Math.abs(r.rz) + Math.abs(r.ry) + Math.hypot(...r.at) + away(s, p) + Math.hypot(...r.rhand)
+        expect(off, `${s} at ${p}`).toBeLessThan(0.02)
       }
+    }
+  })
+
+  it('every gun is brought up toward the middle of the screen to be worked on', () => {
+    for (const s of STYLES) {
+      const { at } = reloadPose(s, 0.5)
+      expect(at[0], s).toBeLessThan(-0.08)
+      expect(at[1], s).toBeGreaterThan(0.06)
     }
   })
 
@@ -18,29 +27,25 @@ describe('reloadPose', () => {
     expect(new Set(Object.values(RELOAD_STYLE)).size).toBe(12)
     for (const s of STYLES) {
       for (const c of RELOAD_CUES[s]) {
-        // the hand is off the grip doing it, or the gun jolts (a mag seated with a slap, a cylinder flicked shut)
+        // a hand is off the gun's grip doing it, or the gun jolts (a mag seated with a slap, a cylinder flicked shut)
         const r = reloadPose(s, c.at)
-        expect(r.reach > 0.2 || r.ty > 0.004, `${s} ${c.sfx}`).toBe(true)
+        expect(r.reach > 0.2 || r.rreach > 0.2 || r.ty > 0.004, `${s} ${c.sfx}`).toBe(true)
       }
     }
   })
 
-  it('rifle: muzzle tips up, the hand pulls the mag down, brings a fresh one, then racks the charging handle on the right', () => {
-    expect(reloadPose('rifle', 0.5).rx).toBeGreaterThan(0.3)
-    expect(reloadPose('rifle', 0.5).ty).toBeGreaterThan(0.03)
-    expect(reloadPose('rifle', 0.15).hand[2]).toBeGreaterThan(0.05) // back along the gun to the magazine
-    expect(reloadPose('rifle', 0.38).hand[1]).toBeLessThan(-0.1) // old mag pulled down and away
+  it('hands go to the gun’s real magazine', () => {
+    const g: Parameters<typeof reloadPose>[2] = { mag: [0, -0.2, 0.3], grip: [0, 0, 0.5] }
+    expect(reloadPose('rifle', 0.185, g).hand).toEqual([0, -0.2, 0.3])
+    expect(reloadPose('carbine', 0.15, g).hand).toEqual([0, -0.2, 0.3])
+  })
+
+  it('rifle: the left hand pulls the mag out to the side, brings a fresh one, then racks the handle on the right', () => {
+    expect(reloadPose('rifle', 0.28).hand[0]).toBeLessThan(-0.1)
+    expect(reloadPose('rifle', 0.37).hand[1]).toBeLessThan(-0.3) // old mag carried down and away
     expect(reloadPose('rifle', 0.5).magInHand).toBe(true)
-    expect(reloadPose('rifle', 0.81).hand[0]).toBeGreaterThan(0.08)
-  })
-
-  it('the pistol comes up high and canted for its mag change', () => {
-    expect(reloadPose('pistol', 0.5).rx).toBeGreaterThan(0.4)
-    expect(reloadPose('pistol', 0.5).ty).toBeGreaterThan(0.05)
-  })
-
-  it('smg lifts its muzzle for the mag change too', () => {
-    expect(reloadPose('smg', 0.45).rx).toBeGreaterThan(0.25)
+    expect(reloadPose('rifle', 0.76).hand[0]).toBeGreaterThan(0.08)
+    expect(reloadPose('rifle', 0.5).rx).toBeGreaterThan(0.3)
   })
 
   it('revolver tips the muzzle up to dump the empties', () => {
@@ -59,12 +64,11 @@ describe('reloadPose', () => {
     expect(breakOpen(0.95)).toBe(0)
     expect(RELOAD_CUES.breakopen.filter((c) => c.sfx === 'clip').every((c) => breakOpen(c.at) === 1)).toBe(true)
     expect(reloadPose('breakopen', 0.3).rx).toBeGreaterThan(0.5) // muzzle up to drop the empties
-    expect(reloadPose('breakopen', 0.3).ty).toBeGreaterThan(0.2) // lifted with the pitch, or it leaves the screen
   })
 
-  it('bolt action opens the bolt before the mag swap and closes it after', () => {
-    expect(reloadPose('bolt', 0.12).hand[0]).toBeGreaterThan(0.05)
+  it('bolt action: the right hand works the bolt before and after the left swaps the mag', () => {
+    expect(reloadPose('bolt', 0.12).rhand[0]).toBeGreaterThan(0.05)
     expect(reloadPose('bolt', 0.45).magInHand).toBe(true)
-    expect(reloadPose('bolt', 0.86).hand[0]).toBeGreaterThan(0.05)
+    expect(reloadPose('bolt', 0.86).rhand[0]).toBeGreaterThan(0.05)
   })
 })
