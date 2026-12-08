@@ -57,7 +57,7 @@ function FrameRateGuard({ onSlow, minFps, hitches }: { onSlow: () => void; minFp
   const t = useRef({ age: 0, frames: 0, hitches: 0, time: 0, fired: false })
   useFrame((_, dt) => {
     const s = t.current
-    if (s.fired || !isWorldReady()) return
+    if (s.fired || !isWorldReady() || !hasStarted()) return // the lobby's frame rate says nothing about a match
     s.age += dt
     // skip loading hitches and backgrounded tabs; a raised scope draws two views, which says nothing about the hip view
     if (s.age < WARMUP_SEC || dt > 0.5 || isGlass(getHud().scoped)) return

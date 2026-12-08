@@ -140,8 +140,10 @@ export function holdGun(
   const side = new THREE.Vector3().crossVectors(flat, UP).normalize() // the bot's right
   const d = flat.clone().multiplyScalar(Math.cos(s.pitch)).addScaledVector(UP, Math.sin(s.pitch)).normalize()
   const gunUp = new THREE.Vector3().crossVectors(side, d).normalize()
+  // the full clearance only while the gun hangs low; as it comes up the butt returns to the shoulder
+  const out = clear * (0.2 + 0.8 * THREE.MathUtils.clamp(s.pitch / LOW_READY, 0, 1))
   // butt in the shoulder pocket: a little in from the right shoulder joint and forward of it
-  const butt = right.upper.getWorldPosition(new THREE.Vector3()).addScaledVector(side, -0.05).addScaledVector(flat, 0.06 + clear).addScaledVector(UP, -0.03)
+  const butt = right.upper.getWorldPosition(new THREE.Vector3()).addScaledVector(side, -0.05).addScaledVector(flat, 0.06 + out).addScaledVector(UP, -0.03)
   // gun +X along the barrel, +Y up, +Z = d × up = the bot's right (a proper rotation, no mirroring)
   world.makeBasis(d, gunUp, side).setPosition(butt)
   const parent = g.gun.parent
