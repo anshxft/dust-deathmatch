@@ -135,7 +135,7 @@ export const BOXCAR_Z = [-32, -12, 22]
 function trainLine(): Solid[] {
   const x = 84
   const out: Solid[] = [box([x, 0.5, 0], [4, 1, 80], '#9a8670')] // platform
-  out.push(...stairs(x, 41.5, -1, 1, 3, '#9a8670'), ...stairs(x, -41.5, 1, 1, 3, '#9a8670'))
+  out.push(...stairs(x, 41.5, -1, 1, 3, '#9a8670', 0, []), ...stairs(x, -41.5, 1, 1, 3, '#9a8670', 0, []))
   out.push(box([x, 2.1, -20], [3, 2.2, 6], WOOD)) // ticket booth on the platform
   // boxcars standing on the track: colliders here, drawn by the Blender boxcar (detail.ts)
   out.push(...BOXCAR_Z.map((z) => box([BOXCAR_X, 1.9, z], [3, 3.8, 12], HIDDEN)))

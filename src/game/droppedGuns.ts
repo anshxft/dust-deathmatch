@@ -6,18 +6,24 @@ import type { ScopeKind } from './scopes'
 export type Drop = { key: number; gun: GunId; ammo: number; pos: [number, number, number]; scope?: ScopeKind }
 
 /** ponytail: one flat cap, oldest goes first (a long match would otherwise pile up bot rifles) */
-export const DROP_CAP = 12
+export const DROP_CAP = 20
 export const PICK_REACH = 1.8
 /** A gun on a balcony cannot be picked up from the street under it. */
 const PICK_HEIGHT = 1.6
 
-/** Beside the spawn points, so they are always on open ground. */
+/** Beside the spawn points or on clear floor indoors (crateClear.test.ts checks). */
 export const STARTING_DROPS: ReadonlyArray<[GunId, number, number]> = [
   ['shotgun', 1.6, 16],
   ['smg', 1.2, -32],
   ['heavy', -19.8, -5],
   ['double', 22.2, 0],
   ['sniper', -43.8, 12],
+  // the new guns lie inside houses: sheriff, general store, saloon, hotel, barber
+  ['m4', 12.5, -30.5],
+  ['lever', -15, -14.5],
+  ['tommy', -14.5, -33.5],
+  ['lmg', 11, -14],
+  ['mauser', 11.5, 6],
 ]
 
 let nextKey = 0

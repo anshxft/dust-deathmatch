@@ -88,6 +88,9 @@ export function tickGun(
   return { state: { ammo, reloadLeft, cooldown, shotIndex, sinceLastShot, triggerHeld: wantFire }, shots }
 }
 
+/** How much of a gun's moving spread applies: firing on the move stays usable. */
+const MOVE_SPREAD = 0.55
+
 export function spreadFor(
   spec: GunSpec,
   speedMps: number,
@@ -97,7 +100,7 @@ export function spreadFor(
 ): number {
   if (!onGround) return spec.spreadAir
   const moving = Math.min(speedMps / 6, 1)
-  const moveSpread = walk ? spec.spreadMove * 0.35 : spec.spreadMove
+  const moveSpread = spec.spreadMove * MOVE_SPREAD * (walk ? 0.35 : 1)
   const base = spec.spreadStand + moveSpread * moving
   return crouch ? base * spec.spreadCrouchMult : base
 }

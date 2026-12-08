@@ -342,6 +342,10 @@ def rifle():
     P.append(box('hg_retainer', 0.352, 0.366, 0.004, 0.075, 0.04, 'Blued', bevel=0.0015))
     P.append(box('gt_lever', 0.155, 0.17, 0.062, 0.084, 0.03, 'Blued', bevel=0.0015))
     P.append(pin('gt_lever_pin', 0.0026, 0.162, 0.07, 0.034, 'LightMetal', segs=10))
+    for x, z in ((0.35, -0.004), (-0.52, -0.052)):
+        P.append(turned(f'swivel{x}', [(-0.006, 0.009), (0.006, 0.009), (0.006, 0.006), (-0.006, 0.006)], 'DarkMetal', 'Y', (x, 0, z - 0.006), 14))
+    for k in range(4):
+        P.append(box(f'stamp{k}', -0.105 + k * 0.012, -0.097 + k * 0.012, 0.02, 0.028, 0.001, 'DarkMetal', y=-0.0172, bevel=0))
     pts = [point('grip', -0.07, 0, -0.05), point('support', 0.265, 0, -0.016), point('muzzle', 0.627, 0, 0.03), point('sight', 0.0, 0, 0.073)]
     return gun('rifle', P), pts
 
@@ -440,6 +444,14 @@ def sniper():
     for x in (-0.1, 0.03):
         P.append(pin(f'action_screw{x}', 0.003, x, 0.0, 0.054, 'LightMetal', segs=10))
     P.append(pin('qd_cup', 0.006, -0.52, -0.06, 0.054, 'DarkMetal', segs=14))
+    # folded bipod on its stud, and slots milled along the fore-end
+    P.append(box('bipod_yoke', 0.36, 0.39, -0.028, -0.008, 0.044, 'DarkMetal', bevel=0.003))
+    for s in (-1, 1):
+        P.append(tube(f'bipod_leg{s}', 0.0055, 0.18, 0.372, 'DarkMetal', y=s * 0.017, z=-0.028, segs=12))
+        P.append(tube(f'bipod_sleeve{s}', 0.0072, 0.27, 0.345, 'Black', y=s * 0.017, z=-0.028, segs=12))
+        P.append(turned(f'bipod_foot{s}', [(0, 0.0), (0, 0.009), (0.014, 0.0075), (0.014, 0.0)], 'Black', 'X', (0.168, s * 0.017, -0.028), 12))
+        for k in range(4):
+            P.append(box(f'slot{s}{k}', 0.12 + k * 0.055, 0.155 + k * 0.055, 0.008, 0.018, 0.002, 'Black', y=s * 0.0253, bevel=0.0008))
     pts = [point('grip', -0.13, 0, -0.065), point('support', 0.25, 0, -0.036), point('muzzle', 0.692, 0, 0.045), point('sight', 0.0, 0, 0.106)]
     return gun('sniper', P), pts
 
@@ -657,7 +669,19 @@ def double():
     P.append(side('stock', [(-0.075, 0.014), (-0.075, -0.034), (-0.1, -0.044), (-0.2, -0.05), (-0.42, -0.1), (-0.43, -0.095), (-0.43, 0.03), (-0.2, 0.012), (-0.1, 0.016)],
                   0.036, 'Wood', bevel=0.006))
     P.append(box('stock_plate', -0.44, -0.43, -0.1, 0.032, 0.04, 'Blued', bevel=0.002))
+    for s in (-1, 1):
+        P.append(side(f'engrave{s}', [(-0.062, -0.026), (0.034, -0.026), (0.048, -0.008), (0.03, 0.006), (-0.05, 0.006)], 0.001, 'Brass', y=s * 0.0232, bevel=0))
+        P.append(side(f'engrave_in{s}', [(-0.054, -0.021), (0.03, -0.021), (0.04, -0.008), (0.027, 0.001), (-0.045, 0.001)], 0.001, 'CaseHardened', y=s * 0.0237, bevel=0))
+        for k, (x, z) in enumerate(((-0.03, -0.012), (-0.008, -0.006), (0.014, -0.012))):
+            P.append(turned(f'scroll{s}{k}', [(0, 0.007), (0.001, 0.007), (0.001, 0.0045), (0, 0.0045)], 'Brass', 'Y', (x, s * 0.0238, z), 16))
+        for k in range(7):
+            P.append(side(f'checker_grip{s}{k}', [(-0.17 + k * 0.011, -0.034), (-0.168 + k * 0.011, -0.034), (-0.148 + k * 0.011, -0.012), (-0.15 + k * 0.011, -0.012)],
+                          0.001, 'DarkWood', y=s * 0.0182, bevel=0))
     objs = gun('double', P)
+    for s in (-1, 1):
+        for k in range(9):
+            B.append(side(f'checker_fore{s}{k}', [(0.13 + k * 0.012, -0.03), (0.132 + k * 0.012, -0.03), (0.148 + k * 0.012, -0.016), (0.146 + k * 0.012, -0.016)],
+                          0.001, 'DarkWood', y=s * 0.0172, bevel=0))
     # barrels join into one object (both finishes kept as primitives) whose origin is the hinge pin
     for o in B:
         apply_all(o)
@@ -715,6 +739,11 @@ GUNS = {
     'double': (double, 'double'),
     'knife': (knife, 'knife'),
 }
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guns_new  # noqa: E402
+
+THIS = sys.modules[__name__]
+GUNS.update({key: ((lambda b=build: b(THIS)), file) for key, (build, file) in guns_new.GUNS.items()})
 
 PREVIEW_COLOURS = {'Blued': (0.13, 0.15, 0.18), 'DarkMetal': (0.18, 0.19, 0.2), 'Metal': (0.35, 0.36, 0.38), 'LightMetal': (0.62, 0.64, 0.66),
                    'CaseHardened': (0.4, 0.38, 0.36), 'Brass': (0.75, 0.56, 0.22), 'Wood': (0.45, 0.2, 0.1), 'DarkWood': (0.25, 0.14, 0.08),

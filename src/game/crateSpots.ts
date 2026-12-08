@@ -2,8 +2,8 @@ import type { Vec3 } from '../map/building'
 
 /** Where mystery crates sit (feet position). Spread so every part of town is worth visiting. */
 export const CRATE_SPOTS: Vec3[] = [
-  [4, 0, -36], // main street, north end
-  [-11, 0, -27], // inside the saloon
+  [2.6, 0, -36], // main street, north end
+  [-11, 0, -30.4], // inside the saloon, between the tables
   [21, 0, 10], // east back alley
   [-49, 0, -15], // windmill yard
   [5, 0, 48], // south square by the well

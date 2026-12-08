@@ -1,7 +1,7 @@
 import type { GunSpec } from './gun'
 import { RIFLE } from './rifle'
 
-export type GunId = 'rifle' | 'pistol' | 'sniper' | 'smg' | 'shotgun' | 'heavy' | 'double'
+export type GunId = 'rifle' | 'pistol' | 'sniper' | 'smg' | 'shotgun' | 'heavy' | 'double' | 'm4' | 'lever' | 'tommy' | 'lmg' | 'mauser'
 export type LoadoutEntry = { id: GunId; name: string; spec: GunSpec }
 
 export const PISTOL: GunSpec = {
@@ -117,7 +117,84 @@ export const HEAVY_PISTOL: GunSpec = {
   aimFov: 58,
 }
 
+/** Carbine: flatter and quicker than the AK-pattern rifle, a little lighter per hit. */
+export const M4: GunSpec = {
+  ...RIFLE,
+  rpm: 750,
+  magSize: 30,
+  reloadSec: 2.2,
+  baseDamage: 17,
+  spreadStand: 0.005,
+  recoil: Array.from({ length: 30 }, (_, i): [number, number] => [Math.sin(i * 0.5) * 0.0025, i < 6 ? 0.007 : 0.0025]),
+  aimSpreadMult: 0.35,
+  aimFov: 52,
+}
+
+/** Lever-action: slow, accurate, hits hard. */
+export const LEVER: GunSpec = {
+  rpm: 75,
+  magSize: 8,
+  reloadSec: 3.2,
+  baseDamage: 40,
+  headMult: 2.6,
+  falloffStartM: 45,
+  falloffPerM: 0.3,
+  minDamage: 26,
+  spreadStand: 0.004,
+  spreadMove: 0.05,
+  spreadAir: 0.14,
+  spreadCrouchMult: 0.7,
+  recoil: [[0, 0.045]],
+  recoilResetSec: 0.8,
+  auto: false,
+  aimSpreadMult: 0.2,
+  aimFov: 45,
+}
+
+/** Drum-fed Thompson: a long burst of heavy pistol rounds, loose at range. */
+export const TOMMY: GunSpec = {
+  ...SMG,
+  rpm: 700,
+  magSize: 50,
+  reloadSec: 3.4,
+  baseDamage: 14,
+  falloffStartM: 14,
+  spreadStand: 0.016,
+  recoil: Array.from({ length: 50 }, (_, i): [number, number] => [Math.sin(i * 0.6) * 0.004, i < 8 ? 0.008 : 0.0035]),
+  aimFov: 60,
+}
+
+/** Belt-fed machine gun: 100 rounds, heavy to move and slow to reload. */
+export const LMG: GunSpec = {
+  ...RIFLE,
+  rpm: 550,
+  magSize: 100,
+  reloadSec: 5,
+  baseDamage: 19,
+  spreadStand: 0.016,
+  spreadMove: 0.08,
+  spreadAir: 0.2,
+  spreadCrouchMult: 0.5,
+  recoil: Array.from({ length: 100 }, (_, i): [number, number] => [Math.sin(i * 0.4) * 0.004, i < 10 ? 0.008 : 0.003]),
+  aimFov: 58,
+}
+
+export const MAUSER: GunSpec = {
+  ...PISTOL,
+  rpm: 420,
+  magSize: 10,
+  reloadSec: 2.5,
+  baseDamage: 13,
+  falloffStartM: 20,
+  aimFov: 60,
+}
+
 export const GUNS: Record<GunId, LoadoutEntry> = {
+  m4: { id: 'm4', name: 'M4 Carbine', spec: M4 },
+  lever: { id: 'lever', name: 'Winchester', spec: LEVER },
+  tommy: { id: 'tommy', name: 'Tommy Gun', spec: TOMMY },
+  lmg: { id: 'lmg', name: 'Machine Gun', spec: LMG },
+  mauser: { id: 'mauser', name: 'Mauser', spec: MAUSER },
   rifle: { id: 'rifle', name: 'Rifle', spec: RIFLE },
   pistol: { id: 'pistol', name: 'Pistol', spec: PISTOL },
   sniper: { id: 'sniper', name: 'Sniper', spec: SNIPER },
@@ -128,7 +205,7 @@ export const GUNS: Record<GunId, LoadoutEntry> = {
 }
 
 /** Which gun slot (0 primary, 1 sidearm, 2 sniper) each gun lives in. */
-export const GUN_SLOT: Record<GunId, number> = { rifle: 0, smg: 0, shotgun: 0, double: 0, pistol: 1, heavy: 1, sniper: 2 }
+export const GUN_SLOT: Record<GunId, number> = { rifle: 0, smg: 0, shotgun: 0, double: 0, m4: 0, lever: 0, tommy: 0, lmg: 0, pistol: 1, heavy: 1, mauser: 1, sniper: 2 }
 export const DEFAULT_GUNS: readonly GunId[] = ['rifle', 'pistol', 'sniper']
 export const LOADOUT: ReadonlyArray<LoadoutEntry> = DEFAULT_GUNS.map((id) => GUNS[id])
 

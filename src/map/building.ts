@@ -1,5 +1,7 @@
 export type Vec3 = [number, number, number]
-export type Solid = { pos: Vec3; size: Vec3; color: string }
+/** A flight of stairs, carried on its first step so it can be dressed (treads, stringers, handrail). */
+export type Flight = { x: number; z: number; dirZ: 1 | -1; rise: number; width: number; base: number; rails: ReadonlyArray<-1 | 1> }
+export type Solid = { pos: Vec3; size: Vec3; color: string; flight?: Flight }
 export type Side = 'n' | 's' | 'e' | 'w'
 
 export type BuildingDef = {
@@ -35,11 +37,12 @@ export function overlaps(a: { pos: Vec3; size: Vec3 }, b: { pos: Vec3; size: Vec
 }
 
 /** Solid-block stairs climbing `rise` metres from height `base`, starting at (x, z) and running along dirZ. */
-export function stairs(x: number, z: number, dirZ: 1 | -1, rise: number, width: number, color: string, base = 0): Solid[] {
+export function stairs(x: number, z: number, dirZ: 1 | -1, rise: number, width: number, color: string, base = 0, rails: Flight['rails'] = [-1, 1]): Solid[] {
   const count = Math.round(rise / STEP_RISE)
   return Array.from({ length: count }, (_, i) => {
     const h = (i + 1) * (rise / count)
-    return { pos: [x, base + h / 2, z + dirZ * (i + 0.5) * STEP_RUN], size: [width, h, STEP_RUN], color }
+    const step: Solid = { pos: [x, base + h / 2, z + dirZ * (i + 0.5) * STEP_RUN], size: [width, h, STEP_RUN], color }
+    return i === 0 ? { ...step, flight: { x, z, dirZ, rise, width, base, rails } } : step
   })
 }
 
@@ -106,7 +109,7 @@ export function buildBuilding(def: BuildingDef): Solid[] {
     // stairs along the inner west wall, climbing toward +z from near the north wall
     const stairX = def.x - innerW / 2 + STAIR_W / 2
     const stairZ0 = def.z - innerD / 2 + 0.2
-    solids.push(...stairs(stairX, stairZ0, 1, FLOOR_H, STAIR_W, '#8c7a62'))
+    solids.push(...stairs(stairX, stairZ0, 1, FLOOR_H, STAIR_W, '#8c7a62', 0, [1]))
     const holeZ1 = stairZ0 + (FLOOR_H / STEP_RISE) * STEP_RUN
     const slabY = FLOOR_H - 0.1
     solids.push({ pos: [def.x + STAIR_W / 2, slabY, def.z], size: [innerW - STAIR_W, 0.2, innerD], color: '#7d6a52' })
@@ -131,8 +134,8 @@ function switchback(def: BuildingDef): Solid[] {
   const zFront = def.z - innerD / 2
   const laneX = [0, 1].map((i) => def.x - innerW / 2 + STAIR_W * (i + 0.5))
   const out: Solid[] = [
-    ...stairs(laneX[0], z0, 1, FLOOR_H, STAIR_W, '#8c7a62'),
-    ...stairs(laneX[1], z1, -1, FLOOR_H, STAIR_W, '#8c7a62', FLOOR_H),
+    ...stairs(laneX[0], z0, 1, FLOOR_H, STAIR_W, '#8c7a62', 0, [1]),
+    ...stairs(laneX[1], z1, -1, FLOOR_H, STAIR_W, '#8c7a62', FLOOR_H, [1]),
   ]
   const restW = innerW - STAIR_W * 2
   for (let f = 1; f < 3; f += 1) {

@@ -24,7 +24,7 @@ export const WINDMILL_SOLIDS: Solid[] = [
     return { pos: [X, y, Z], size: [2 * half(y) + 0.2, H / 3, 2 * half(y) + 0.2], color: HIDDEN }
   }),
   { pos: [X, H + 0.04, Z], size: [1.7, 0.08, 1.7], color: HIDDEN }, // deck
-  { pos: [X, H + 0.5, Z], size: [0.16, 0.84, 0.16], color: HIDDEN }, // mast
+  { pos: [X, H + 1.1, Z], size: [0.16, 2.1, 0.16], color: HIDDEN }, // mast
 ]
 
 export const WINDMILL_PIECES: KitPiece[] = [{ kind: 'windmill', pos: [X, 0, Z], yaw: WINDMILL_YAW, sx: 1, sy: 1 }]

@@ -1,3 +1,4 @@
+import { church, CHURCH } from './church'
 import { graveyard } from './graveyard'
 import { stockyard } from './stockyard'
 import type { BuildingDef, Solid, Vec3 } from './building'
@@ -36,14 +37,15 @@ export function landmarks() {
   const yard = stockyard()
   const station = stationDecor()
   const boot = graveyard()
+  const chapel = church()
   return {
-    solids: [...yard.solids, ...boot.solids],
-    boxes: station.boxes,
-    roofs: [] as LandmarkRoof[],
+    solids: [...yard.solids, ...boot.solids, ...chapel.solids],
+    boxes: [...station.boxes, ...chapel.boxes],
+    roofs: chapel.roofs,
     leans: [...yard.leans, ...station.leans],
-    signs: [...yard.signs, ...station.signs, ...boot.signs],
+    signs: [...yard.signs, ...station.signs, ...boot.signs, ...chapel.signs],
     pieces: [...yard.pieces, ...boot.pieces],
-    /** landmark buildings that get the usual frames, trim and glazing (none now) */
-    buildings: [] as BuildingDef[],
+    /** landmark buildings that get the usual frames, trim, glazing, doors and a plank floor */
+    buildings: [CHURCH] as BuildingDef[],
   }
 }

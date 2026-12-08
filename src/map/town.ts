@@ -1,5 +1,5 @@
 import { CRATE_SPOTS } from '../game/crateSpots'
-import { buildBuilding, frontage, overlaps, stairs, type BuildingDef, type Solid, type Vec3 } from './building'
+import { buildBuilding, frontage, overlaps, type BuildingDef, type Solid, type Vec3 } from './building'
 import { buildDistricts } from './districts'
 import { landmarks } from './landmarks'
 import { inLandmarkZone } from './zones'
@@ -49,19 +49,6 @@ const eastRow: BuildingDef[] = [
 
 function box(pos: Vec3, size: Vec3, color: string): Solid {
   return { pos, size, color }
-}
-
-function waterTower(): Solid[] {
-  const top = 6
-  const out: Solid[] = [box([0, top - 0.15, -50], [5, 0.3, 5], WOOD_DARK)]
-  for (const [lx, lz] of [[-2.2, -52.2], [2.2, -52.2], [-2.2, -47.8], [2.2, -47.8]] as const) {
-    out.push(box([lx, (top - 0.3) / 2, lz], [0.4, top - 0.3, 0.4], WOOD_DARK))
-  }
-  // low railings on north, east and west edges for cover
-  out.push(box([0, top + 0.5, -52.4], [5, 1, 0.2], WOOD), box([-2.4, top + 0.5, -50], [0.2, 1, 5], WOOD), box([2.4, top + 0.5, -50], [0.2, 1, 5], WOOD))
-  // stairs climbing north from the street up to the platform's south edge
-  out.push(...stairs(0, -38.5, -1, top, 1.4, WOOD))
-  return out
 }
 
 function windmillYard(): Solid[] {
@@ -165,7 +152,6 @@ const BASE_SOLIDS: Solid[] = [
   ...BARN_BALES,
   ...vaultParts(westRow[2], 'e').solids, // the bank's walk-in vault (drawn by its Blender model)
   ...bankSolids(westRow[2], 'e'),
-  ...waterTower(),
   ...windmillYard(),
   ...streetCover(),
   ...DISTRICTS.solids.filter(clearOfSpawns),

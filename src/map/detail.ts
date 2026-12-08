@@ -1,4 +1,5 @@
-import { BOARDWALK_H, DOOR_W, FLOOR_H, FRONTAGE_D, WALL_T, WIN_SILL, WIN_TOP, WIN_W, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
+import { dressFlight, type Board } from './stairLook'
+import { HIDDEN, BOARDWALK_H, DOOR_W, FLOOR_H, FRONTAGE_D, WALL_T, WIN_SILL, WIN_TOP, WIN_W, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
 import { DISTRICT_BUILDINGS, DISTRICT_NAMED, LANDMARKS, TOWN_BUILDINGS, TOWN_SOLIDS } from './town'
 import { fencePieces, fenceRun } from './fences'
 import { WINDMILL_PIECES } from './windmill'
@@ -35,7 +36,7 @@ function doorlessSpans(def: BuildingDef, side: Side, len: number): Array<[number
   return out
 }
 
-const OPEN_ANGLE = (80 * Math.PI) / 180
+const OPEN_ANGLE = (92 * Math.PI) / 180
 const DOOR_H_LEAF = 2.2
 const NORM: Record<Side, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }
 
@@ -303,7 +304,7 @@ function alleyFences(): KitPiece[] {
   return out
 }
 
-export type TownDetailParts = { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[]; leans: Lean[]; panes: Pane[]; lamps: Vec3[]; posts: Post[]; pieces: KitPiece[] }
+export type TownDetailParts = { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[]; leans: Lean[]; panes: Pane[]; lamps: Vec3[]; posts: Post[]; pieces: KitPiece[]; solids: Solid[]; stairBoards: Board[] }
 
 export function townDetail(): TownDetailParts {
   const boxes: Solid[] = []
@@ -316,9 +317,15 @@ export function townDetail(): TownDetailParts {
   const lamps: Vec3[] = []
   const posts: Post[] = []
   const pieces: KitPiece[] = []
+  // the decoration that also gets colliders: rails, hitching posts, furniture, porch and lamp posts, troughs
+  const solids: Solid[] = []
+  const solid = (list: Solid[]) => {
+    boxes.push(...list)
+    solids.push(...list.filter((s) => s.color !== FLOOR))
+  }
   const yawFor: Record<Side, number> = { e: Math.PI / 2, w: -Math.PI / 2, s: 0, n: Math.PI }
   const shopFront = (def: BuildingDef, name: string, front: Side, i: number, rise: number) => {
-    boxes.push(...porch(def, front, leans, posts, pieces))
+    solid(porch(def, front, leans, posts, pieces))
     const ff = falseFront(def, front, i, FACADE_PAINT[i % FACADE_PAINT.length], rise)
     boxes.push(...ff.boxes)
     pieces.push(...ff.pieces)
@@ -336,15 +343,15 @@ export function townDetail(): TownDetailParts {
     grimes.push(...grime(def))
     if (name === 'SALOON') {
       // swinging batwing doors on the street, ordinary doors elsewhere
-      boxes.push(...batwings(def, front))
+      solid(batwings(def, front))
       doors.push(...doorLeaves({ ...def, doors: def.doors.filter((d) => d.side !== front) }))
     } else doors.push(...doorLeaves(def))
     if (name === 'BANK') pieces.push(vaultParts(def, front).piece)
     if (hasInterior(name)) {
       const room = interior(def, name, front)
-      boxes.push(plankFloor(def), ...room.boxes)
+      solid([plankFloor(def), ...room.boxes])
       lamps.push(...room.lamps)
-    } else boxes.push(...furniture(def))
+    } else solid(furniture(def))
     glaze(def)
     const top = def.floors * FLOOR_H + 0.3
     const rise = def.w * 0.22
@@ -362,7 +369,7 @@ export function townDetail(): TownDetailParts {
     boxes.push(...trim(def, pieces))
     grimes.push(...grime(def))
     doors.push(...doorLeaves(def))
-    boxes.push(...furniture(def))
+    solid(furniture(def))
     glaze(def)
     const top = def.floors * FLOOR_H + 0.3
     // ridge runs along the longer side
@@ -386,9 +393,15 @@ export function townDetail(): TownDetailParts {
   pieces.push(...BOXCAR_Z.map((z): KitPiece => ({ kind: 'boxcar', pos: [BOXCAR_X, 0, z], yaw: Math.PI / 2, sx: 1, sy: 1 })))
   // every lamp, street or indoor, is the Blender lantern
   pieces.push(...lamps.map((p): KitPiece => ({ kind: 'lantern', pos: p, yaw: 0, sx: 1, sy: 1 })))
-  boxes.push(...LANDMARKS.boxes)
+  solid(LANDMARKS.boxes)
+  const standing = (pos: Vec3, size: Vec3): Solid => ({ pos: [pos[0], pos[1] + size[1] / 2, pos[2]], size, color: HIDDEN })
+  solids.push(...posts.map((p) => standing(p.pos, [0.18, p.h, 0.18])))
+  const flights = TOWN_SOLIDS.flatMap((s) => (s.flight ? [dressFlight(s.flight)] : []))
+  const stairBoards = flights.flatMap((f) => f.boards)
+  solids.push(...flights.flatMap((f) => f.colliders))
+  for (const p of street.pieces) solids.push(standing(p.pos, p.kind === 'trough' ? [0.6, 0.7, 2] : [0.2, 3.4, 0.2]))
   roofs.push(...LANDMARKS.roofs)
   leans.push(...LANDMARKS.leans)
   signs.push(...LANDMARKS.signs)
-  return { boxes, roofs, signs, grime: grimes, doors, leans, panes, lamps, posts, pieces }
+  return { boxes, roofs, signs, grime: grimes, doors, leans, panes, lamps, posts, pieces, solids, stairBoards }
 }

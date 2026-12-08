@@ -3,6 +3,7 @@ import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import { HIDDEN, type Solid } from './building'
 import { CACTUS, TOWN_BARRIERS, TOWN_BOUNDS, TOWN_SOLIDS } from './town'
+import { DECOR_SOLIDS } from './decorSolids'
 import { roadAlpha } from './road'
 import { TownDetail, BARREL, isCrate, isTrough, isWagon, isWell } from './TownDetail'
 import { surfaceFor, useSurfaceMaterial } from './materials'
@@ -105,6 +106,9 @@ export function TownMap() {
         <CuboidCollider args={[spanX / 2, 0.5, spanZ / 2]} position={[0, -0.5, 0]} />
         {TOWN_SOLIDS.map((s, i) => (
           <CuboidCollider key={i} args={[s.size[0] / 2, s.size[1] / 2, s.size[2] / 2]} position={s.pos} />
+        ))}
+        {DECOR_SOLIDS.map((s, i) => (
+          <CuboidCollider key={`d${i}`} args={[s.size[0] / 2, s.size[1] / 2, s.size[2] / 2]} position={s.pos} />
         ))}
         {TOWN_BARRIERS.map((s, i) => (
           <CuboidCollider key={`b${i}`} args={[s.size[0] / 2, s.size[1] / 2, s.size[2] / 2]} position={s.pos} />

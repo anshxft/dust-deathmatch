@@ -130,7 +130,7 @@ async function openOffline(): Promise<CrateState> {
 function applyLoot(tier: Tier): void {
   const l = LOOT[tier]
   if (l.heal > 0) heal(l.heal, l.hpCap)
-  if (l.gun) grantGunToPlayer(l.gun)
+  if (l.guns) grantGunToPlayer(l.guns[Math.floor(Math.random() * l.guns.length)])
   if (l.refill) refillAmmo()
   if (l.buffSec > 0) setDamageBuff(l.damageMult, l.buffSec)
 }

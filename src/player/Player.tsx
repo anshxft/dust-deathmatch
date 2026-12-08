@@ -1,3 +1,4 @@
+import { pushDoor } from '../game/doors'
 import { getSettings } from '../ui/settings'
 import { MAX_HP } from '../game/health'
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react'
@@ -345,6 +346,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       velY.current = 0
       grounded.current = false
     }
+    // walking into a shut door shoves it open (F still works too)
+    if (!dead) pushDoor(feet.current, wish[0], wish[1])
     // walking into the windmill ladder takes hold of it
     if (!dead && !climbing.current && !vault.current && !prone) {
       const at = ladderGrab(feet.current, wish[0])

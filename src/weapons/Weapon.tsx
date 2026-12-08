@@ -2,14 +2,14 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { MOVE } from '../player/movement'
-import { breakOpen, RELOAD_CUES, RELOAD_STYLE, reloadPose } from './reloadPose'
+import { moverAngle, RELOAD_CUES, RELOAD_STYLE, reloadPose } from './reloadPose'
 import { registerTracer } from './fxBus'
 import { casing, impact, impactFor, muzzleSmoke, type Vec3 } from './particles'
 import { ViewArms, type ArmsUpdate } from './ViewArms'
 import { dressGun } from './gunLook'
 import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
-import { sfx } from '../audio/sfx'
+import { sfx, type SfxName } from '../audio/sfx'
 import { setHud } from '../ui/hudStore'
 import { emitShot, livingActors } from '../bots/actors'
 import { isMatchOver } from '../game/matchStore'
@@ -53,10 +53,17 @@ export const GUN_MODELS: Record<GunId | 'knife', { url: string; len: number; bac
   double: { url: '/models/double.glb', len: 0.94, back: 0.15 },
   heavy: { url: '/models/heavypistol.glb', len: 0.33, back: 0 },
   knife: { url: '/models/knife.glb', len: 0.3, back: 0 },
+  m4: { url: '/models/m4.glb', len: 0.82, back: 0.13 },
+  lever: { url: '/models/lever.glb', len: 0.96, back: 0.16 },
+  tommy: { url: '/models/tommy.glb', len: 0.76, back: 0.12 },
+  lmg: { url: '/models/lmg.glb', len: 1.02, back: 0.16 },
+  mauser: { url: '/models/mauser.glb', len: 0.3, back: 0 },
 }
 type ModelKey = keyof typeof GUN_MODELS
-/** How far a break-open gun's barrels swing down when opened (rad). */
-const BREAK_RAD = 0.7
+const SHOT_SFX: Record<GunId, SfxName> = {
+  rifle: 'shot', pistol: 'shot_pistol', sniper: 'shot_sniper', smg: 'shot_smg', shotgun: 'shot_shotgun', heavy: 'shot_heavy',
+  double: 'shot_shotgun', m4: 'shot', lever: 'shot_sniper', tommy: 'shot_smg', lmg: 'shot_heavy', mauser: 'shot_pistol',
+}
 /** Gap kept between the eye and the back of the gun while aiming (m). */
 const ADS_CLEAR = 0.16
 /** How far ahead of the eye the gun sits at the hip (m): far enough that the whole gun reads, not just its stock. */
@@ -96,6 +103,11 @@ const BULK: Record<ModelKey, [number, number]> = {
   pistol: [1.4, 1.3],
   heavy: [1.4, 1.3],
   knife: [1.4, 1.3],
+  m4: [1.4, 1.3],
+  lever: [1.4, 1.3],
+  tommy: [1.4, 1.3],
+  lmg: [1.4, 1.3],
+  mauser: [1.4, 1.3],
 }
 
 function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: ModelKey }) {
@@ -162,6 +174,8 @@ const ARM_GEO = new THREE.CylinderGeometry(0.038, 0.045, 1, 10, 1, true)
 /** A cartridge / speedloader in the support hand, for guns without a box magazine (theirs moves with the hand). */
 const SHELL_GEO = new THREE.CylinderGeometry(0.013, 0.013, 0.065, 12).rotateX(Math.PI / 2)
 const SHELL_MAT = new THREE.MeshStandardMaterial({ color: '#8a2f22', roughness: 0.45, metalness: 0.3 })
+/** rifle and pistol cartridges are brass, not red shotgun shells */
+const BRASS_MAT = new THREE.MeshStandardMaterial({ color: '#b8903c', roughness: 0.35, metalness: 0.8 })
 
 /** Hand positions on each gun (viewmodel space, barrel along -Z) and the off-screen shoulders the arms run back to. */
 /** Hand positions on each gun (guns.py's grip and support points) and the off-screen shoulders the arms run back to. */
@@ -220,7 +234,7 @@ function Hands({ modelKey, pts }: { modelKey: ModelKey; pts: GunPoints }) {
             ))}
             <mesh geometry={THUMB_GEO} material={GLOVE} position={[0.045, 0.004, -0.02]} rotation={[0, -0.6, 0]} />
           </group>
-          {i === 1 && <mesh name="spareShell" geometry={SHELL_GEO} material={SHELL_MAT}position={[p.hand[0], p.hand[1] + 0.07, p.hand[2]]} visible={false} />}
+          {i === 1 && <mesh name="spareShell" geometry={SHELL_GEO} material={modelKey === 'lever' || modelKey === 'mauser' ? BRASS_MAT : SHELL_MAT} position={[p.hand[0], p.hand[1] + 0.07, p.hand[2]]} visible={false} />}
         </group>
       ))}
     </group>
@@ -258,7 +272,9 @@ type Puff = { mesh: THREE.Sprite; life: number }
 /** Seconds after the last shot before the view drifts back, and how fast. */
 const RECOVER_DELAY = 0.12
 /** Overall kick on every gun's pattern (1 = full). */
-const RECOIL_SCALE = 0.7
+const RECOIL_SCALE = 0.5
+/** On the move the kick is eased further: the bob and wider spread already make it harder. */
+const MOVING_KICK = 0.75
 const BLOOD_DROPS = 36
 /** How far ahead of the feet a dropped gun lands (m), pulled back if a wall is closer. */
 const DROP_AHEAD = 1.3
@@ -277,6 +293,7 @@ export function Weapon({ player }: Props) {
   const prevKnife = useRef({ fire: false, aim: false })
   const wasDead = useRef(false)
   const slot = useRef(0)
+  const shotAt = useRef(0)
   const drawLeft = useRef(0)
   const models = useRef<Partial<Record<ModelKey, THREE.Group | null>>>({})
   const kick = useRef(0)
@@ -491,7 +508,7 @@ export function Weapon({ player }: Props) {
         if (old) addScopeDrop(old, loose.pos) // swapping: the other scope stays on the floor
         attached.current = { ...attached.current, [target]: loose.kind }
         sfx.play('switch')
-      } else if (door !== null) toggleDoor(door, livingActors().map((a) => a.feet()))
+      } else if (door !== null) toggleDoor(door, livingActors().map((a) => a.feet()), feet)
     }
     prevUse.current = inp.interact
     setHud({
@@ -539,13 +556,17 @@ export function Weapon({ player }: Props) {
       scoped = aimBlend.current > 0.7 ? optic : null
       for (let s = 0; s < shots; s += 1) {
         const [ky, kp] = recoilAt(spec, before.shotIndex + s)
-        pl.addLookKick(ky * RECOIL_SCALE, kp * RECOIL_SCALE)
-        punch.current.y += ky * RECOIL_SCALE
-        punch.current.p += kp * RECOIL_SCALE
+        // the same angle looks several times bigger through a zoomed view, so the kick shrinks with the field of view
+        const zoom = camera instanceof THREE.PerspectiveCamera ? Math.min(1, Math.tan((camera.fov * Math.PI) / 360) / VM_TAN) : 1
+        const k = RECOIL_SCALE * zoom * (pl.getSpeed() > 0.5 ? MOVING_KICK : 1)
+        pl.addLookKick(ky * k, kp * k)
+        punch.current.y += ky * k
+        punch.current.p += kp * k
         const eye = pl.getEye()
         emitShot(eye.position.toArray() as [number, number, number], 'player', performance.now() / 1000)
         kick.current = 1
-        sfx.play(gunId === 'rifle' ? 'shot' : gunId === 'double' ? 'shot_shotgun' : `shot_${gunId}`)
+        sfx.play(SHOT_SFX[gunId])
+        shotAt.current = performance.now()
         sfx.play('tail')
         muzzle.current = MUZZLE_SEC
         const muzzleWorld = muzzleCam.current.clone().applyQuaternion(camera.quaternion).add(eye.position)
@@ -638,7 +659,7 @@ export function Weapon({ player }: Props) {
     const style = gunId ? RELOAD_STYLE[gunId] : 'rifle'
     const pose = reloadPose(style, rp)
     const brk = modelKey ? BREAKS[modelKey] : undefined
-    if (brk) brk.rotation.z = -BREAK_RAD * breakOpen(rp) // muzzle drops about the hinge pin
+    if (brk) brk.rotation.z = moverAngle(style, rp, (performance.now() - shotAt.current) / 1000)
     // reload sounds land on the motion: magazine out, magazine in, bolt / slide / pump
     if (gunId && reloading) {
       for (const c of RELOAD_CUES[style]) if (lastRp.current < c.at && rp >= c.at) sfx.play(c.sfx, 0.9)
@@ -659,7 +680,7 @@ export function Weapon({ player }: Props) {
       // walk/run bob: a figure-eight sway tied to ground speed, mostly gone while aiming
       const speed = pl.isOnGround() ? pl.getSpeed() : 0
       bobT.current += dt * (4 + speed * 1.1)
-      const bob = Math.min(speed / MOVE.runSpeed, 1.5) * BOB_AMP * (1 - a * 0.85)
+      const bob = Math.min(speed / MOVE.runSpeed, 1.5) * BOB_AMP * (1 - a * 0.85) * (kick.current > 0 ? 0.35 : 1)
       vm.translateX(Math.sin(bobT.current) * bob)
       vm.translateY(-Math.abs(Math.cos(bobT.current)) * bob * 0.8)
       vm.rotateZ(Math.sin(bobT.current) * bob * 1.4)
@@ -669,20 +690,22 @@ export function Weapon({ player }: Props) {
       vm.translateX(THREE.MathUtils.lerp(0.14, sight ? -sight[0] : 0, a))
       const aimY = sight ? -sight[1] : -0.112
       // a handgun is short: at the long guns' height both hands sit below the screen and it seems to float
-      const handgun = modelKey === 'pistol' || modelKey === 'heavy'
+      const handgun = modelKey === 'pistol' || modelKey === 'heavy' || modelKey === 'mauser'
       vm.translateY(THREE.MathUtils.lerp(handgun ? -0.2 : -0.27, aimY, a) - reloadDip)
       // ADS: pull the gun in toward the eye so the iron sights (or the SMG's dot) fill the view, like a real sight picture
       // ADS: slide the gun forward until its back end sits clear in front of the eye, so the sight line is open
       const gm = modelKey ? GUN_MODELS[modelKey] : null
       const adsZ = gm ? Math.min(HIP_Z, -(gm.back + gm.len / 2) - ADS_CLEAR) : HIP_Z
-      vm.translateZ(THREE.MathUtils.lerp(handgun ? HIP_Z - 0.14 : HIP_Z, adsZ, a) + kick.current * 0.04)
+      // the gun itself jumps much less when shouldered
+      const jump = kick.current * (1 - a * 0.7)
+      vm.translateZ(THREE.MathUtils.lerp(handgun ? HIP_Z - 0.14 : HIP_Z, adsZ, a) + jump * 0.025)
       // at the hip the muzzle angles in toward the screen centre and the gun cants a touch, so its side and barrel show
       vm.rotateY(HIP_YAW * (1 - a))
       vm.rotateZ(HIP_CANT * (1 - a))
       vm.rotateX(HIP_PITCH * (1 - a))
       // recoil tips the muzzle up; reloading rolls the gun over to show its side
       // reload: the gun moves as that gun's reload needs, the support hand does the work
-      vm.rotateX(kick.current * 0.12 + pose.rx)
+      vm.rotateX(jump * 0.07 + pose.rx)
       vm.rotateZ(pose.rz)
       vm.rotateY(pose.ry)
       vm.translateY(pose.ty)

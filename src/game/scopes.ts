@@ -17,6 +17,11 @@ export const SCOPE_FITS: Record<GunId, readonly ScopeKind[]> = {
   pistol: [],
   heavy: [],
   double: [],
+  m4: ['2x', '4x'],
+  lever: ['2x', '4x'],
+  tommy: [],
+  lmg: ['2x', '4x'],
+  mauser: [],
 }
 
 /** Where the scope sits on each gun, in the gun model's own space: [along the barrel, height of the rail]. */
@@ -24,6 +29,9 @@ export const SCOPE_MOUNT: Partial<Record<GunId, [number, number]>> = {
   rifle: [-0.04, 0.066],
   smg: [0.17, 0.073],
   shotgun: [0.01, 0.045],
+  m4: [-0.03, 0.08],
+  lever: [-0.02, 0.043],
+  lmg: [0.02, 0.079],
 }
 
 /** World field of view that magnifies the 75 degree hip view that many times. */

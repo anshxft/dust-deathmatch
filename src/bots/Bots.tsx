@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { TOWN_BARRIERS, TOWN_BOUNDS, TOWN_SOLIDS, TOWN_SPAWNS } from '../map/town'
+import { DECOR_SOLIDS } from '../map/decorSolids'
 import { Bot } from './Bot'
 import { DIFFICULTY, type DifficultyName } from './brain'
 import { buildNavGrid } from './navGrid'
@@ -17,10 +18,10 @@ function difficultyFromUrl(): DifficultyName {
 /** All AI opponents. `count` bots start on spawns other than the player's (index `playerSpawn`). */
 export function Bots({ count = 9, playerSpawn = 1 }: { count?: number; playerSpawn?: number }) {
   // barriers too: the map edge and the invisible stair ramps block a walker like any wall
-  const grid = useMemo(() => buildNavGrid([...TOWN_SOLIDS, ...TOWN_BARRIERS], TOWN_BOUNDS), [])
+  const grid = useMemo(() => buildNavGrid([...TOWN_SOLIDS, ...DECOR_SOLIDS, ...TOWN_BARRIERS], TOWN_BOUNDS), [])
   useEffect(() => {
     // bots path on the grid until the navmesh WASM is ready (well under a second)
-    buildNavMesh([...TOWN_SOLIDS, ...TOWN_BARRIERS], TOWN_BOUNDS)
+    buildNavMesh([...TOWN_SOLIDS, ...DECOR_SOLIDS, ...TOWN_BARRIERS], TOWN_BOUNDS)
       .then((ok) => ok || console.warn('navmesh build failed; bots keep using the grid'))
       .catch((e: unknown) => console.warn('navmesh unavailable; bots keep using the grid', e))
   }, [])

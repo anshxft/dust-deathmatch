@@ -485,7 +485,7 @@ def windmill(K):
                      beam(K, 'xb', (s * wa, -wa, a), (s * wb, wb, b), 0.06, 0.03), beam(K, 'xb', (s * wa, wa, a), (s * wb, -wb, b), 0.06, 0.03)]
     # ladder up the back face, deck at the top
     for x in (-0.22, 0.22):
-        wood.append(beam(K, 'lrail', (x, half(0) + 0.08, 0), (x, half(h) + 0.08, h + 1.0), 0.06, 0.04))
+        wood.append(beam(K, 'lrail', (x, half(0) + 0.08, 0), (x, half(h) + 0.08, h + 0.3), 0.06, 0.04))
     z = 0.35
     while z < h:
         wood.append(K.box('rung', -0.22, 0.22, half(z) + 0.06, half(z) + 0.1, z - 0.02, z + 0.02, 0.003))
@@ -504,15 +504,20 @@ def windmill(K):
     wheel = [placed(K, K.cyl('hub', 0.16, -0.12, 0.12, verts=14), (0, 0, 0), (math.pi / 2, 0, 0))]
     for k in range(18):
         a = 2 * math.pi * k / 18
-        bl = K.box('blade', 0.55, R, -0.005, 0.005, -0.15, 0.15, 0.002)
+        bl = K.box('blade', R * 0.29, R, -0.005, 0.005, -0.08 * R, 0.08 * R, 0.002)
         wheel.append(placed(K, bl, (0, 0, 0), (math.radians(28), a, 0)))
-    for rr in (1.15, R - 0.02):
+    for rr in (R * 0.6, R - 0.02):
         ring = lathe('rim', [(-0.02, rr - 0.03), (-0.02, rr + 0.03), (0.02, rr + 0.03), (0.02, rr - 0.03), (-0.02, rr - 0.03)], segs=36, cap=False)
         wheel.append(placed(K, ring, (0, 0, 0), (math.pi / 2, 0, 0)))
     for k in range(6):
         a = 2 * math.pi * k / 6
         wheel.append(beam(K, 'arm', (0, 0, 0), (R * math.cos(a), 0, R * math.sin(a)), 0.04, 0.04))
-    return [K.join(wood, 'windmill_wood'), K.join(iron, 'windmill_iron'), K.join(wheel, 'windwheel')]
+    # the game draws a kit mesh from its geometry alone, so the joined parts must sit at the origin: without this the
+    # whole iron head (mast, gearbox, tail) is drawn 9 m low and the wheel seems to hang in the air
+    out = [K.join(wood, 'windmill_wood'), K.join(iron, 'windmill_iron'), K.join(wheel, 'windwheel')]
+    for ob in out:
+        K.apply_tf(ob)
+    return out
 
 
 # ---------------------------------------------------------------- boxcar

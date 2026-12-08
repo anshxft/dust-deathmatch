@@ -15,7 +15,7 @@ describe('reloadPose', () => {
   })
 
   it('every gun has its own style and its sounds play on its motion', () => {
-    expect(new Set(Object.values(RELOAD_STYLE)).size).toBe(7)
+    expect(new Set(Object.values(RELOAD_STYLE)).size).toBe(12)
     for (const s of STYLES) {
       for (const c of RELOAD_CUES[s]) {
         // the hand is off the grip doing it, or the gun jolts (a mag seated with a slap, a cylinder flicked shut)

@@ -4,6 +4,7 @@ import { WINDMILL_HUB, WINDMILL_YAW } from './windmill'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { townDetail, type Grime, type KitKind, type KitPiece, type Lean, type Pane, type Post, type Sign } from './detail'
+import type { Board } from './stairLook'
 import { Doors } from './Doors'
 import type { Solid, Vec3 } from './building'
 import { groundScatter, type Scatter } from './scatter'
@@ -512,8 +513,35 @@ function PaneSet({ panes }: { panes: Pane[] }) {
   return <primitive object={mesh} />
 }
 
+/** The staircases' treads, stringers and rails: two instanced draws (light treads, dark framing). */
+function StairSet({ boards }: { boards: Board[] }) {
+  const tread = useSurfaceMaterial('planks', '#d9c3a0')
+  const frame = useSurfaceMaterial('planks', '#8a6f52')
+  const meshes = useMemo(() => {
+    const at = new THREE.Object3D()
+    const geo = new THREE.BoxGeometry(1, 1, 1)
+    return [false, true].map((dark) => {
+      const list = boards.filter((b) => b.dark === dark)
+      const im = new THREE.InstancedMesh(geo, dark ? frame : tread, list.length)
+      list.forEach((b, i) => {
+        at.position.set(...b.pos)
+        at.rotation.x = b.pitch
+        at.scale.set(...b.size)
+        at.updateMatrix()
+        im.setMatrixAt(i, at.matrix)
+      })
+      im.castShadow = true
+      im.receiveShadow = true
+      im.computeBoundingSphere()
+      im.raycast = () => {}
+      return im
+    })
+  }, [boards, tread, frame])
+  return meshes.map((m, i) => <primitive key={i} object={m} />)
+}
+
 export function TownDetail() {
-  const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts, pieces: buildingPieces } = useMemo(townDetail, [])
+  const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts, pieces: buildingPieces, stairBoards } = useMemo(townDetail, [])
   const pieces = useMemo(() => [...buildingPieces, ...propPieces()], [buildingPieces])
   const doorWood = useSurfaceMaterial('planks', '#7d8f86')
   const grimeMap = useMemo(grimeTexture, [])
@@ -562,6 +590,7 @@ export function TownDetail() {
       ))}
       <PropSet url={BARREL_MODEL} at={barrelsAt} />
       <PostSet posts={posts} />
+      <StairSet boards={stairBoards} />
       <WindWheel />
       <KitSet pieces={pieces} />
       <Doors doors={doors} material={doorWood} />
