@@ -704,7 +704,8 @@ export function Weapon({ player }: Props) {
         const m = models.current[k]
         if (m) m.visible = k === modelKey && !scoped && !dead && climb === null
       }
-      const a = aimBlend.current
+      // reloading lowers the gun off the sights so the work is seen, even with aim held
+      const a = aimBlend.current * (1 - reloadT.current)
       // walk/run bob: a figure-eight sway tied to ground speed, mostly gone while aiming
       const speed = pl.isOnGround() ? pl.getSpeed() : 0
       bobT.current += dt * (4 + speed * 1.1)

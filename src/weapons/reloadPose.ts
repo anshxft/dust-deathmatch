@@ -97,8 +97,8 @@ const STAGE: Record<ReloadStyle, { at: Vec3; rot: Vec3 }> = {
   drum: { at: [-0.1, 0.16, -0.08], rot: [0.35, 0.65, -0.35] },
   belt: { at: [-0.1, 0.13, -0.14], rot: [0.25, 0.6, -0.25] },
   bolt: { at: [-0.12, 0.15, -0.12], rot: [0.3, 0.65, -0.45] },
-  shotgun: { at: [-0.15, 0.18, -0.26], rot: [0.3, 0.45, 0.95] },
-  lever: { at: [-0.15, 0.18, -0.24], rot: [0.3, 0.55, 0.55] },
+  shotgun: { at: [-0.1, 0.18, -0.26], rot: [0.5, 0.55, -0.5] },
+  lever: { at: [-0.1, 0.18, -0.26], rot: [0.45, 0.65, -0.35] },
   breakopen: { at: [-0.1, 0.16, -0.18], rot: [0.3, 0.6, -0.3] },
   pistol: { at: [-0.13, 0.17, -0.07], rot: [0.3, 0.9, 0.2] },
   revolver: { at: [-0.13, 0.16, -0.08], rot: [0.2, 0.8, -0.4] },
@@ -270,7 +270,7 @@ function work(style: ReloadStyle, p: number, g: GunParts): Work {
     }
     case 'shotgun':
     case 'lever': {
-      // gun rolled so the loading port shows, shells pushed in one by one, then the pump (or two strokes of the lever)
+      // gun held up and across, shells pushed in one by one, then the pump (or two strokes of the lever)
       const port: Vec3 = style === 'lever' ? [0.06, 0.03, grip[2] - 0.09] : [-0.01, -0.07, grip[2] - 0.1]
       // each shell: the hand dips to the belt and comes back up to the port (k = 1 at the belt)
       const k = SHELLS.reduce((m, at) => Math.max(m, bump(p, at - SHELL_CYCLE + 0.02, at + 0.02)), 0)

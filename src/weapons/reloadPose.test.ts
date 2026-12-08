@@ -52,8 +52,7 @@ describe('reloadPose', () => {
     expect(reloadPose('revolver', 0.27).rx).toBeGreaterThan(0.5)
   })
 
-  it('shotgun rolls belly-up and loads shell by shell before one pump', () => {
-    expect(reloadPose('shotgun', 0.5).rz).toBeGreaterThan(0.8)
+  it('shotgun loads shell by shell before one pump', () => {
     expect(RELOAD_CUES.shotgun.filter((c) => c.sfx === 'clip').length).toBe(4)
     expect(reloadPose('shotgun', 0.87).hand[2]).toBeGreaterThan(0.08)
   })
