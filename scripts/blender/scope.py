@@ -5,7 +5,7 @@ Units: the lens radius is 1. The camera looks along +Y (down the tube) from exac
 circle; the picture covers x -3..3 and z -4.5..3.5 at the eyepiece plane, and the lens is cut out of it afterwards.
 ScopeOverlay.tsx places the picture with those same numbers.
 
-Run: blender -b --python scripts/blender/scope.py -- <out.png> [samples] [width]
+Run: blender -b --python scripts/blender/scope.py -- <out.png> [samples] [width]   (shipped file: 96 samples, 1500 px)
 then: python scripts/blender/scope.py --cut <out.png> public/scope.webp
 """
 import math

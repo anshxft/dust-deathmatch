@@ -80,6 +80,8 @@ export function ScopeOverlay() {
       <img
         src={ART}
         alt=""
+        // paint it in the same frame, or the first frames show the glass with no optic round it
+        decoding="sync"
         draggable={false}
         className="absolute will-change-transform"
         style={{ ...around(3, 3.5, 6, 8), transformOrigin: '50% 43.75%' }}

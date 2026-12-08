@@ -177,7 +177,10 @@ export function ScopePass() {
   const on = useHud((s) => s.scoped !== null)
   useEffect(() => {
     const res = resources()
+    const toneMapping = gl.toneMapping
+    gl.toneMapping = THREE.CustomToneMapping // the variant the scoped frame draws
     gl.compile(res.quad, res.screen)
+    gl.toneMapping = toneMapping
   }, [gl])
   return on ? <Lens /> : null
 }
