@@ -32,7 +32,7 @@ export function Bots({ count = 9, playerSpawn = 1 }: { count?: number; playerSpa
   return (
     <>
       {starts.map((s, i) => (
-        <Bot key={i} id={`bot-${i}`} grid={grid} difficulty={difficulty} spawns={TOWN_SPAWNS} start={s.pos} color={COLORS[i % COLORS.length]} soldier={i === 0} />
+        <Bot key={i} id={`bot-${i}`} grid={grid} difficulty={difficulty} spawns={TOWN_SPAWNS} start={s.pos} color={COLORS[i % COLORS.length]} />
       ))}
     </>
   )

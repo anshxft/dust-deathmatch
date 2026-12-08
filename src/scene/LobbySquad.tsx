@@ -24,7 +24,7 @@ export function LobbySquad({ spawn }: { spawn: number }) {
       {PLACES.map(({ at, turn, color }) => (
         // yaw 0 looks down -z, so a half turn faces the model back at the camera
         <group key={color} position={[at[0], 0, -at[1]]} rotation-y={Math.PI + turn}>
-          <BotModel look={STANDING} color={color} soldier />
+          <BotModel look={STANDING} color={color} />
         </group>
       ))}
     </group>

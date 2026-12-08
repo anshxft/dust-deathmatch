@@ -34,7 +34,7 @@ export type BotLook = {
   hitHead: boolean
 }
 
-/** The soldier's plate carrier stands this far proud of where the old body ended (m). */
+/** The plate carrier is this thick: how far out a gun held low must be carried to clear it (m). */
 const VEST_CLEAR = 0.12
 /** Bones driven by the upper-body layer (aiming pose) when a bot shoots on the move. */
 const UPPER = /^(spine_0[23]|clavicle|upperarm|lowerarm|hand|neck|head|thumb|index|middle|ring|pinky)/i
@@ -64,7 +64,7 @@ const BLEND_RATE = 10
 const HIT_SEC = 0.4
 /** Starting guess; the real scale is measured from the posed mesh on the first frames. */
 const MODEL_SCALE = 0.67
-/** Height incl. hat the cowboy is scaled to, metres (body ~1.82 m; head hitbox centre at 1.75). */
+/** Height incl. helmet the soldier is scaled to, metres (body ~1.82 m; head hitbox centre at 1.75). */
 const TARGET_HEIGHT = 2.0
 /** Ground speed (m/s at TARGET_HEIGHT) at which each clip's feet don't slide. */
 const CLIP_SPEED: Record<string, number> = { walk: 1.5, run: 3.9, sprint: 5.2, crouchWalk: 1.2 }
@@ -75,25 +75,24 @@ const noRay = () => {}
 
 // off-screen bots are not drawn (their skinned meshes can't be culled by three itself); belt and vest only up close
 const BODY_RADIUS = 2 // covers the body, the gun and a fallen body
-const GEAR_DIST = 25
 const viewFrustum = new THREE.Frustum()
 const viewMatrix = new THREE.Matrix4()
 const bodySphere = new THREE.Sphere(new THREE.Vector3(), BODY_RADIUS)
 
-/** Animated cowboy for one bot. Purely cosmetic: never raycast, the hitbox meshes in Bot stay the truth. */
-export function BotModel({ look, color, soldier = false }: { look: RefObject<BotLook>; color: string; soldier?: boolean }) {
+/** Animated soldier for one bot. Purely cosmetic: never raycast, the hitbox meshes in Bot stay the truth. */
+export function BotModel({ look, color }: { look: RefObject<BotLook>; color: string }) {
   // soldier.glb: scripts/blender/soldier.py, the same skeleton and clips under a modelled uniform and kit
-  const gltf = useGLTF(soldier ? '/models/soldier.glb' : '/models/cowboy.glb')
+  const gltf = useGLTF('/models/soldier.glb')
   // extra clips from the CC0 Quaternius animation library (same skeleton): reload, flinches, aim poses, crouch, sprint
   const extra = useGLTF('/models/bot_anims.glb')
   // rifle stances authored in Blender (scripts/blender/rifle_anims.py): bladed torso, cheek on the stock, low ready
   const rifle = useGLTF('/models/bot_rifle.glb')
-  // stable per-bot variety (shirt shade, which gun) from the team colour
+  // which gun this bot carries, stable per bot (from its colour)
   const seed = useMemo(() => [...color].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7), [color])
   // most bots carry the assault rifle, every third an SMG (both automatic, matching how bots fire)
   const gunKind: BotGunKind = seed % 3 === 0 ? 'smg' : 'rifle'
   const gunModel = useGLTF(botGunUrl(gunKind))
-  const { root, mixer, actions, mats, botGun, arms, spine, gear } = useMemo(() => {
+  const { root, mixer, actions, mats, botGun, arms, spine } = useMemo(() => {
     const root = cloneSkinned(gltf.scene)
     root.scale.setScalar(MODEL_SCALE)
     const mats: THREE.MeshStandardMaterial[] = []
@@ -105,8 +104,7 @@ export function BotModel({ look, color, soldier = false }: { look: RefObject<Bot
       m.frustumCulled = false
       const list = (Array.isArray(m.material) ? m.material : [m.material]).map((src) => {
         const c = (src as THREE.MeshStandardMaterial).clone()
-        if (!soldier) dressMaterial(c, color, seed)
-        else if (LOW_QUALITY) {
+        if (LOW_QUALITY) {
           // weak GPUs read one texture a pixel, as the town does
           c.normalMap = c.roughnessMap = c.metalnessMap = null
           c.roughness = 0.9
@@ -117,16 +115,6 @@ export function BotModel({ look, color, soldier = false }: { look: RefObject<Bot
       })
       m.material = Array.isArray(m.material) ? list : list[0]
     })
-    // the old body wears add-on gear; the soldier mesh has its own
-    const head = soldier ? undefined : root.getObjectByName('Head')
-    if (head) head.add(makeHelmet(color))
-    const pelvis = soldier ? undefined : root.getObjectByName('pelvis')
-    const gear: THREE.Object3D[] = [] // small bits nobody can make out from far away
-    if (pelvis) gear.push(makeGunBelt()), pelvis.add(gear[gear.length - 1])
-    const chest = soldier ? undefined : root.getObjectByName('spine_03')
-    if (chest) gear.push(makePlateCarrier()), chest.add(gear[gear.length - 1])
-    const arm = soldier ? undefined : root.getObjectByName('upperarm_l')
-    if (arm) arm.add(makeArmband(color))
     const botGun = makeBotGun(gunModel.scene, gunKind, FLASH_TEX)
     const right = armRig(root, 'r')
     const left = armRig(root, 'l')
@@ -153,8 +141,8 @@ export function BotModel({ look, color, soldier = false }: { look: RefObject<Bot
     }
     for (const n of ['hitChestUpper', 'hitHeadUpper']) if (actions[n]) actions[n].timeScale = 1.4
     const spine = [root.getObjectByName('spine_02') ?? undefined, root.getObjectByName('spine_03') ?? undefined]
-    return { root, mixer, actions, mats, botGun, arms, spine, gear }
-  }, [gltf, extra, rifle, gunModel, gunKind, color, seed, soldier])
+    return { root, mixer, actions, mats, botGun, arms, spine }
+  }, [gltf, extra, rifle, gunModel, gunKind])
 
   /** current blend weight of every action that is fading in, playing or fading out */
   const weights = useRef(new Map<string, number>())
@@ -184,8 +172,6 @@ export function BotModel({ look, color, soldier = false }: { look: RefObject<Bot
       body.getWorldPosition(bodySphere.center).y += 0.9
       viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
       body.visible = viewFrustum.intersectsSphere(bodySphere)
-      const near = camera.position.distanceTo(bodySphere.center) < GEAR_DIST
-      for (const g of gear) g.visible = near
     }
     clock.current += dt
     // what should be playing, as target weights: legs + an upper-body layer while aiming or reloading,
@@ -262,7 +248,7 @@ export function BotModel({ look, color, soldier = false }: { look: RefObject<Bot
       if (!dead) {
         h.updateMatrixWorld(true)
         const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion())).applyAxisAngle(UP, twist.current)
-        holdGun(botGun, arms.right, arms.left, facing, l.upperAim || l.anim === 'shoot', l.aimPitch, l.reloading, dt, hold.current, soldier ? VEST_CLEAR : 0)
+        holdGun(botGun, arms.right, arms.left, facing, l.upperAim || l.anim === 'shoot', l.aimPitch, l.reloading, dt, hold.current, VEST_CLEAR)
       }
     }
     // measure the posed character once and scale it to a real person's height
@@ -283,159 +269,6 @@ export function BotModel({ look, color, soldier = false }: { look: RefObject<Bot
       <primitive object={botGun.gun} />
     </group>
   )
-}
-
-
-/** Woven-cloth look from a tiny canvas: fine threads plus soft wear, so clothes stop reading as flat plastic. */
-const FABRIC = (() => {
-  if (typeof document === 'undefined') return null
-  const c = document.createElement('canvas')
-  c.width = c.height = 64
-  const g = c.getContext('2d')
-  if (!g) return null
-  g.fillStyle = '#ffffff'
-  g.fillRect(0, 0, 64, 64)
-  for (let i = 0; i < 64; i += 2) {
-    g.fillStyle = `rgba(0,0,0,${0.06 + Math.random() * 0.05})`
-    g.fillRect(i, 0, 1, 64)
-    g.fillRect(0, i, 64, 1)
-  }
-  for (let i = 0; i < 40; i += 1) {
-    g.fillStyle = `rgba(60,40,20,${Math.random() * 0.12})`
-    g.beginPath()
-    g.arc(Math.random() * 64, Math.random() * 64, 2 + Math.random() * 6, 0, Math.PI * 2)
-    g.fill()
-  }
-  const t = new THREE.CanvasTexture(c)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.repeat.set(6, 6)
-  t.colorSpace = THREE.SRGBColorSpace
-  return t
-})()
-
-/** Western working clothes: dusty shirt per bot, team-coloured vest, worn denim, leather boots. */
-/** Army kit, fully covered: camo shirt and trousers, balaclava and gloves over every bit of skin, black boots. */
-function dressMaterial(m: THREE.MeshStandardMaterial, _team: string, seed: number): void {
-  switch (m.name) {
-    case 'Shirt':
-      m.color.set(seed % 2 ? '#c9c2a8' : '#bdb79c')
-      m.map = CAMO
-      m.roughness = 0.95
-      break
-    case 'Pants':
-      m.color.set('#b8b29a')
-      m.map = CAMO
-      m.roughness = 0.95
-      break
-    case 'Vest':
-      m.color.set('#4a5034')
-      m.map = FABRIC
-      m.roughness = 0.85
-      break
-    case 'Boots':
-      m.color.set('#1c1a17')
-      m.roughness = 0.5
-      break
-    case 'Skin':
-      // balaclava and gloves: no bare skin anywhere
-      m.color.set('#2c2f24')
-      m.map = FABRIC
-      m.roughness = 0.95
-      break
-  }
-  m.needsUpdate = true
-}
-
-/** Woodland-desert camouflage blotches on a tileable canvas. */
-export const CAMO = (() => {
-  if (typeof document === 'undefined') return null
-  const c = document.createElement('canvas')
-  c.width = c.height = 128
-  const g = c.getContext('2d')
-  if (!g) return null
-  g.fillStyle = '#7d7652'
-  g.fillRect(0, 0, 128, 128)
-  const blot = (col: string, n: number, r: number) => {
-    g.fillStyle = col
-    for (let i = 0; i < n; i += 1) {
-      const x = Math.random() * 128
-      const y = Math.random() * 128
-      for (const [dx, dy] of [[0, 0], [128, 0], [-128, 0], [0, 128], [0, -128]]) {
-        g.beginPath()
-        g.ellipse(x + dx, y + dy, r * (0.6 + Math.random()), r * (0.4 + Math.random() * 0.6), Math.random() * Math.PI, 0, Math.PI * 2)
-        g.fill()
-      }
-    }
-  }
-  blot('#5b5a3a', 14, 12)
-  blot('#9b8f66', 12, 10)
-  blot('#3e3a2a', 10, 7)
-  const t = new THREE.CanvasTexture(c)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.repeat.set(3, 3)
-  t.colorSpace = THREE.SRGBColorSpace
-  return t
-})()
-
-const olive = new THREE.MeshStandardMaterial({ color: '#4a5034', roughness: 0.75 })
-
-/** Combat helmet with a team-coloured band (head bone space, tuned like the old hat). */
-function makeHelmet(team: string): THREE.Object3D {
-  const g = new THREE.Group()
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), olive)
-  shell.scale.set(1, 0.85, 1.1)
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.137, 0.137, 0.02, 16, 1, true), new THREE.MeshStandardMaterial({ color: team, side: THREE.DoubleSide }))
-  band.position.y = 0.015
-  g.add(shell, band)
-  g.position.set(0, 0.09, 0)
-  g.traverse((o) => {
-    ;(o as THREE.Mesh).raycast = noRay
-    o.castShadow = true
-  })
-  return g
-}
-
-/** Plate carrier with mag pouches over the chest (upper spine bone space). */
-function makePlateCarrier(): THREE.Object3D {
-  const g = new THREE.Group()
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.06), olive)
-  plate.position.set(0, -0.05, 0.12)
-  g.add(plate)
-  for (const x of [-0.09, 0, 0.09]) {
-    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.05), olive)
-    pouch.position.set(x, -0.14, 0.16)
-    g.add(pouch)
-  }
-  g.traverse((o) => ((o as THREE.Mesh).raycast = noRay))
-  return g
-}
-
-/** Team-coloured armband so squads stay readable under the camo. */
-function makeArmband(team: string): THREE.Object3D {
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 10, 1, true), new THREE.MeshStandardMaterial({ color: team, side: THREE.DoubleSide }))
-  band.rotation.z = Math.PI / 2
-  band.position.set(0.12, 0, 0)
-  band.raycast = noRay
-  return band
-}
-
-const leather = new THREE.MeshStandardMaterial({ color: '#3a3d2a', roughness: 0.7 })
-const brass = new THREE.MeshStandardMaterial({ color: '#b48a3c', roughness: 0.35, metalness: 0.8 })
-
-
-/** Leather gun belt with a brass buckle and a holster round the hips (pelvis bone space). */
-function makeGunBelt(): THREE.Object3D {
-  const g = new THREE.Group()
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 18), leather)
-  belt.rotation.x = Math.PI / 2
-  belt.scale.set(1, 0.8, 1)
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.02), brass)
-  buckle.position.set(0, 0, 0.14)
-  const holster = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.08), leather)
-  holster.position.set(0.17, -0.08, 0)
-  g.add(belt, buckle, holster)
-  g.traverse((o) => ((o as THREE.Mesh).raycast = noRay))
-  return g
 }
 
 
@@ -461,7 +294,6 @@ const FLASH_TEX = (() => {
 })()
 
 
-useGLTF.preload('/models/cowboy.glb')
 useGLTF.preload('/models/soldier.glb')
 useGLTF.preload('/models/bot_rifle.glb')
 useGLTF.preload(botGunUrl('rifle'))
