@@ -32,6 +32,8 @@ import { WorldWarmup } from './game/WorldWarmup'
 import { isWorldReady } from './game/worldReady'
 import { Grenades } from './weapons/Grenades'
 import { Bench } from './ui/Bench'
+import { LobbySquad } from './scene/LobbySquad'
+import { hasStarted, useMatch } from './game/matchStore'
 
 const BENCH = new URLSearchParams(window.location.search).has('bench')
 const PLAYER_SPAWN_INDEX = 1
@@ -111,6 +113,7 @@ export default function App() {
   // medium -> low: no post at all, lower resolution) and never steps back up (no flip-flopping)
   const [level, setLevel] = useState<Quality>(QUALITY_LEVEL)
   const lower = STEP_DOWN[level]
+  const inLobby = !useMatch(() => hasStarted())
   setRenderBudget(level) // draw distance and haze for this level (a plain store, read by the frame loop)
   const [fx, setFx] = useState(true) // only the ?bench self-test ever turns effects off
   return (
@@ -144,11 +147,14 @@ export default function App() {
         <Crates player={player} />
         <Pickups player={player} />
         <GroundGuns />
+        <LobbySquad spawn={PLAYER_SPAWN_INDEX} />
         <WorldWarmup />
       </Suspense>
     </Canvas>
     {/* the post chain's vignette, as a plain overlay when there is no post chain */}
     {!QUALITY[level].postFx && <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.1)_70%,rgba(0,0,0,0.38)_100%)]" />}
+    {/* the match HUD waits behind the lobby (hidden, not unmounted) */}
+    <div className={inLobby ? 'hidden' : 'contents'}>
     <Hud />
     <FpsMeter />
     <ChainBadge />
@@ -161,6 +167,7 @@ export default function App() {
     <LiveBoard />
     <KillFeed />
     <Scoreboard />
+    </div>
     <TouchControls />
     <StartMenu />
     <MatchOver />

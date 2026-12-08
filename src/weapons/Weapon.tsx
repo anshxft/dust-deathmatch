@@ -13,7 +13,7 @@ import type { PlayerHandle } from '../player/Player'
 import { sfx, type SfxName } from '../audio/sfx'
 import { getHud, setHud } from '../ui/hudStore'
 import { emitShot, livingActors } from '../bots/actors'
-import { isMatchOver } from '../game/matchStore'
+import { hasStarted, isMatchOver } from '../game/matchStore'
 import { damageMult, registerRefill } from '../game/effects'
 import { canTake, ITEM_NAMES, nearestItem, takeItem } from '../game/crateLoot'
 import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
@@ -676,7 +676,7 @@ export function Weapon({ player }: Props) {
       const reloadDip = (modelKey ? 0 : 0.5) + reloadT.current * 0.03 + (sprinting ? 0.08 : drawLeft.current * 0.5)
       for (const k of MODEL_KEYS) {
         const m = models.current[k]
-        if (m) m.visible = k === modelKey && !scoped && !dead && climb === null
+        if (m) m.visible = k === modelKey && !scoped && !dead && climb === null && hasStarted()
       }
       // reloading lowers the gun off the sights so the work is seen, even with aim held
       const a = aimBlend.current * (1 - reloadT.current)
@@ -787,7 +787,7 @@ export function Weapon({ player }: Props) {
             scale: vmScale,
             pistol: modelKey === 'pistol' || modelKey === 'heavy' || modelKey === 'mauser',
           },
-          !!model && !scoped && !dead,
+          !!model && !scoped && !dead && hasStarted(),
         )
       }
     }

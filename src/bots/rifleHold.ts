@@ -129,6 +129,8 @@ export function holdGun(
   reloading: boolean,
   dt: number,
   s: HoldState,
+  /** how much further out the gun is carried, for a body with a thick vest (m) */
+  clear = 0,
 ): void {
   const L = LAYOUT[g.kind]
   const want = reloading ? RELOAD_PITCH : aiming ? aimPitch : LOW_READY
@@ -139,7 +141,7 @@ export function holdGun(
   const d = flat.clone().multiplyScalar(Math.cos(s.pitch)).addScaledVector(UP, Math.sin(s.pitch)).normalize()
   const gunUp = new THREE.Vector3().crossVectors(side, d).normalize()
   // butt in the shoulder pocket: a little in from the right shoulder joint and forward of it
-  const butt = right.upper.getWorldPosition(new THREE.Vector3()).addScaledVector(side, -0.05).addScaledVector(flat, 0.06).addScaledVector(UP, -0.03)
+  const butt = right.upper.getWorldPosition(new THREE.Vector3()).addScaledVector(side, -0.05).addScaledVector(flat, 0.06 + clear).addScaledVector(UP, -0.03)
   // gun +X along the barrel, +Y up, +Z = d × up = the bot's right (a proper rotation, no mirroring)
   world.makeBasis(d, gunUp, side).setPosition(butt)
   const parent = g.gun.parent

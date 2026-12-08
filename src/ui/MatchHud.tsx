@@ -1,13 +1,11 @@
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { hasStarted, matchTick, useMatch } from '../game/matchStore'
-import { BOT_COUNTS, lobbyFrom, MODES, type ModeId } from '../game/lobbyConfig'
 import { ranking, type MatchState } from '../game/match'
 import { SettingsMenu } from './SettingsMenu'
-import { isIosBrowserTab, isPlaying, isTouchDevice, setTouchPlaying } from '../input/touch'
+import { isPlaying, isTouchDevice, setTouchPlaying } from '../input/touch'
 import { setEditingLayout, useTouchLayout } from '../input/touchLayout'
-import { useWorldReady } from '../game/worldReady'
-import { VaultPanel } from './VaultPanel'
+import { Lobby } from './Lobby'
 import { ChainResult } from './ChainHud'
 
 const PLAYER_ID = 'player'
@@ -178,32 +176,6 @@ export function MatchOver() {
   )
 }
 
-const LEVELS = ['easy', 'normal', 'pro'] as const
-
-const CONTROLS: Array<[string, string]> = [
-  ['WASD', 'Move'],
-  ['Shift / Alt', 'Sprint / walk'],
-  ['C · Ctrl', 'Crouch (toggle · hold)'],
-  ['Z', 'Lie prone (toggle)'],
-  ['6 / 7 / 8', 'Medkit / bandage / inhaler'],
-  ['Space', 'Jump · climb through a window'],
-  ['Q / E', 'Lean to peek'],
-  ['Mouse 1 / 2', 'Shoot / aim'],
-  ['R', 'Reload'],
-  ['1-5 · wheel', 'Guns, grenades, knife'],
-  ['G', 'Next grenade'],
-  ['F', 'Pick up gun or scope · open crate or door'],
-  ['X', 'Drop gun'],
-  ['Tab', 'Scores'],
-  ['Esc', 'Pause'],
-]
-
-function setParam(key: string, value: string) {
-  const params = new URLSearchParams(window.location.search)
-  params.set(key, value)
-  window.location.search = params.toString()
-}
-
 const LOCK_RETRY_MS = 1200
 let lockFailed: ((failed: boolean) => void) | null = null
 
@@ -252,26 +224,6 @@ function LockHint() {
   return <div className="mt-3 text-base text-[#ffb27a]">Couldn't grab the mouse. Click Start again.</div>
 }
 
-function Segment<T extends string | number>({ label, options, value, onPick }: { label: string; options: readonly T[]; value: T; onPick: (v: T) => void }) {
-  return (
-    <div>
-      <div className="mb-1.5 text-xs uppercase tracking-[0.3em] text-[#c9b48f]">{label}</div>
-      <div className="flex gap-1 rounded-md bg-black/40 p-1">
-        {options.map((o) => (
-          <button
-            key={String(o)}
-            type="button"
-            onClick={() => onPick(o)}
-            className={`flex-1 rounded px-3 py-1.5 text-base font-semibold uppercase tracking-wider transition-colors ${o === value ? 'bg-[#d4913f] text-[#1b120a]' : 'text-[#f4ead8]/80 hover:bg-white/10'}`}
-          >
-            {String(o)}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 function PauseMenu({ onSettings }: { onSettings: () => void }) {
   return (
     // landscape phones are short: the menu goes two-across and scrolls rather than losing its bottom buttons
@@ -305,9 +257,6 @@ export function StartMenu() {
   const [isLocked, setIsLocked] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const over = useMatch((m) => m.over)
-  const level = (new URLSearchParams(window.location.search).get('bots') ?? 'normal') as (typeof LEVELS)[number]
-  const lobby = lobbyFrom(window.location.search, isTouchDevice() ? 5 : 9)
-  const worldReady = useWorldReady()
   const editingControls = useTouchLayout().editing
   useEffect(() => {
     const onChange = () => setIsLocked(isPlaying())
@@ -323,73 +272,5 @@ export function StartMenu() {
       </div>
     )
   if (hasStarted()) return <PauseMenu onSettings={() => setShowSettings(true)} />
-  return (
-    <div className="absolute inset-0 overflow-y-auto bg-[radial-gradient(ellipse_at_30%_40%,rgba(40,24,12,0.55),rgba(8,5,3,0.92))] font-ui text-[#f4ead8] backdrop-blur-[3px]">
-      <div className="mx-auto grid min-h-full max-w-6xl items-center gap-10 px-6 py-10 md:grid-cols-[1.15fr_0.85fr] md:px-12">
-        <div>
-          <div className="text-sm uppercase tracking-[0.5em] text-[#d4913f]">Bots · on-chain loot</div>
-          <h1 className="mt-2 font-display text-4xl leading-none sm:text-5xl text-[#f1d6a6] [text-shadow:0_4px_24px_rgba(0,0,0,0.6)] md:text-7xl">Dust Deathmatch</h1>
-          <p className="mt-3 max-w-md text-lg text-[#f4ead8]/75">A dusty frontier town, hired guns on every corner and a sealed loot crate in every square. Most kills at sundown wins.</p>
-          <div className="mt-8 text-xs uppercase tracking-[0.3em] text-[#c9b48f]">Mode</div>
-          <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
-            {(Object.keys(MODES) as ModeId[]).map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setParam('mode', id)}
-                className={`rounded-md border p-3 text-left transition-colors ${id === lobby.mode ? 'border-[#d4913f] bg-[#d4913f]/15' : 'border-white/10 bg-black/35 hover:border-white/30'}`}
-              >
-                <div className="text-xl font-bold uppercase tracking-wide">{MODES[id].label}</div>
-                <div className="text-sm text-[#f4ead8]/65">{MODES[id].blurb}</div>
-              </button>
-            ))}
-          </div>
-          <div className="mt-5 grid gap-5 sm:grid-cols-2">
-            <Segment label="Bot skill" options={LEVELS} value={level} onPick={(v) => setParam('bots', v)} />
-            <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setParam('count', String(v))} />
-          </div>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={lockPointer}
-              disabled={!worldReady}
-              className="rounded-md bg-[#d4913f] px-10 disabled:cursor-wait disabled:opacity-60 py-3.5 text-2xl font-bold uppercase tracking-[0.2em] text-[#1b120a] shadow-[0_8px_30px_rgba(212,145,63,0.35)] transition-transform hover:-translate-y-0.5 hover:bg-[#e6a453] active:translate-y-0"
-            >
-              {worldReady ? 'Start match' : 'Loading…'}
-            </button>
-            <button type="button" onClick={() => setShowSettings(true)} className="rounded-md border border-white/15 px-5 py-3.5 text-lg font-semibold uppercase tracking-widest hover:bg-white/10">
-              Settings
-            </button>
-            {isTouchDevice() && (
-              <button type="button" onClick={() => setEditingLayout(true)} className="rounded-md border border-white/15 px-5 py-3.5 text-lg font-semibold uppercase tracking-widest hover:bg-white/10">
-                Edit controls
-              </button>
-            )}
-          </div>
-          <LockHint />
-          {isIosBrowserTab() && (
-            <div className="mt-4 rounded-md border border-[#d4913f]/40 bg-[#d4913f]/10 px-4 py-3 text-base text-[#f1d6a6]">
-              <b>iPhone full screen:</b> Safari can't hide its bars for web games. Tap <b>Share</b> (the square with the arrow), then{' '}
-              <b>Add to Home Screen</b>, and open Dust Deathmatch from the new icon — it runs full screen in landscape.
-            </div>
-          )}
-        </div>
-        <div>
-          <VaultPanel />
-        <div className="rounded-lg border border-white/10 bg-black/45 p-5">
-          <div className="mb-3 text-xs uppercase tracking-[0.3em] text-[#c9b48f]">Controls</div>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-base">
-            {CONTROLS.map(([k, v]) => (
-              <Fragment key={k}>
-                <dt className="font-semibold text-[#e7c38f]">{k}</dt>
-                <dd className="text-[#f4ead8]/80">{v}</dd>
-              </Fragment>
-            ))}
-          </dl>
-          <div className="mt-5 border-t border-white/10 pt-3 text-sm text-[#f4ead8]/60">Medkits, bandages and inhalers go in your backpack (you start with 2 medkits and 2 inhalers); armor and helmets apply on pickup.</div>
-        </div>
-        </div>
-      </div>
-    </div>
-  )
+  return <Lobby onStart={lockPointer} onSettings={() => setShowSettings(true)} hint={<LockHint />} />
 }

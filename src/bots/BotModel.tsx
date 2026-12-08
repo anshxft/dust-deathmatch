@@ -34,6 +34,8 @@ export type BotLook = {
   hitHead: boolean
 }
 
+/** The soldier's plate carrier stands this far proud of where the old body ended (m). */
+const VEST_CLEAR = 0.12
 /** Bones driven by the upper-body layer (aiming pose) when a bot shoots on the move. */
 const UPPER = /^(spine_0[23]|clavicle|upperarm|lowerarm|hand|neck|head|thumb|index|middle|ring|pinky)/i
 const UP = new THREE.Vector3(0, 1, 0)
@@ -260,7 +262,7 @@ export function BotModel({ look, color, soldier = false }: { look: RefObject<Bot
       if (!dead) {
         h.updateMatrixWorld(true)
         const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion())).applyAxisAngle(UP, twist.current)
-        holdGun(botGun, arms.right, arms.left, facing, l.upperAim || l.anim === 'shoot', l.aimPitch, l.reloading, dt, hold.current)
+        holdGun(botGun, arms.right, arms.left, facing, l.upperAim || l.anim === 'shoot', l.aimPitch, l.reloading, dt, hold.current, soldier ? VEST_CLEAR : 0)
       }
     }
     // measure the posed character once and scale it to a real person's height

@@ -124,7 +124,7 @@ export function VaultPanel() {
   const streak = state?.streak ?? 0
   const working = busy !== null && busy !== 'decrypt'
   return (
-    <div className="mb-4 rounded-lg border border-[#d4913f]/40 bg-[linear-gradient(160deg,rgba(212,145,63,0.16),rgba(0,0,0,0.5))] p-5">
+    <div className="mb-3 rounded-lg border border-[#d4913f]/40 bg-[#140e09]/90 bg-[linear-gradient(160deg,rgba(212,145,63,0.16),transparent)] p-4">
       <div className="flex items-baseline justify-between gap-3">
         <div className="text-xs uppercase tracking-[0.3em] text-[#c9b48f]">Vault · Zama FHE</div>
         <div className="font-display text-2xl text-[#ffd27a]">

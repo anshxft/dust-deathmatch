@@ -14,7 +14,9 @@ export function startMatch(players: MatchPlayer[], durationSec?: number, killLim
 
 /** The clock only runs once the player has clicked into the game. */
 export function markStarted(): void {
+  if (started) return // called every frame while playing
   started = true
+  emit()
 }
 
 /** True once the player has clicked into this match (the lobby then becomes a pause menu). */
