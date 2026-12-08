@@ -50,3 +50,6 @@
 - Footsteps step_1..4, hit, headshot, kill, switch, boom, pop, wind: rendered with earshot (https://github.com/Leonxlnx/earshot, MIT). Its sounds are computed in code, partly from models learned from public-domain recordings; no third-party audio file is included. Files are mono Ogg, peak-normalised.
 - Footsteps step_5..8: cut from "footsteps boots gravel dirt quick but separated.wav" by kyles — CC0 — https://freesound.org/people/kyles/sounds/452628/ (found via Openverse; MP3 preview, peak-normalised).
 - hit_1..3, head_1..2, animal_1..6: from the purchased "SFX Pack" library the project owner holds a licence for (impacts: flesh, body punch, skull, face punch; animals: horse neigh and whinny, hawk, dog bark, chickens, cow). Converted to mono Ogg and peak-normalised. Replaces the earshot hit/headshot renders.
+
+## Bot soldier (public/models/soldier.glb)
+- "Soldier" by Grab3D, CC0 1.0, https://grab3d.com/models/characters/soldier/ (file soldier-rigged.glb). The source says it is AI-assisted (Meshy mesh and textures, cleaned up in Blender). Thinned to 16k triangles and re-bound onto the Quaternius skeleton by scripts/blender/soldier.py.

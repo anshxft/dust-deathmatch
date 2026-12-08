@@ -29,6 +29,8 @@ type Props = {
   spawns: Array<{ pos: Vec3 }>
   start: Vec3
   color: string
+  /** wears the new soldier model */
+  soldier?: boolean
 }
 
 const RESPAWN_SEC = 5
@@ -82,7 +84,7 @@ const FOOT_SHADOW = (() => {
 const FOOT_SHADOW_GEO = new THREE.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2)
 const noRaycast = () => {}
 
-export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
+export function Bot({ id, grid, difficulty, spawns, start, color, soldier }: Props) {
   const scene = useThree((s) => s.scene)
   const { world, rapier } = useRapier()
   const group = useRef<THREE.Group>(null)
@@ -564,7 +566,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
         <meshBasicMaterial colorWrite={false} depthWrite={false} />
       </mesh>
       {FOOT_SHADOW && <mesh ref={footShadow} geometry={FOOT_SHADOW_GEO} material={FOOT_SHADOW} position={[0, 0.03, 0]} raycast={noRaycast} />}
-      <BotModel look={look} color={color} />
+      <BotModel look={look} color={color} soldier={soldier} />
     </group>
   )
 }

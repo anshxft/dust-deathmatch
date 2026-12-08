@@ -6,6 +6,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { armRig, botGunUrl, holdGun, makeBotGun, type BotGunKind, type HoldState } from './rifleHold'
 import { addDrop } from '../game/droppedGuns'
 import { GUNS } from '../weapons/loadout'
+import { LOW_QUALITY } from '../map/materials'
 
 export type BotAnim = 'idle' | 'walk' | 'run' | 'shoot' | 'death'
 /**
@@ -78,8 +79,9 @@ const viewMatrix = new THREE.Matrix4()
 const bodySphere = new THREE.Sphere(new THREE.Vector3(), BODY_RADIUS)
 
 /** Animated cowboy for one bot. Purely cosmetic: never raycast, the hitbox meshes in Bot stay the truth. */
-export function BotModel({ look, color }: { look: RefObject<BotLook>; color: string }) {
-  const gltf = useGLTF('/models/cowboy.glb')
+export function BotModel({ look, color, soldier = false }: { look: RefObject<BotLook>; color: string; soldier?: boolean }) {
+  // soldier.glb: scripts/blender/soldier.py, the same skeleton and clips under a modelled uniform and kit
+  const gltf = useGLTF(soldier ? '/models/soldier.glb' : '/models/cowboy.glb')
   // extra clips from the CC0 Quaternius animation library (same skeleton): reload, flinches, aim poses, crouch, sprint
   const extra = useGLTF('/models/bot_anims.glb')
   // rifle stances authored in Blender (scripts/blender/rifle_anims.py): bladed torso, cheek on the stock, low ready
@@ -101,20 +103,27 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
       m.frustumCulled = false
       const list = (Array.isArray(m.material) ? m.material : [m.material]).map((src) => {
         const c = (src as THREE.MeshStandardMaterial).clone()
-        dressMaterial(c, color, seed)
+        if (!soldier) dressMaterial(c, color, seed)
+        else if (LOW_QUALITY) {
+          // weak GPUs read one texture a pixel, as the town does
+          c.normalMap = c.roughnessMap = c.metalnessMap = null
+          c.roughness = 0.9
+          c.metalness = 0
+        }
         mats.push(c)
         return c
       })
       m.material = Array.isArray(m.material) ? list : list[0]
     })
-    const head = root.getObjectByName('Head')
+    // the old body wears add-on gear; the soldier mesh has its own
+    const head = soldier ? undefined : root.getObjectByName('Head')
     if (head) head.add(makeHelmet(color))
-    const pelvis = root.getObjectByName('pelvis')
+    const pelvis = soldier ? undefined : root.getObjectByName('pelvis')
     const gear: THREE.Object3D[] = [] // small bits nobody can make out from far away
     if (pelvis) gear.push(makeGunBelt()), pelvis.add(gear[gear.length - 1])
-    const chest = root.getObjectByName('spine_03')
+    const chest = soldier ? undefined : root.getObjectByName('spine_03')
     if (chest) gear.push(makePlateCarrier()), chest.add(gear[gear.length - 1])
-    const arm = root.getObjectByName('upperarm_l')
+    const arm = soldier ? undefined : root.getObjectByName('upperarm_l')
     if (arm) arm.add(makeArmband(color))
     const botGun = makeBotGun(gunModel.scene, gunKind, FLASH_TEX)
     const right = armRig(root, 'r')
@@ -143,7 +152,7 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     for (const n of ['hitChestUpper', 'hitHeadUpper']) if (actions[n]) actions[n].timeScale = 1.4
     const spine = [root.getObjectByName('spine_02') ?? undefined, root.getObjectByName('spine_03') ?? undefined]
     return { root, mixer, actions, mats, botGun, arms, spine, gear }
-  }, [gltf, extra, rifle, gunModel, gunKind, color, seed])
+  }, [gltf, extra, rifle, gunModel, gunKind, color, seed, soldier])
 
   /** current blend weight of every action that is fading in, playing or fading out */
   const weights = useRef(new Map<string, number>())
@@ -451,6 +460,7 @@ const FLASH_TEX = (() => {
 
 
 useGLTF.preload('/models/cowboy.glb')
+useGLTF.preload('/models/soldier.glb')
 useGLTF.preload('/models/bot_rifle.glb')
 useGLTF.preload(botGunUrl('rifle'))
 useGLTF.preload(botGunUrl('smg'))
