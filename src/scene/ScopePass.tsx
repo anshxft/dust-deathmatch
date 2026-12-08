@@ -1,9 +1,9 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { getHud, useHud } from '../ui/hudStore'
 import { SCOPE_ZOOM } from '../game/scopes'
-import { lensFov, lensRadius, risen, scopeView } from '../weapons/scopeView'
+import { lensFov, lensRadius, risen, scopePose, scopeView } from '../weapons/scopeView'
 
 /** The world around the scope is drawn this many times smaller per side, then smeared. */
 const SHRINK = 4
@@ -32,6 +32,36 @@ const blurShader = {
     }`,
 }
 
+/** Made once and kept: building the blur shader again on every aim made the first scoped frame stall. */
+function makeResources() {
+  const material = new THREE.ShaderMaterial({
+    ...blurShader,
+    uniforms: { map: { value: null }, texel: { value: new THREE.Vector2() }, amount: { value: 0 } },
+    depthTest: false,
+    depthWrite: false,
+  })
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
+  quad.frustumCulled = false
+  return {
+    material,
+    quad,
+    screen: new THREE.Camera(),
+    lens: new THREE.PerspectiveCamera(),
+    copy: null as THREE.FramebufferTexture | null,
+    drawnAt: -1,
+    from: new THREE.Vector3(),
+    facing: new THREE.Quaternion(),
+    turn: new THREE.Euler(0, 0, 0, 'YXZ'),
+    /** last frame's view angles, and how far (in lens radii) the housing is trailing behind them */
+    yaw: 0,
+    pitch: 0,
+    lagX: 0,
+    lagY: 0,
+  }
+}
+let shared: ReturnType<typeof makeResources> | null = null
+const resources = () => (shared ??= makeResources())
+
 /**
  * Draws the frame while a scope is up: the world blurred (rendered small), then the lens in the middle of the screen
  * from a second, narrow camera that sits exactly where the main one is, so the lens centre is where bullets go.
@@ -39,32 +69,23 @@ const blurShader = {
  */
 function Lens() {
   const gl = useThree((s) => s.gl)
-  const res = useMemo(() => {
-    const material = new THREE.ShaderMaterial({
-      ...blurShader,
-      uniforms: { map: { value: null }, texel: { value: new THREE.Vector2() }, amount: { value: 0 } },
-      depthTest: false,
-      depthWrite: false,
-    })
-    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
-    quad.frustumCulled = false
-    return { material, quad, screen: new THREE.Camera(), lens: new THREE.PerspectiveCamera(), copy: null as THREE.FramebufferTexture | null, drawnAt: -1, from: new THREE.Vector3(), facing: new THREE.Quaternion() }
-  }, [])
+  const camera = useThree((s) => s.camera)
+  const res = resources()
 
   useEffect(() => {
     const html = document.documentElement
     html.classList.add('scoped')
-    return () => {
-      html.classList.remove('scoped')
-      res.copy?.dispose()
-      res.copy = null
-      res.material.dispose()
-      res.quad.geometry.dispose()
-    }
-  }, [res])
+    res.drawnAt = -1
+    scopeView.kick = 0
+    res.turn.setFromQuaternion(camera.quaternion)
+    res.yaw = res.turn.y
+    res.pitch = res.turn.x
+    res.lagX = res.lagY = 0
+    return () => html.classList.remove('scoped')
+  }, [res, camera])
 
   // a priority above 0 takes the frame over from r3f for as long as this is mounted
-  useFrame(({ scene, camera, size, clock }) => {
+  useFrame(({ scene, camera, size, clock }, delta) => {
     const main = camera as THREE.PerspectiveCamera
     const { width: w, height: h } = size
     const dpr = gl.getPixelRatio()
@@ -101,7 +122,10 @@ function Lens() {
     gl.render(res.quad, res.screen)
 
     const r = lensRadius(w, h)
-    const drop = (1 - up) * h * 0.6
+    const pose = scopePose(scopeView.t, r)
+    const rr = r * pose.scale
+    const left = w / 2 + pose.x - rr
+    const bottom = h / 2 - pose.y - rr
     const lens = res.lens
     lens.position.copy(main.position)
     lens.quaternion.copy(main.quaternion)
@@ -110,10 +134,10 @@ function Lens() {
     lens.far = main.far
     lens.aspect = 1
     const optic = getHud().scoped
-    lens.fov = lensFov(main.fov, optic ? SCOPE_ZOOM[optic] : 1, r * 2, h)
+    lens.fov = lensFov(main.fov, optic ? SCOPE_ZOOM[optic] : 1, rr * 2, h)
     lens.updateProjectionMatrix()
-    gl.setViewport(w / 2 - r, h / 2 - r - drop, r * 2, r * 2)
-    gl.setScissor(w / 2 - r, h / 2 - r - drop, r * 2, r * 2)
+    gl.setViewport(left, bottom, rr * 2, rr * 2)
+    gl.setScissor(left, bottom, rr * 2, rr * 2)
     gl.setScissorTest(true)
     // the backdrop render already moved every object this frame: walking 5000 of them twice buys nothing
     scene.matrixWorldAutoUpdate = !backdrop
@@ -123,16 +147,37 @@ function Lens() {
     gl.setViewport(0, 0, w, h)
     gl.toneMapping = toneMapping
 
-    // the art moves with the lens in the same frame; only the housing sways, so the reticle stays on the aim point
+    // the art moves with the lens in the same frame
     document.documentElement.style.setProperty('--scope-r', `${r}px`)
-    if (scopeView.root) scopeView.root.style.transform = `translateY(${drop}px)`
+    if (scopeView.root) scopeView.root.style.transform = pose.css
+
+    // only the housing breathes, trails behind a turn and jumps on a shot, so the reticle stays on the aim point
+    const dt = Math.min(delta, 0.05)
+    res.turn.setFromQuaternion(main.quaternion)
+    const dYaw = Math.atan2(Math.sin(res.turn.y - res.yaw), Math.cos(res.turn.y - res.yaw))
+    const dPitch = res.turn.x - res.pitch
+    res.yaw = res.turn.y
+    res.pitch = res.turn.x
+    const trail = (v: number) => THREE.MathUtils.clamp(v, -0.09, 0.09)
+    const ease = Math.min(1, dt * 11)
+    res.lagX += (trail((dYaw / Math.max(dt, 0.001)) * 0.035) - res.lagX) * ease
+    res.lagY += (trail((dPitch / Math.max(dt, 0.001)) * 0.035) - res.lagY) * ease
+    const kick = scopeView.kick
+    scopeView.kick = Math.max(0, kick - dt * 7)
     const t = clock.elapsedTime
-    if (scopeView.body) scopeView.body.style.transform = `translate(${Math.sin(t * 1.3) * 1.8}px, ${Math.sin(t * 2.1) * 1.3}px)`
+    const x = res.lagX * r + Math.sin(t * 1.3) * 1.8
+    const y = (res.lagY + 0.09 * kick * kick) * r + Math.sin(t * 2.1) * 1.3
+    if (scopeView.body) scopeView.body.style.transform = `translate(${x}px, ${y}px) scale(${1 + 0.05 * kick * kick})`
   }, 2)
   return null
 }
 
 export function ScopePass() {
+  const gl = useThree((s) => s.gl)
   const on = useHud((s) => s.scoped !== null)
+  useEffect(() => {
+    const res = resources()
+    gl.compile(res.quad, res.screen)
+  }, [gl])
   return on ? <Lens /> : null
 }

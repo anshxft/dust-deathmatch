@@ -542,7 +542,7 @@ export function Weapon({ player }: Props) {
       sfx.play(res === 'kill' ? 'kill' : head ? 'headshot' : 'hit')
       setHud({ hit: { kind: res === 'kill' ? 'kill' : head ? 'head' : 'body', at: performance.now() } })
     }
-    // the scope takes 0.2 s up and down; a change of gun, death or a ladder drops it at once
+    // the scope takes RAISE_SEC up and down; a change of gun, death or a ladder drops it at once
     const optic: 'sniper' | ScopeKind | null = !gunId ? null : gunId === 'sniper' ? 'sniper' : (attached.current[gunId] ?? null)
     scopeView.t = optic && !dead && climb === null ? stepRaise(scopeView.t, aiming, rawDt) : 0
     const scoped = optic && scopeView.t > HANDOVER ? optic : null
@@ -568,6 +568,7 @@ export function Weapon({ player }: Props) {
         const eye = pl.getEye()
         emitShot(eye.position.toArray() as [number, number, number], 'player', performance.now() / 1000)
         kick.current = 1
+        if (scoped) scopeView.kick = 1
         sfx.play(SHOT_SFX[gunId])
         shotAt.current = performance.now()
         sfx.play('tail')

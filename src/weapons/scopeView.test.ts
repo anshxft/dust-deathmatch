@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { HANDOVER, lensFov, lensRadius, RAISE_SEC, risen, stepRaise } from './scopeView'
+import { HANDOVER, lensFov, lensRadius, RAISE_SEC, risen, scopePose, stepRaise } from './scopeView'
 
 describe('scope view', () => {
-  it('raises and lowers in 0.2 s', () => {
-    expect(RAISE_SEC).toBe(0.2)
-    expect(stepRaise(0, true, 0.1)).toBeCloseTo(0.5)
-    expect(stepRaise(1, false, 0.25)).toBe(0)
-    expect(risen(HANDOVER)).toBe(0)
+  it('raises and lowers in 0.16 s, over several frames even when one is slow', () => {
+    expect(RAISE_SEC).toBe(0.16)
+    expect(stepRaise(0, true, 0.04)).toBeCloseTo(0.25)
+    expect(stepRaise(0, true, 0.5)).toBeLessThan(0.5)
+    expect(risen(HANDOVER)).toBeCloseTo(0)
     expect(risen(1)).toBe(1)
+  })
+
+  it('ends dead centre at full size, so the lens centre is the point of aim', () => {
+    const end = scopePose(1, 100)
+    expect([end.x, end.y, end.scale]).toEqual([0, 0, 1])
+    expect(scopePose(HANDOVER, 100).y).toBeGreaterThan(100)
   })
 
   it('shows things in the lens exactly `mag` times bigger than outside it', () => {
