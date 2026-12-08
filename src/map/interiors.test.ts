@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { interior } from './interiors'
-import { TOWN_BUILDINGS } from './town'
+import { overlaps } from './building'
+import { bankSolids, interior } from './interiors'
+import { TOWN_BUILDINGS, TOWN_SOLIDS } from './town'
+import { vaultParts } from './vault'
 
 describe('shop interiors', () => {
   it('every named shop gets furnished and lit (pieces in a doorway lane or on the stairs are dropped, not all of them)', () => {
@@ -9,6 +11,18 @@ describe('shop interiors', () => {
       expect(room.boxes.length, name).toBeGreaterThanOrEqual(4)
       expect(room.lamps.length, name).toBeGreaterThanOrEqual(1)
     }
+  })
+
+  it('the bank has solid goods along its walls that leave the doors and the vault clear', () => {
+    const { def, front } = TOWN_BUILDINGS.find((b) => b.name === 'BANK')!
+    const goods = bankSolids(def, front)
+    expect(goods.length).toBeGreaterThanOrEqual(5)
+    for (const g of goods) {
+      expect(TOWN_SOLIDS).toContainEqual(g)
+      expect(vaultParts(def, front).solids.some((s) => overlaps(s, g))).toBe(false)
+    }
+    // straight in through the front door and across the middle of the room
+    expect(goods.some((g) => overlaps(g, { pos: [def.x + 1.5, 0.95, def.z], size: [6, 1.7, 1] }))).toBe(false)
   })
 
   it('the saloon keeps its long bar counter', () => {

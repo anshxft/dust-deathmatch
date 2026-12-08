@@ -6,6 +6,7 @@ import { inLandmarkZone } from './zones'
 import { WINDMILL_SOLIDS } from './windmill'
 import { BARN_BALES, BARN_HIDDEN } from './barn'
 import { vaultParts } from './vault'
+import { bankSolids } from './interiors'
 
 /** Grey-box western town. North = -z, south = +z. Main street runs N–S along x = 0. */
 
@@ -163,6 +164,7 @@ const BASE_SOLIDS: Solid[] = [
   ...LANDMARKS.solids,
   ...BARN_BALES,
   ...vaultParts(westRow[2], 'e').solids, // the bank's walk-in vault (drawn by its Blender model)
+  ...bankSolids(westRow[2], 'e'),
   ...waterTower(),
   ...windmillYard(),
   ...streetCover(),

@@ -1,5 +1,5 @@
 import { VAULT_ROOM } from './vault'
-import { besideWall, DOOR_W, FLOOR_H, overlaps, stairZone, WALL_T, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
+import { besideWall, DOOR_W, FLOOR_H, HIDDEN, overlaps, stairZone, WALL_T, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
 
 /**
  * Furnished interiors for the named shops (visual only, no colliders, like the rest of the decor).
@@ -9,6 +9,8 @@ import { besideWall, DOOR_W, FLOOR_H, overlaps, stairZone, WALL_T, type Building
 
 const DARK = '#7a6248'
 const WOOD = '#8a6a44'
+const BARREL = '#6b4a2e'
+const DESK_H = 0.8
 /** Dark painted steel / black lacquer (planks texture, so it never reads as corrugated sheet). */
 const IRON = '#3a3632'
 const HAY = '#c9a85a'
@@ -98,14 +100,14 @@ function store(f: Frame) {
 
 function bank(f: Frame) {
   const { len, depth } = f
-  const v = 2.8
-  // teller counter across the room with brass bars on top, a gap at one end to get behind it to the vault
-  f.put(-0.8, v, 0.55, len - 2.2, 0.6, 1.1, DARK)
-  for (let u = -len / 2 + 0.5; u < len / 2 - 2.1; u += 0.3) f.put(u, v, 1.55, 0.04, 0.04, 0.9, BRASS)
-  f.put(-0.8, v, 2.02, len - 2.2, 0.08, 0.06, BRASS)
   // the walk-in vault stands in the back corner (vault.ts); a lamp inside it
   f.lamp(len / 2 - VAULT_ROOM.u / 2, depth - VAULT_ROOM.v / 2, 2.25)
-  f.put(-len / 4, depth - 1.2, 0.4, 1.6, 0.8, 0.8, WOOD) // manager's desk
+  // manager's desk with the ledger, scales and a stack of coin
+  const [u, v] = [-len / 2 + 0.85, depth - 1.2] // clear of the back door
+  f.put(u, v, 0.4, 1.6, 0.8, DESK_H, WOOD)
+  f.put(u - 0.35, v, 0.83, 0.45, 0.34, 0.06, CLOTH)
+  f.put(u + 0.2, v, 0.9, 0.08, 0.08, 0.2, BRASS)
+  f.put(u + 0.5, v + 0.1, 0.86, 0.16, 0.16, 0.12, BRASS)
   f.lamp(0, depth * 0.3, FLOOR_H - 0.55)
 }
 
@@ -201,4 +203,18 @@ export function batwings(def: BuildingDef, front: Side): Solid[] {
     }
   }
   return out
+}
+
+/**
+ * What you bump into in the bank: a gold shipment waiting for the vault - crates stacked along one side wall, barrels
+ * along the other (drawn by their Blender models) - and the manager's desk. The middle of the room stays open.
+ */
+export function bankSolids(def: BuildingDef, front: Side): Solid[] {
+  const alongX = front === 'n' || front === 's'
+  const len = (alongX ? def.w : def.d) - WALL_T * 2
+  const at = (u: number, v: number, y: number, size: Vec3, color: string): Solid => ({ pos: besideWall(def, front, u, -(WALL_T + v), y), size, color })
+  const crate = (v: number, y: number) => at(-len / 2 + 0.65, v, y, [1.2, 1.2, 1.2], WOOD)
+  const barrel = (v: number) => at(len / 2 - 0.5, v, 0.45, [0.8, 0.9, 0.8], BARREL)
+  const desk = interior(def, 'BANK', front).boxes.filter((b) => b.size[1] === DESK_H)
+  return [crate(2.4, 0.6), crate(2.4, 1.8), crate(3.65, 0.6), barrel(2.2), barrel(3.1), ...desk.map((b) => ({ ...b, color: HIDDEN }))]
 }
