@@ -7,6 +7,7 @@ import { armRig, botGunUrl, holdGun, makeBotGun, type BotGunKind, type HoldState
 import { addDrop } from '../game/droppedGuns'
 import { GUNS } from '../weapons/loadout'
 import { LOW_QUALITY } from '../map/materials'
+import { wearMask, type MaskKind } from './soldierMasks'
 
 export type BotAnim = 'idle' | 'walk' | 'run' | 'shoot' | 'death'
 /**
@@ -80,7 +81,7 @@ const viewMatrix = new THREE.Matrix4()
 const bodySphere = new THREE.Sphere(new THREE.Vector3(), BODY_RADIUS)
 
 /** Animated soldier for one bot. Purely cosmetic: never raycast, the hitbox meshes in Bot stay the truth. */
-export function BotModel({ look, color }: { look: RefObject<BotLook>; color: string }) {
+export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; color: string; mask?: MaskKind | null }) {
   // soldier.glb: scripts/blender/soldier.py, the same skeleton and clips under a modelled uniform and kit
   const gltf = useGLTF('/models/soldier.glb')
   // extra clips from the CC0 Quaternius animation library (same skeleton): reload, flinches, aim poses, crouch, sprint
@@ -95,12 +96,13 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
   const { root, mixer, actions, mats, botGun, arms, spine } = useMemo(() => {
     const root = cloneSkinned(gltf.scene)
     root.scale.setScalar(MODEL_SCALE)
+    if (mask) wearMask(root, mask)
     const mats: THREE.MeshStandardMaterial[] = []
     root.traverse((o) => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
       m.raycast = noRay
-      m.castShadow = true
+      m.castShadow = !m.userData.mask // the head under it already casts the shadow
       m.frustumCulled = false
       const list = (Array.isArray(m.material) ? m.material : [m.material]).map((src) => {
         const c = (src as THREE.MeshStandardMaterial).clone()
@@ -142,7 +144,7 @@ export function BotModel({ look, color }: { look: RefObject<BotLook>; color: str
     for (const n of ['hitChestUpper', 'hitHeadUpper']) if (actions[n]) actions[n].timeScale = 1.4
     const spine = [root.getObjectByName('spine_02') ?? undefined, root.getObjectByName('spine_03') ?? undefined]
     return { root, mixer, actions, mats, botGun, arms, spine }
-  }, [gltf, extra, rifle, gunModel, gunKind])
+  }, [gltf, extra, rifle, gunModel, gunKind, mask])
 
   /** current blend weight of every action that is fading in, playing or fading out */
   const weights = useRef(new Map<string, number>())

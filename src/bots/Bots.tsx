@@ -5,6 +5,7 @@ import { Bot } from './Bot'
 import { DIFFICULTY, type DifficultyName } from './brain'
 import { buildNavGrid } from './navGrid'
 import { buildNavMesh } from './navMesh'
+import { BOT_MASKS } from './soldierMasks'
 
 export const BOT_NAMES = ['Jesse', 'Cole', 'Hank', 'Wyatt', 'Doc', 'Billy', 'Clay', 'Ruby', 'Belle', 'Silas', 'Mae', 'Rusty', 'Ike']
 
@@ -32,7 +33,7 @@ export function Bots({ count = 9, playerSpawn = 1 }: { count?: number; playerSpa
   return (
     <>
       {starts.map((s, i) => (
-        <Bot key={i} id={`bot-${i}`} grid={grid} difficulty={difficulty} spawns={TOWN_SPAWNS} start={s.pos} color={COLORS[i % COLORS.length]} />
+        <Bot key={i} id={`bot-${i}`} grid={grid} difficulty={difficulty} spawns={TOWN_SPAWNS} start={s.pos} color={COLORS[i % COLORS.length]} mask={BOT_MASKS[i % BOT_MASKS.length]} />
       ))}
     </>
   )

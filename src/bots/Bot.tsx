@@ -19,6 +19,7 @@ import { emitShot, farthestSpawn, livingActors, recentShotNear, registerActor, t
 import { aimErrorRad, decide, initialBrain, stepAim, type BrainState, type Difficulty, botBulletDamage } from './brain'
 import { approach, legPose, makePersonality, movingSpread, nextBurst, nextStrafe, plantsForBurst, type Strafe } from './combat'
 import { BotModel, type BotLook } from './BotModel'
+import type { MaskKind } from './soldierMasks'
 import { findPath, isOpen, randomOpenPoint, smoothPath, type NavGrid, type Point2 } from './navGrid'
 import { meshPath } from './navMesh'
 
@@ -29,6 +30,7 @@ type Props = {
   spawns: Array<{ pos: Vec3 }>
   start: Vec3
   color: string
+  mask?: MaskKind | null
 }
 
 const RESPAWN_SEC = 5
@@ -82,7 +84,7 @@ const FOOT_SHADOW = (() => {
 const FOOT_SHADOW_GEO = new THREE.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2)
 const noRaycast = () => {}
 
-export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
+export function Bot({ id, grid, difficulty, spawns, start, color, mask }: Props) {
   const scene = useThree((s) => s.scene)
   const { world, rapier } = useRapier()
   const group = useRef<THREE.Group>(null)
@@ -564,7 +566,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color }: Props) {
         <meshBasicMaterial colorWrite={false} depthWrite={false} />
       </mesh>
       {FOOT_SHADOW && <mesh ref={footShadow} geometry={FOOT_SHADOW_GEO} material={FOOT_SHADOW} position={[0, 0.03, 0]} raycast={noRaycast} />}
-      <BotModel look={look} color={color} />
+      <BotModel look={look} color={color} mask={mask} />
     </group>
   )
 }
