@@ -130,7 +130,8 @@ export function ScopeOverlay() {
   return (
     <div
       data-scope
-      className="pointer-events-none absolute inset-0 overflow-hidden"
+      // no clipping here: this box slides, and would cut the cap off with a straight edge on the way up
+      className="pointer-events-none absolute inset-0"
       ref={(el) => {
         scopeView.root = el
         // start where the lens renderer will put it, not centred for one frame

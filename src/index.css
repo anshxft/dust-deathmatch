@@ -53,7 +53,8 @@ html.scoped [data-hud='damage-arrow'] { top: calc(-1 * var(--scope-r) - 30px); }
 html.scoped [data-hud='protect'],
 html.scoped [data-hud='prompt'] { top: calc(50% + var(--scope-r) + 10px); }
 html.scoped [data-hud='chaintoast'] { top: 44px; }
-html.scoped [data-hud='rotate'] { display: none; }
+html.scoped [data-hud='rotate'],
+html.touch.scoped [data-hud='backpack'] { display: none; }
 /* held upright, the lean buttons sit on the lens: drop them below the tube */
 @media (orientation: portrait) {
   html.scoped button[aria-label^='Lean'] { translate: 0 calc(var(--scope-r) + 70px); }

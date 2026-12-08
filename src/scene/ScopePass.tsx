@@ -8,10 +8,11 @@ import { lensFov, lensRadius, risen, scopeView } from '../weapons/scopeView'
 /** The world around the scope is drawn this many times smaller per side, then smeared. */
 const SHRINK = 4
 /**
- * ...and only every this many frames: it costs as many draw calls as a normal frame, and a blurred view at 20 Hz
- * passes unnoticed while the lens runs at full rate. Lower it if the surroundings look choppy when turning.
+ * ...and only now and then: it costs as many draw calls as a normal frame, while the lens runs at full rate. Seconds
+ * between redraws while the view turns or walks (lower this if the surroundings look choppy), and while it is still.
  */
-const BACKDROP_EVERY = 3
+const REDRAW_MOVING = 0.066
+const REDRAW_STILL = 0.25
 
 const blurShader = {
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -47,7 +48,7 @@ function Lens() {
     })
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
     quad.frustumCulled = false
-    return { material, quad, screen: new THREE.Camera(), lens: new THREE.PerspectiveCamera(), copy: null as THREE.FramebufferTexture | null, frame: 0 }
+    return { material, quad, screen: new THREE.Camera(), lens: new THREE.PerspectiveCamera(), copy: null as THREE.FramebufferTexture | null, drawnAt: -1, from: new THREE.Vector3(), facing: new THREE.Quaternion() }
   }, [])
 
   useEffect(() => {
@@ -76,10 +77,14 @@ function Lens() {
       res.copy?.dispose()
       res.copy = new THREE.FramebufferTexture(bw, bh)
       res.copy.minFilter = res.copy.magFilter = THREE.LinearFilter
-      res.frame = 0
+      res.drawnAt = -1
     }
-    const backdrop = res.frame++ % BACKDROP_EVERY === 0
+    const moved = main.quaternion.angleTo(res.facing) > 0.004 || main.position.distanceToSquared(res.from) > 0.01
+    const backdrop = res.drawnAt < 0 || clock.elapsedTime - res.drawnAt > (moved ? REDRAW_MOVING : REDRAW_STILL)
     if (backdrop) {
+      res.drawnAt = clock.elapsedTime
+      res.from.copy(main.position)
+      res.facing.copy(main.quaternion)
       gl.setViewport(0, 0, bw / dpr, bh / dpr)
       gl.setScissor(0, 0, bw / dpr, bh / dpr)
       gl.setScissorTest(true)

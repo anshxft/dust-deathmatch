@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { perfStats } from './ui/perfStats'
+import { getHud } from './ui/hudStore'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Physics } from '@react-three/rapier'
@@ -55,7 +56,8 @@ function FrameRateGuard({ onSlow, minFps, hitches }: { onSlow: () => void; minFp
     const s = t.current
     if (s.fired || !isWorldReady()) return
     s.age += dt
-    if (s.age < WARMUP_SEC || dt > 0.5) return // skip loading hitches and backgrounded tabs
+    // skip loading hitches and backgrounded tabs; a raised scope draws two views, which says nothing about the hip view
+    if (s.age < WARMUP_SEC || dt > 0.5 || getHud().scoped) return
     s.frames += 1
     s.time += dt
     if (dt > HITCH_SEC) s.hitches += 1
