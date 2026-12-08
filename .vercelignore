@@ -1,0 +1,7 @@
+# Never upload secrets or local tool folders to Vercel
+.env
+.env.*
+**/.env
+**/.env.*
+.claude
+.playwright-mcp
