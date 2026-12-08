@@ -785,6 +785,7 @@ export function Weapon({ player }: Props) {
             reach: pose.reach,
             rreach: pose.rreach,
             scale: vmScale,
+            pistol: modelKey === 'pistol' || modelKey === 'heavy' || modelKey === 'mauser',
           },
           !!model && !scoped && !dead,
         )

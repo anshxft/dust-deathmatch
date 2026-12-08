@@ -12,7 +12,7 @@ import { buildSleeve, type ArmAxis } from './armKit'
  * `frame` is the gun's world rotation so the hands tilt, recoil and bob with it;
  * `reach` / `rreach` (0..1) is how far the support / firing hand has left the gun to work a reload.
  */
-export type ArmTargets = { right: THREE.Vector3 | null; left: THREE.Vector3 | null; frame: THREE.Quaternion | null; reach: number; rreach: number; scale: number }
+export type ArmTargets = { right: THREE.Vector3 | null; left: THREE.Vector3 | null; frame: THREE.Quaternion | null; reach: number; rreach: number; scale: number; pistol?: boolean }
 export type ArmsUpdate = (camera: THREE.Camera, targets: ArmTargets, visible: boolean) => void
 
 /** Shoulders sit just below the eye, slightly ahead, in camera space. */
@@ -24,6 +24,29 @@ const GRIP_FRAME = {
   // right hand: palm against the right of the pistol grip, fingers forward and down, curling round its front
   R: { fingers: new THREE.Vector3(-0.15, -0.45, -1), palm: new THREE.Vector3(-1, 0, 0) },
   L: { fingers: new THREE.Vector3(0.9, 0.1, -0.4), palm: new THREE.Vector3(0.1, 1, 0) },
+}
+/**
+ * The two-handed handgun hold: firing hand high on the grip with its trigger finger forward, support hand wrapped over
+ * its fingers from the left, both thumbs pointing downrange. `curl` / `index` are radians per finger joint (base to
+ * tip), `thumb` is where each thumb joint points (gun space).
+ */
+const PISTOL = {
+  R: {
+    fingers: new THREE.Vector3(-0.1, -0.3, -1),
+    palm: new THREE.Vector3(-1, 0, 0),
+    off: new THREE.Vector3(0.0134, -0.0145, 0.053),
+    curl: [1.35, 1.2, 0.85],
+    index: [0.55, 0.8, 0.5],
+    thumb: [new THREE.Vector3(-0.75, 0.3, -0.55), new THREE.Vector3(-0.2, 0.1, -1), new THREE.Vector3(0, 0, -1)],
+  },
+  L: {
+    fingers: new THREE.Vector3(0.5, -0.4, -0.75),
+    palm: new THREE.Vector3(0.9, 0.1, 0.45),
+    off: new THREE.Vector3(0.0165, -0.0065, 0.0247),
+    curl: [0.9, 1.0, 0.75],
+    index: [0.85, 1.0, 0.75],
+    thumb: [new THREE.Vector3(0.45, 0.3, -0.8), new THREE.Vector3(0.2, 0.1, -1), new THREE.Vector3(0.1, 0, -1)],
+  },
 }
 /** A hand while it works the magazine or bolt: turned in toward the gun, fingers up. */
 const REACH_FRAME = {
@@ -240,7 +263,7 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
   }, [fbx, fabric, fabricNor, leather, leatherNor])
 
   useEffect(() => {
-    if (import.meta.env.DEV) (window as unknown as { __arms?: unknown }).__arms = { ...rig, grip: GRIP_FRAME, tune: TUNE } // dev-only: inspect the pose from the console
+    if (import.meta.env.DEV) (window as unknown as { __arms?: unknown }).__arms = { ...rig, grip: GRIP_FRAME, tune: TUNE, pistol: PISTOL } // dev-only: inspect the pose from the console
     api.current = (camera, targets, visible) => {
       const { root, arms } = rig
       root.visible = visible
@@ -257,11 +280,13 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
         const reach = s === 'L' ? targets.reach : targets.rreach
         const anchor = (s === 'R' ? targets.right : targets.left) ?? TUCK[s].clone().applyQuaternion(camera.quaternion).add(camera.position)
         // the hand's frame on the gun: where the fingers run and which way the palm faces
-        const f = GRIP_FRAME[s].fingers.clone().normalize().lerp(REACH_FRAME[s].fingers.clone().normalize(), reach).normalize()
-        const palm = GRIP_FRAME[s].palm.clone().lerp(REACH_FRAME[s].palm, reach)
+        const hold = targets.pistol ? PISTOL[s] : null
+        const base = hold ?? GRIP_FRAME[s]
+        const f = base.fingers.clone().normalize().lerp(REACH_FRAME[s].fingers.clone().normalize(), reach).normalize()
+        const palm = base.palm.clone().lerp(REACH_FRAME[s].palm, reach)
         const n = palm.sub(f.clone().multiplyScalar(palm.dot(f))).normalize()
         // the palm (not the wrist) sits on the anchor: wrist sits back along the fingers and out behind the palm
-        const local = TUNE.off[s].clone().multiplyScalar(1 - reach).addScaledVector(f, -TUNE.palmLen).addScaledVector(n, -TUNE.palmDepth).multiplyScalar(targets.scale)
+        const local = (hold?.off ?? TUNE.off[s]).clone().multiplyScalar(1 - reach).addScaledVector(f, -TUNE.palmLen).addScaledVector(n, -TUNE.palmDepth).multiplyScalar(targets.scale)
         const target = anchor.clone().add(local.applyQuaternion(frameQ))
         arm.ctrl.position.copy(arm.ctrl.parent ? arm.ctrl.parent.worldToLocal(target.clone()) : target)
         const want = basis(f, n).premultiply(new THREE.Matrix4().makeRotationFromQuaternion(frameQ))
@@ -277,8 +302,23 @@ export function ViewArms({ api }: { api: RefObject<ArmsUpdate | null> }) {
         const axis = fingersW.clone().cross(palmW).normalize()
         // the working hand opens a little to take the magazine / pinch the bolt
         const open = 1 - reach * 0.45
-        for (const chain of arm.chains) for (const j of chain) rollBone(j, axis, TUNE.curl * open)
+        arm.chains.forEach((chain, i) => {
+          const curl = hold ? (i === 0 ? hold.index : hold.curl) : null
+          chain.forEach((j, k) => rollBone(j, axis, (curl ? curl[k] : TUNE.curl) * open))
+        })
         for (const j of arm.thumb) rollBone(j, axis, TUNE.thumb * open)
+        // handgun: lay the thumb along the frame, letting go of that as the hand leaves for the reload
+        if (hold) {
+          for (let k = 0; k < arm.thumb.length; k += 1) {
+            const j = arm.thumb[k]
+            const tip = arm.thumb[k + 1] ?? (j.children[0] as THREE.Object3D | undefined)
+            if (!tip) continue
+            const at = j.getWorldPosition(new THREE.Vector3())
+            const now = tip.getWorldPosition(new THREE.Vector3()).sub(at).normalize()
+            const want = hold.thumb[k].clone().normalize().applyQuaternion(frameQ)
+            aimBone(j, tip, at.add(now.lerp(want, 1 - reach)))
+          }
+        }
         // two-bone IK: shoulder -> elbow -> wrist, elbow bent toward the pole
         const S = arm.up.getWorldPosition(new THREE.Vector3())
         const toT = target.clone().sub(S)
