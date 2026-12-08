@@ -30,7 +30,7 @@ export type LootEffect = {
 }
 
 export const LOOT: Record<Tier, LootEffect> = {
-  1: { label: 'Common', detail: 'SMG or Tommy gun, 2x sight, ammo', color: '#e8e2d4', heal: 0, hpCap: 150, damageMult: 1, buffSec: 0, refill: true, guns: ['smg', 'tommy'], scope: '2x' },
+  1: { label: 'Common', detail: 'SMG or Tommy gun, red dot sight, ammo', color: '#e8e2d4', heal: 0, hpCap: 150, damageMult: 1, buffSec: 0, refill: true, guns: ['smg', 'tommy'], scope: 'red' },
   2: { label: 'Armor', detail: 'shotgun or Winchester, 2x sight, +50 armor vest, ammo', color: '#6fb3ff', heal: 50, hpCap: 200, damageMult: 1, buffSec: 0, refill: true, guns: ['shotgun', 'lever'], scope: '2x' },
   3: { label: 'Rare', detail: 'M4, Mauser or heavy pistol, 4x sight, 1.3x damage tonic (60 s), ammo', color: '#c07bff', heal: 0, hpCap: 150, damageMult: 1.3, buffSec: 60, refill: true, guns: ['m4', 'mauser', 'heavy'], scope: '4x' },
   4: { label: 'Legendary', detail: 'machine gun or coach gun, 4x sight, full armor, 1.6x damage tonic (45 s), ammo', color: '#ffc94a', heal: 200, hpCap: 200, damageMult: 1.6, buffSec: 45, refill: true, guns: ['lmg', 'double'], scope: '4x' },

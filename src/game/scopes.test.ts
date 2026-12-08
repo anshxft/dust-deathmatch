@@ -16,8 +16,8 @@ describe('scopes', () => {
     expect(scopeTarget('2x', 'rifle', ['rifle'], { rifle: '2x' })).toBeNull()
   })
 
-  it('magnifies three times on the sniper, two and four times on the pickups', () => {
-    expect(SCOPE_ZOOM).toEqual({ sniper: 3, '2x': 2, '4x': 4 })
+  it('magnifies three times on the sniper, two and four times on the scopes, barely on the red dot', () => {
+    expect(SCOPE_ZOOM).toEqual({ sniper: 3, red: 1.25, '2x': 2, '4x': 4 })
     expect(Math.round(zoomFov(2))).toBe(42)
   })
 

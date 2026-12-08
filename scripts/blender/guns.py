@@ -727,9 +727,21 @@ def scope4x():
     return optic('scope4x', 0.17, 0.019, 0.015, 0.027, 0.038)
 
 
+def scopered():
+    """Open red dot: a base on the rail, a window frame with nothing in it (so the sight line is clear) and the dot."""
+    P = [box('base', -0.032, 0.03, 0.0, 0.012, 0.028, 'DarkMetal', bevel=0.0015), box('deck', -0.028, 0.022, 0.01, 0.018, 0.03, 'Black', bevel=0.002)]
+    for k, y in enumerate((-0.014, 0.014)):
+        P.append(box(f'post{k}', 0.008, 0.024, 0.016, 0.048, 0.004, 'Black', y=y, bevel=0.0012))
+    P.append(box('brow', 0.008, 0.024, 0.046, 0.052, 0.032, 'Black', bevel=0.002))
+    P.append(turned('dot', [(0, 0.0), (0.0006, 0.0014), (0.0012, 0.0)], 'Dot', 'X', (0.016, 0, 0.032), 8))
+    P.append(pin('clamp_screw', 0.004, 0.0, 0.006, 0.034, 'LightMetal'))
+    return gun('scopered', P), [point('sight', 0.0, 0, 0.032)]
+
+
 GUNS = {
     'scope2x': (scope2x, 'scope2x'),
     'scope4x': (scope4x, 'scope4x'),
+    'scopered': (scopered, 'scopeRed'),
     'rifle': (rifle, 'rifle'),
     'pistol': (revolver, 'revolver'),
     'sniper': (sniper, 'sniper'),

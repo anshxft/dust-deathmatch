@@ -1,3 +1,4 @@
+import { isGlass } from '../game/scopes'
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, SMAA, ToneMapping, Vignette, wrapEffect } from '@react-three/postprocessing'
@@ -528,7 +529,7 @@ function DustStorm() {
 /** The post chain (high quality only, see QUALITY). */
 function PostFx() {
   // a raised scope draws its own frame (ScopePass); the chain stays built so it comes straight back
-  const scoped = useHud((s) => s.scoped !== null)
+  const scoped = useHud((s) => isGlass(s.scoped))
   return (
     <EffectComposer enabled={!scoped} multisampling={0}>
       <HeatHaze />

@@ -1,3 +1,4 @@
+import type { Optic } from '../game/scopes'
 import { useSyncExternalStore } from 'react'
 import type { Killcam } from './killcam'
 
@@ -11,7 +12,7 @@ export type HudState = {
   speed: number
   aiming: boolean
   /** looking through an optic: which one */
-  scoped: 'sniper' | '2x' | '4x' | null
+  scoped: Optic | null
   aimFov: number
   gunName: string
   slot: number

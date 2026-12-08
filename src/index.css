@@ -47,9 +47,10 @@ html.touch [data-hud='ammo'] { top: 150px; right: 10px; bottom: auto; transform:
 html.touch [data-hud='toast'] { top: 42px; left: 50%; bottom: auto; transform: translateX(-50%) scale(0.8); }
 
 /* a scope is up (class and --scope-r, the lens radius, are set by ScopePass): nothing sits on the lens */
-html.scoped [data-hud='nearby'] { top: calc(50% - var(--scope-r) - 58px); }
-html.scoped [data-hud='nearby-arrow'] { top: calc(-1 * var(--scope-r) - 22px); }
-html.scoped [data-hud='damage-arrow'] { top: calc(-1 * var(--scope-r) - 30px); }
+html.scoped [data-hud='nearby'] { top: max(6px, 50% - var(--scope-r) * 1.55 - 24px); }
+/* out past the optic's housing, but never off the screen */
+html.scoped [data-hud='nearby-arrow'],
+html.scoped [data-hud='damage-arrow'] { top: calc(-1 * min(var(--scope-r) * 1.62, 50vh - 18px)); }
 html.scoped [data-hud='protect'],
 html.scoped [data-hud='prompt'] { top: calc(50% + var(--scope-r) + 10px); }
 html.scoped [data-hud='chaintoast'] { top: 44px; }

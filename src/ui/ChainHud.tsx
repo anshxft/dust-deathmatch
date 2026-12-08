@@ -59,7 +59,7 @@ export function CratePrompt() {
   if (near === null) {
     if (!use && !hint) return null
     return (
-      <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 whitespace-nowrap rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#f4ead8]">
+      <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 w-max max-w-[64vw] text-center rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#f4ead8]">
         {!use ? hint : isTouchDevice() ? `Tap the glowing hand to ${use}` : (
           <>
             Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">F</span> to {use}

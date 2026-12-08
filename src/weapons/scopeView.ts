@@ -1,3 +1,5 @@
+import type { Optic } from '../game/scopes'
+
 /**
  * What the weapon loop, the lens renderer and the scope art share every frame. A plain object, not React state: the
  * raise animation changes it 60 times a second.
@@ -42,8 +44,11 @@ export function scopePose(t: number, r: number) {
   return { x, y, scale, css: `translate(${x}px, ${y}px) scale(${scale}) rotate(${7 * away}deg)` }
 }
 
-/** Lens radius in CSS px for a w × h view: 26% of the height in landscape, bounded by the width in portrait. */
-export const lensRadius = (w: number, h: number): number => Math.round(Math.min(h * 0.26, w * 0.27))
+/** [share of the height, bound by the width]: the sniper's glass is the big one, the compact sights are smaller. */
+export const LENS_SIZE: Record<Optic, [number, number]> = { sniper: [0.33, 0.36], '4x': [0.26, 0.27], '2x': [0.23, 0.25], red: [0.22, 0.26] }
+
+/** Lens radius in CSS px for a w × h view (for the red dot, the unit its picture is drawn in). */
+export const lensRadius = (w: number, h: number, optic: Optic): number => Math.round(Math.min(h * LENS_SIZE[optic][0], w * LENS_SIZE[optic][1]))
 
 /**
  * Vertical FOV (degrees) for the lens camera so that things in it look `mag` times bigger than around it: the lens

@@ -17,6 +17,7 @@ import { FpsMeter, Hud } from './ui/Hud'
 import { KillFeed, LiveBoard, MatchClock, MatchOver, Scoreboard, StartMenu, TopBar } from './ui/MatchHud'
 import { BOT_COUNT } from './game/boot'
 import { Crates } from './game/Crates'
+import { isGlass } from './game/scopes'
 import { Pickups } from './game/Pickups'
 import { GroundGuns } from './game/GroundGuns'
 import { BountyBanner, ChainBadge, CratePrompt, CrateReveal, Toast } from './ui/ChainHud'
@@ -57,7 +58,7 @@ function FrameRateGuard({ onSlow, minFps, hitches }: { onSlow: () => void; minFp
     if (s.fired || !isWorldReady()) return
     s.age += dt
     // skip loading hitches and backgrounded tabs; a raised scope draws two views, which says nothing about the hip view
-    if (s.age < WARMUP_SEC || dt > 0.5 || getHud().scoped) return
+    if (s.age < WARMUP_SEC || dt > 0.5 || isGlass(getHud().scoped)) return
     s.frames += 1
     s.time += dt
     if (dt > HITCH_SEC) s.hitches += 1

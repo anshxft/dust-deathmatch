@@ -297,7 +297,7 @@ export function Hud() {
   const flashMs = useHud((s) => s.flashMs)
   return (
     <>
-      {scoped ? <ScopeOverlay /> :aiming ? <AimDot /> : <Crosshair spread={spread} />}
+      {scoped ? <ScopeOverlay optic={scoped} /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
       <WeaponBar active={slot} name={gunName} slots={slotNames} />
       <HealthBar hp={hp} helmet={helmet} />
       <PickupToast pickup={pickup} />

@@ -20,9 +20,9 @@ import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from 
 import { DEFAULT_GUNS, DRAW_SEC, grantGun, GRENADE_KINDS, GRENADE_SLOT, GUN_SLOT, GUNS, isEmptySlot, KNIFE_SLOT, restoreGuns, slotAfterDrop, wheelStep, type GunId } from './loadout'
 import { addDrop, nearestDrop, removeDrop } from '../game/droppedGuns'
 import { handOnLadder, LADDER_YAW } from '../map/ladder'
-import { mountScope, SCOPE_URL } from '../game/scopeMesh'
+import { mountScope, useScopeModels } from '../game/scopeMesh'
 import { isDoorOpen, nearestDoor, toggleDoor } from '../game/doors'
-import { addScopeDrop, nearestScope, removeScopeDrop, SCOPE_FITS, SCOPE_KINDS, SCOPE_ZOOM, scopeTarget, zoomFov, type Attached, type ScopeKind } from '../game/scopes'
+import { addScopeDrop, isGlass, nearestScope, removeScopeDrop, SCOPE_FITS, SCOPE_KINDS, SCOPE_NAMES, SCOPE_ZOOM, scopeTarget, zoomFov, type Attached, type Optic, type ScopeKind } from '../game/scopes'
 import { HANDOVER, scopeView, stepRaise } from './scopeView'
 import { getChain } from '../chain/chainStore'
 import { isBackstab, KNIFE, KNIFE_RANGE_M, knifeDamage, type KnifeAttack } from './knife'
@@ -114,8 +114,7 @@ const BULK: Record<ModelKey, [number, number]> = {
 
 function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: ModelKey }) {
   const { scene } = useGLTF(url)
-  const two = useGLTF(SCOPE_URL['2x']).scene
-  const four = useGLTF(SCOPE_URL['4x']).scene
+  const sights = useScopeModels()
   const { obj, pts } = useMemo(() => {
     const g = scene.clone()
     g.rotation.y = Math.PI / 2 // models point along +X
@@ -127,7 +126,7 @@ function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: 
     const scale = len / Math.max(size.x, size.y, size.z)
     // every scope this gun takes is clamped on hidden; the frame loop shows the attached one
     if (modelKey !== 'knife') for (const kind of SCOPE_FITS[modelKey]) {
-      const att = mountScope(g, modelKey, kind, kind === '2x' ? two : four)
+      const att = mountScope(g, modelKey, kind, sights[kind])
       if (att) att.visible = false
     }
     dressGun(g, scale)
@@ -145,7 +144,8 @@ function GunModel({ url, len, modelKey }: { url: string; len: number; modelKey: 
       ;(o as THREE.Mesh).raycast = () => {}
     })
     return { obj: holder, pts: p }
-  }, [scene, two, four, len, modelKey])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sights holds the cached GLTF scenes, which never change
+  }, [scene, len, modelKey])
   // moving parts are looked up on the model that was actually mounted: dev mode builds the memo twice and drops one
   useEffect(() => {
     BREAKS[modelKey] = obj.getObjectByName('break')
@@ -520,8 +520,8 @@ export function Weapon({ player }: Props) {
     }
     prevUse.current = inp.interact
     setHud({
-      useText: near ? `pick up ${GUNS[near.gun].name}` : loose && target ? `fit the ${loose.kind} scope on your ${GUNS[target].name}` : item ? `take the ${ITEM_NAMES[item.kind]}` : door !== null ? `${isDoorOpen(door) ? 'close' : 'open'} the door` : null,
-      useHint: pl.getClimb() !== null ? 'W climb up · S climb down · Space let go' : loose && !target ? `${loose.kind} scope: ${scopeHint(loose.kind, slotGuns.current, attached.current)}` : null,
+      useText: near ? `pick up ${GUNS[near.gun].name}` : loose && target ? `fit the ${SCOPE_NAMES[loose.kind]} on your ${GUNS[target].name}` : item ? `take the ${ITEM_NAMES[item.kind]}` : door !== null ? `${isDoorOpen(door) ? 'close' : 'open'} the door` : null,
+      useHint: pl.getClimb() !== null ? 'W climb up · S climb down · Space let go' : loose && !target ? `${SCOPE_NAMES[loose.kind]}: ${scopeHint(loose.kind, slotGuns.current, attached.current)}` : null,
     })
 
     if (sel.slot !== slot.current) {
@@ -550,10 +550,10 @@ export function Weapon({ player }: Props) {
       setHud({ hit: { kind: res === 'kill' ? 'kill' : head ? 'head' : 'body', at: performance.now() } })
     }
     // the scope takes RAISE_SEC up and down; a change of gun, death or a ladder drops it at once
-    const optic: 'sniper' | ScopeKind | null = !gunId ? null : gunId === 'sniper' ? 'sniper' : (attached.current[gunId] ?? null)
+    const optic: Optic | null = !gunId ? null : gunId === 'sniper' ? 'sniper' : (attached.current[gunId] ?? null)
     scopeView.t = optic && !dead && climb === null ? stepRaise(scopeView.t, aiming, rawDt) : 0
     const scoped = optic && scopeView.t > HANDOVER ? optic : null
-    scopeView.fov = scoped ? zoomFov(SCOPE_ZOOM[scoped]) : null
+    scopeView.fov = scoped && isGlass(scoped) ? zoomFov(SCOPE_ZOOM[scoped]) : null
     let spread = 0
     let reloading = false
 
@@ -608,7 +608,7 @@ export function Weapon({ player }: Props) {
         punch.current = { y: punch.current.y * (1 - k), p: punch.current.p * (1 - k) }
       }
       const scope = attached.current[gunId]
-      setHud({ ammo: state.ammo, mag: spec.magSize, aimFov: optic ? 75 : spec.aimFov, gunName: scope ? `${GUNS[gunId].name} · ${scope}` : GUNS[gunId].name })
+      setHud({ ammo: state.ammo, mag: spec.magSize, aimFov: optic === 'red' ? zoomFov(SCOPE_ZOOM.red) : optic ? 75 : spec.aimFov, gunName: scope ? `${GUNS[gunId].name} · ${scope}` : GUNS[gunId].name })
     } else if (slot.current === KNIFE_SLOT) {
       knifeCd.current = Math.max(0, knifeCd.current - dt)
       const pressed: KnifeAttack | null = inp.fire && !prevKnife.current.fire ? 'slash' : inp.aim && !prevKnife.current.aim ? 'stab' : null
@@ -763,9 +763,10 @@ export function Weapon({ player }: Props) {
         model.localToWorld(muzzleCam.current.set(...bore)).sub(camera.position).applyQuaternion(camera.quaternion.clone().invert())
       } else muzzleCam.current.copy(NO_MUZZLE)
       // recoil moves the gun in the very frame of the shot: pin the tail of each of our live tracers to the muzzle as drawn now
+      // (not while scoped: with no drawn muzzle this would drag them back out to the side)
       const tail = muzzleCam.current.clone().applyQuaternion(camera.quaternion).add(camera.position)
       for (const t of tracers) {
-        if (!t.own || !t.line.visible) continue
+        if (scoped || !t.own || !t.line.visible) continue
         const pos = t.line.geometry.attributes.position as THREE.BufferAttribute
         pos.setXYZ(0, tail.x, tail.y, tail.z)
         pos.needsUpdate = true

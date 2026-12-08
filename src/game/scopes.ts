@@ -5,22 +5,26 @@ import type { GunId } from '../weapons/loadout'
 import { nearestOf } from './droppedGuns'
 
 /** Clamp-on scopes: which guns take them, how far they zoom, and the ones lying about inside the houses. */
-export type ScopeKind = '2x' | '4x'
-export const SCOPE_KINDS: readonly ScopeKind[] = ['2x', '4x']
+export type ScopeKind = 'red' | '2x' | '4x'
+export const SCOPE_KINDS: readonly ScopeKind[] = ['red', '2x', '4x']
+export type Optic = 'sniper' | ScopeKind
+export const SCOPE_NAMES: Record<ScopeKind, string> = { red: 'red dot sight', '2x': '2x scope', '4x': '4x scope' }
+/** Whether an optic magnifies inside a lens. The red dot does not: you look straight through its window. */
+export const isGlass = (optic: Optic | null): boolean => optic !== null && optic !== 'red'
 
 /** Handguns and the coach gun have nowhere to clamp one; the sniper keeps its own scope. */
 export const SCOPE_FITS: Record<GunId, readonly ScopeKind[]> = {
-  rifle: ['2x', '4x'],
-  smg: ['2x'],
-  shotgun: ['2x'],
+  rifle: ['red', '2x', '4x'],
+  smg: ['red', '2x'],
+  shotgun: ['red', '2x'],
   sniper: [],
   pistol: [],
   heavy: [],
   double: [],
-  m4: ['2x', '4x'],
-  lever: ['2x', '4x'],
+  m4: ['red', '2x', '4x'],
+  lever: ['red', '2x', '4x'],
   tommy: [],
-  lmg: ['2x', '4x'],
+  lmg: ['red', '2x', '4x'],
   mauser: [],
 }
 
@@ -36,8 +40,11 @@ export const SCOPE_MOUNT: Partial<Record<GunId, [number, number]>> = {
 
 /** World field of view that magnifies the 75 degree hip view that many times. */
 export const zoomFov = (mag: number) => (2 * Math.atan(Math.tan((37.5 * Math.PI) / 180) / mag) * 180) / Math.PI
-/** How many times each optic magnifies inside its lens (the view around it stays at the hip field of view). */
-export const SCOPE_ZOOM: Record<'sniper' | ScopeKind, number> = { sniper: 3, '2x': 2, '4x': 4 }
+/**
+ * How many times each optic magnifies. Glass optics do it inside the lens only (the view around stays at the hip field
+ * of view); the red dot has no lens, so its little zoom is the whole view.
+ */
+export const SCOPE_ZOOM: Record<Optic, number> = { sniper: 3, red: 1.25, '2x': 2, '4x': 4 }
 
 type Gun = GunId | null
 export type Attached = Partial<Record<GunId, ScopeKind>>
@@ -55,10 +62,10 @@ const IN = 1.3
 const LOOT: ReadonlyArray<[string, ScopeKind]> = [
   ['SALOON', '2x'],
   ['GENERAL STORE', '4x'],
-  ['STABLE', '2x'],
+  ['STABLE', 'red'],
   ['SHERIFF', '4x'],
-  ['BARBER', '2x'],
-  ['TELEGRAPH', '4x'],
+  ['BARBER', 'red'],
+  ['TELEGRAPH', '2x'],
 ]
 
 export const SCOPE_SPOTS: ReadonlyArray<{ kind: ScopeKind; pos: ScopeDrop['pos'] }> = LOOT.flatMap(([name, kind]) => {

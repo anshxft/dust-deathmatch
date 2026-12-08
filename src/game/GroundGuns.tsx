@@ -9,7 +9,7 @@ import { LOOT } from '../chain/rules'
 import { useItems, type Item } from './crateLoot'
 import { useDrops, type Drop } from './droppedGuns'
 import { PickupModel } from './Pickups'
-import { mountScope, SCOPE_URL } from './scopeMesh'
+import { mountScope, SCOPE_URL, useScopeModels } from './scopeMesh'
 import { useScopeDrops, type ScopeDrop } from './scopes'
 
 const noRay = () => {}
@@ -55,16 +55,16 @@ function Loot({ obj, pos, yaw, ring }: { obj: THREE.Object3D; pos: Drop['pos']; 
 function GunOnGround({ drop }: { drop: Drop }) {
   const { url, len } = GUN_MODELS[drop.gun]
   const { scene } = useGLTF(url)
-  const two = useGLTF(SCOPE_URL['2x']).scene
-  const four = useGLTF(SCOPE_URL['4x']).scene
+  const sights = useScopeModels()
   const obj = useMemo(() => {
     const model = scene.clone()
     const box = new THREE.Box3().setFromObject(model) // models point along +X
     const size = box.getSize(new THREE.Vector3())
-    if (drop.scope) mountScope(model, drop.gun, drop.scope, drop.scope === '2x' ? two : four)
+    if (drop.scope) mountScope(model, drop.gun, drop.scope, sights[drop.scope])
     model.position.sub(box.getCenter(new THREE.Vector3()))
     return lieFlat(model, len / size.x, size)
-  }, [scene, two, four, len, drop.gun, drop.scope])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sights holds the cached GLTF scenes, which never change
+  }, [scene, len, drop.gun, drop.scope])
   return <Loot obj={obj} pos={drop.pos} yaw={drop.key * 2.4} ring="#ffd27a" />
 }
 

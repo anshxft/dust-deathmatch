@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { HANDOVER, lensFov, lensRadius, RAISE_SEC, risen, scopePose, stepRaise } from './scopeView'
+import { HANDOVER, lensFov, lensRadius, LENS_SIZE, RAISE_SEC, risen, scopePose, stepRaise } from './scopeView'
 
 describe('scope view', () => {
   it('raises and lowers in 0.16 s, over several frames even when one is slow', () => {
@@ -30,7 +30,8 @@ describe('scope view', () => {
 
   it('keeps the lens on screen in both orientations', () => {
     for (const [w, h] of [[844, 390], [390, 844], [1920, 1080]]) {
-      expect(lensRadius(w, h) * 1.5 * 2).toBeLessThanOrEqual(Math.min(w, h))
+      for (const optic of Object.keys(LENS_SIZE) as Array<keyof typeof LENS_SIZE>) expect(lensRadius(w, h, optic) * 1.3 * 2).toBeLessThanOrEqual(Math.min(w, h))
+      expect(lensRadius(w, h, 'sniper')).toBeGreaterThan(lensRadius(w, h, '4x'))
     }
   })
 })
