@@ -581,8 +581,9 @@ export function Weapon({ player }: Props) {
         muzzle.current = MUZZLE_SEC
         const muzzleWorld = muzzleCam.current.clone().applyQuaternion(camera.quaternion).add(eye.position)
         // through glass the hidden gun's muzzle is off to the side: the tracer starts just under the crosshair instead
+        // (the drop shrinks with `zoom`, or a narrow view would push it down the screen)
         const tracerFrom = scoped
-          ? eye.position.clone().addScaledVector(eye.direction, 1.5).add(new THREE.Vector3(0, -0.05, 0).applyQuaternion(camera.quaternion))
+          ? eye.position.clone().addScaledVector(eye.direction, 1.5).add(new THREE.Vector3(0, -0.05 * zoom, 0).applyQuaternion(camera.quaternion))
           : muzzleWorld
         if (!scoped) muzzleSmoke(muzzleWorld.toArray() as Vec3, eye.direction.toArray() as Vec3)
         // spent case flicks out of the ejection port, to the right of the gun
