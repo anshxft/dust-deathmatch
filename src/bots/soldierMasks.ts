@@ -17,7 +17,7 @@ export const BOT_MASKS: readonly (MaskKind | null)[] = ['skull', null, 'bandana'
 const GAP = 0.004
 /** Painted area: arc length round the head (at radius R) by height. */
 const R = 0.1
-const Y0 = -0.12
+const Y0 = -0.135
 const Y1 = 0.11
 
 /** The face and neck triangles of `src`, pushed out by GAP, with cylindrical UVs round the head. */
@@ -43,7 +43,7 @@ export function maskShell(src: THREE.BufferGeometry, toHead: THREE.Matrix4, bone
     m.divideScalar(3)
     const w = (ride(ids[0]) + ride(ids[1]) + ride(ids[2])) / 3
     // low on the neck the skin also rides the spine: take it by shape there, keeping inside the collar
-    if (m.y < -0.045) return w >= 0.1 && m.y > Y0 && Math.abs(m.x) < 0.07 && m.z > -0.08 && m.z < 0.11
+    if (m.y < -0.045) return w >= 0.1 && m.y > Y0 && Math.abs(m.x) < 0.07 && m.z > -0.11 && m.z < 0.11
     // the helmet is part of the same mesh: stay inside its sides, under its brim and below its back
     const underBrim = m.y < 0.1 || (m.y < 0.12 && m.z < 0.135)
     return w >= 0.4 && Math.abs(m.x) < 0.095 && underBrim && (m.z > -0.02 || m.y < 0.05)
@@ -110,7 +110,7 @@ function weave(g: G, folds: number) {
   g.globalCompositeOperation = 'source-atop'
   for (let i = 0; i < 2600; i += 1) {
     g.fillStyle = i % 2 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.16)'
-    g.fillRect(((i * 0.61803) % 1) * 0.64 - 0.32, Y0 + ((i * 0.38197 * 7) % 1) * (Y1 - Y0), 0.0025, 0.0018)
+    g.fillRect(((i * 0.7548777) % 1) * 0.64 - 0.32, Y0 + ((i * 0.5698403) % 1) * (Y1 - Y0), 0.0025, 0.0018)
   }
   g.lineCap = 'round'
   for (let i = 0; i < folds; i += 1) {

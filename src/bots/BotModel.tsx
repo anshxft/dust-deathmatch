@@ -106,7 +106,7 @@ export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; colo
       m.frustumCulled = false
       const list = (Array.isArray(m.material) ? m.material : [m.material]).map((src) => {
         const c = (src as THREE.MeshStandardMaterial).clone()
-        if (LOW_QUALITY) {
+        if (LOW_QUALITY && !m.userData.mask) {
           // weak GPUs read one texture a pixel, as the town does
           c.normalMap = c.roughnessMap = c.metalnessMap = null
           c.roughness = 0.9
