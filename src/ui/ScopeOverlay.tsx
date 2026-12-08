@@ -3,7 +3,7 @@ import { lensRadius, scopePose, scopeView } from '../weapons/scopeView'
 
 /**
  * Looking through an optic: a ray-traced picture of its 3D model (scripts/blender/scope.py) and the aiming mark on top.
- * For magnifying scopes the lens view and the blur are drawn by ScopePass underneath; the red dot is a plain window.
+ * The whole view underneath is zoomed by the main camera; the optic is drawn over it.
  */
 const art = (optic: Optic) => `/scope-${optic}.webp`
 // fetched and decoded with the game, so the first aim does not wait for it
@@ -122,7 +122,7 @@ export function ScopeOverlay({ optic }: { optic: Optic }) {
                 <stop offset="1" stopColor="#000" />
               </radialGradient>
             </defs>
-            {/* hides the corners of the square lens render while the housing above it sways or kicks */}
+            {/* the inside of the tube: no gap opens round the glass while the housing above it sways or kicks */}
             <circle r="121" fill="none" stroke="#050505" strokeWidth="44" />
             <circle r="100" fill="url(#sc-glass)" />
             <path d="M-58 -32A66 66 0 0 1 -22 -62" fill="none" stroke="#a8d8ff" strokeWidth="6" strokeLinecap="round" opacity="0.1" />

@@ -7,8 +7,6 @@ import type { Optic } from '../game/scopes'
 export const scopeView = {
   /** 0 lowered .. 1 raised */
   t: 0,
-  /** full-screen FOV that equals the lens magnification (drives look speed and recoil), null when not looking through glass */
-  fov: null as number | null,
   /** 1 right after a shot through the glass, decays to 0: the housing jumps back */
   kick: 0,
   /** the scope art: `root` swings in with the lens, `body` (the housing only) sways and kicks around it */
@@ -49,10 +47,3 @@ export const LENS_SIZE: Record<Optic, [number, number]> = { sniper: [0.33, 0.36]
 
 /** Lens radius in CSS px for a w × h view (for the red dot, the unit its picture is drawn in). */
 export const lensRadius = (w: number, h: number, optic: Optic): number => Math.round(Math.min(h * LENS_SIZE[optic][0], w * LENS_SIZE[optic][1]))
-
-/**
- * Vertical FOV (degrees) for the lens camera so that things in it look `mag` times bigger than around it: the lens
- * covers only `diameter` of the screen's `height`.
- */
-export const lensFov = (baseFov: number, mag: number, diameter: number, height: number): number =>
-  (2 * Math.atan((Math.tan((baseFov * Math.PI) / 360) * diameter) / (height * mag)) * 180) / Math.PI

@@ -1,4 +1,3 @@
-import { isGlass } from '../game/scopes'
 import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, SMAA, ToneMapping, Vignette, wrapEffect } from '@react-three/postprocessing'
@@ -12,7 +11,6 @@ import { TOWN_BOUNDS } from '../map/town'
 import { QUALITY, stormFogDensity, stormVisibility, wrapAround, type Quality } from './atmosphereConfig'
 import { GRADE, patchFogChunks, SKY_HAZE_GLSL, SUN_DIR } from './fogChunks'
 import { renderBudget } from './renderBudget'
-import { useHud } from '../ui/hudStore'
 
 // height fog + sun-tinted aerial perspective for every material, before anything compiles
 patchFogChunks()
@@ -528,10 +526,8 @@ function DustStorm() {
 
 /** The post chain (high quality only, see QUALITY). */
 function PostFx() {
-  // a raised scope draws its own frame (ScopePass); the chain stays built so it comes straight back
-  const scoped = useHud((s) => isGlass(s.scoped))
   return (
-    <EffectComposer enabled={!scoped} multisampling={0}>
+    <EffectComposer multisampling={0}>
       <HeatHaze />
       {/* contact shadows in corners and where walls meet the ground */}
       <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#15181d" halfRes quality="performance" aoSamples={4} denoiseSamples={2} />

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { HANDOVER, lensFov, lensRadius, LENS_SIZE, RAISE_SEC, risen, scopePose, stepRaise } from './scopeView'
+import { zoomFov } from '../game/scopes'
+import { HANDOVER, lensRadius, LENS_SIZE, RAISE_SEC, risen, scopePose, stepRaise } from './scopeView'
 
 describe('scope view', () => {
   it('raises and lowers in 0.16 s, over several frames even when one is slow', () => {
@@ -17,15 +18,13 @@ describe('scope view', () => {
     expect(scopePose(HANDOVER, 100).y).toBeGreaterThan(100)
   })
 
-  it('shows things in the lens exactly `mag` times bigger than outside it', () => {
-    const [h, diameter, mag] = [390, 202, 3]
-    const main = new THREE.PerspectiveCamera(75, 844 / h)
-    const lens = new THREE.PerspectiveCamera(lensFov(75, mag, diameter, h), 1)
-    for (const cam of [main, lens]) cam.updateMatrixWorld()
+  it('shows the whole scoped view exactly `mag` times bigger than the unscoped one', () => {
+    const mag = 3
+    const hip = new THREE.PerspectiveCamera(75, 844 / 390)
+    const scoped = new THREE.PerspectiveCamera(zoomFov(mag), 844 / 390)
+    for (const cam of [hip, scoped]) cam.updateMatrixWorld()
     const p = new THREE.Vector3(0, 0.4, -20)
-    const outsidePx = p.clone().project(main).y * (h / 2)
-    const lensPx = p.clone().project(lens).y * (diameter / 2)
-    expect(lensPx / outsidePx).toBeCloseTo(mag)
+    expect(p.clone().project(scoped).y / p.clone().project(hip).y).toBeCloseTo(mag)
   })
 
   it('keeps the lens on screen in both orientations', () => {
