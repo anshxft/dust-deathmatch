@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { grantGunToPlayer, heal, refillAmmo, setDamageBuff } from '../game/effects'
+import { spillCrate } from '../game/crateLoot'
+import { CRATE_SPOTS } from '../game/crateSpots'
 import { api } from './api'
 import { BOUNTY_ROUNDS, LOOT, ROLL_RANGE, tierOf, type Tier } from './rules'
 
@@ -127,14 +128,6 @@ async function openOffline(): Promise<CrateState> {
   return { status: 'open', roll, tier: tierOf(roll), verified: false }
 }
 
-function applyLoot(tier: Tier): void {
-  const l = LOOT[tier]
-  if (l.heal > 0) heal(l.heal, l.hpCap)
-  if (l.guns) grantGunToPlayer(l.guns[Math.floor(Math.random() * l.guns.length)])
-  if (l.refill) refillAmmo()
-  if (l.buffSec > 0) setDamageBuff(l.damageMult, l.buffSec)
-}
-
 /** Opens a crate: on-chain reveal when online (falls back to offline if the chain fails). */
 export async function openCrate(index: number): Promise<void> {
   const c = state.crates[index]
@@ -156,7 +149,7 @@ export async function openCrate(index: number): Promise<void> {
   if (final.tier) {
     const l = LOOT[final.tier]
     toast(`${l.label.toUpperCase()}! ${l.detail}${final.verified ? ' — verified on-chain ✓' : ''}`, l.color)
-    applyLoot(final.tier)
+    spillCrate(final.tier, CRATE_SPOTS[index])
   }
 }
 

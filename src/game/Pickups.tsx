@@ -11,7 +11,7 @@ import { stowItem } from './backpack'
 
 const noRay = () => {}
 
-function Model({ kind }: { kind: PickupKind }) {
+export function PickupModel({ kind }: { kind: PickupKind }) {
   switch (kind) {
     case 'medkit':
       return (
@@ -127,7 +127,7 @@ export function Pickups({ player }: { player: RefObject<PlayerHandle | null> }) 
             <meshBasicMaterial color={PICKUP_INFO[spot.kind].color} transparent opacity={0.55} depthWrite={false} />
           </mesh>
           <group>
-            <Model kind={spot.kind} />
+            <PickupModel kind={spot.kind} />
           </group>
         </group>
       ))}

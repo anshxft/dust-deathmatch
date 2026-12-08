@@ -1,4 +1,5 @@
 import type { KillLog } from '../game/match'
+import type { ScopeKind } from '../game/scopes'
 import type { GunId } from '../weapons/loadout'
 
 export type Tier = 1 | 2 | 3 | 4
@@ -22,15 +23,17 @@ export type LootEffect = {
   damageMult: number
   buffSec: number
   refill: boolean
-  /** the crate hands over one of these */
+  /** the crate spills one of these... */
   guns?: readonly GunId[]
+  /** ...and this sight */
+  scope: ScopeKind
 }
 
 export const LOOT: Record<Tier, LootEffect> = {
-  1: { label: 'Common', detail: 'SMG or Tommy gun + ammo refilled', color: '#e8e2d4', heal: 0, hpCap: 150, damageMult: 1, buffSec: 0, refill: true, guns: ['smg', 'tommy'] },
-  2: { label: 'Armor', detail: '+50 armor HP + shotgun or Winchester', color: '#6fb3ff', heal: 50, hpCap: 200, damageMult: 1, buffSec: 0, refill: true, guns: ['shotgun', 'lever'] },
-  3: { label: 'Rare', detail: '1.3x damage for 60 s + M4, Mauser or heavy pistol', color: '#c07bff', heal: 0, hpCap: 150, damageMult: 1.3, buffSec: 60, refill: true, guns: ['m4', 'mauser', 'heavy'] },
-  4: { label: 'Legendary', detail: '1.6x damage for 45 s + full armor + machine gun or coach gun', color: '#ffc94a', heal: 200, hpCap: 200, damageMult: 1.6, buffSec: 45, refill: true, guns: ['lmg', 'double'] },
+  1: { label: 'Common', detail: 'SMG or Tommy gun, 2x sight, ammo', color: '#e8e2d4', heal: 0, hpCap: 150, damageMult: 1, buffSec: 0, refill: true, guns: ['smg', 'tommy'], scope: '2x' },
+  2: { label: 'Armor', detail: 'shotgun or Winchester, 2x sight, +50 armor vest, ammo', color: '#6fb3ff', heal: 50, hpCap: 200, damageMult: 1, buffSec: 0, refill: true, guns: ['shotgun', 'lever'], scope: '2x' },
+  3: { label: 'Rare', detail: 'M4, Mauser or heavy pistol, 4x sight, 1.3x damage tonic (60 s), ammo', color: '#c07bff', heal: 0, hpCap: 150, damageMult: 1.3, buffSec: 60, refill: true, guns: ['m4', 'mauser', 'heavy'], scope: '4x' },
+  4: { label: 'Legendary', detail: 'machine gun or coach gun, 4x sight, full armor, 1.6x damage tonic (45 s), ammo', color: '#ffc94a', heal: 200, hpCap: 200, damageMult: 1.6, buffSec: 45, refill: true, guns: ['lmg', 'double'], scope: '4x' },
 }
 
 export const BOUNTY_ROUNDS = 3

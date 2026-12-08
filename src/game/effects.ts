@@ -1,4 +1,3 @@
-import type { GunId } from '../weapons/loadout'
 /** Small hooks that let loot change the player and their guns without the modules importing each other. */
 
 type HealFn = (amount: number, cap: number) => void
@@ -39,20 +38,6 @@ export function damageMult(): number {
 
 export function buffSecondsLeft(): number {
   return Math.max(0, Math.ceil((buff.until - performance.now()) / 1000))
-}
-
-let grantFn: ((gun: GunId) => void) | null = null
-
-export function registerGrant(fn: (gun: GunId) => void): () => void {
-  grantFn = fn
-  return () => {
-    if (grantFn === fn) grantFn = null
-  }
-}
-
-/** Gives the player a gun from loot; it replaces the gun in the same slot. */
-export function grantGunToPlayer(gun: GunId): void {
-  grantFn?.(gun)
 }
 
 /** Gear from floor pickups. Helmet lasts until death; the inhaler gives a short sprint boost. */

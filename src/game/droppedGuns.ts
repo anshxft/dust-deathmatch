@@ -6,7 +6,7 @@ import type { ScopeKind } from './scopes'
 export type Drop = { key: number; gun: GunId; ammo: number; pos: [number, number, number]; scope?: ScopeKind }
 
 /** ponytail: one flat cap, oldest goes first (a long match would otherwise pile up bot rifles) */
-export const DROP_CAP = 20
+export const DROP_CAP = 32
 export const PICK_REACH = 1.8
 /** A gun on a balcony cannot be picked up from the street under it. */
 const PICK_HEIGHT = 1.6

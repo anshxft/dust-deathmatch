@@ -10,10 +10,11 @@ import { dressGun } from './gunLook'
 import { useGLTF } from '@react-three/drei'
 import type { PlayerHandle } from '../player/Player'
 import { sfx, type SfxName } from '../audio/sfx'
-import { setHud } from '../ui/hudStore'
+import { getHud, setHud } from '../ui/hudStore'
 import { emitShot, livingActors } from '../bots/actors'
 import { isMatchOver } from '../game/matchStore'
-import { damageMult, registerGrant, registerRefill } from '../game/effects'
+import { damageMult, registerRefill } from '../game/effects'
+import { canTake, ITEM_NAMES, nearestItem, takeItem } from '../game/crateLoot'
 import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
 import { DEFAULT_GUNS, DRAW_SEC, grantGun, GRENADE_KINDS, GRENADE_SLOT, GUN_SLOT, GUNS, isEmptySlot, KNIFE_SLOT, restoreGuns, slotAfterDrop, wheelStep, type GunId } from './loadout'
@@ -387,14 +388,8 @@ export function Weapon({ player }: Props) {
       guns.current = allGuns()
       refillGrenades()
     })
-    const offGrant = registerGrant((id) => {
-      slotGuns.current = grantGun(slotGuns.current, id)
-      guns.current = { ...guns.current, [id]: initGun(GUNS[id].spec) }
-      attached.current = { ...attached.current, [id]: undefined }
-    })
     return () => {
       offRefill()
-      offGrant()
       scene.remove(fx)
     }
   }, [camera, scene, decals, puffs, blood, tracers])
@@ -470,7 +465,7 @@ export function Weapon({ player }: Props) {
     if (inp.cycleNade && !prevCycle.current) sel = { slot: GRENADE_SLOT, nade: sel.slot === GRENADE_SLOT ? (sel.nade + 1) % GRENADE_KINDS.length : sel.nade }
     prevCycle.current = inp.cycleNade
 
-    // X drops the gun in hand. F does one thing per press: a crate in reach wins, then a gun at your feet, then a scope
+    // X drops the gun in hand. F does one thing per press: a crate in reach wins, then whatever lies closest to your feet
     const held = slot.current < GRENADE_SLOT ? slotGuns.current[slot.current] : null
     const alive = !dead && !isMatchOver()
     const feet = pl.getFeet()
@@ -487,10 +482,19 @@ export function Weapon({ player }: Props) {
       sfx.play('switch')
     }
     prevDrop.current = inp.drop
-    const near = alive ? nearestDrop(feet) : null
-    const loose = alive && !near ? nearestScope(feet) : null
-    const target = loose ? scopeTarget(loose.kind, held, slotGuns.current, attached.current) : null
-    const door = alive && !near && !target ? nearestDoor(feet) : null
+    const gunHere = alive ? nearestDrop(feet) : null
+    const scopeHere = alive ? nearestScope(feet) : null
+    const itemHere = alive ? nearestItem(feet) : null
+    const fits = scopeHere ? scopeTarget(scopeHere.kind, held, slotGuns.current, attached.current) : null
+    const away = (d: { pos: [number, number, number] }) => Math.hypot(feet.x - d.pos[0], feet.z - d.pos[2])
+    const pick = [gunHere, fits ? scopeHere : null, itemHere && canTake(itemHere, getHud().hp) ? itemHere : null]
+      .filter((d) => d !== null)
+      .sort((a, b) => away(a) - away(b))[0]
+    const near = pick && pick === gunHere ? gunHere : null
+    const loose = scopeHere && (pick === scopeHere || !pick) ? scopeHere : null
+    const item = pick && pick === itemHere ? itemHere : null
+    const target = loose ? fits : null
+    const door = alive && !pick ? nearestDoor(feet) : null
     if (inp.interact && !prevUse.current && getChain().nearCrate === null) {
       if (near) {
         const to = GUN_SLOT[near.gun]
@@ -509,11 +513,14 @@ export function Weapon({ player }: Props) {
         if (old) addScopeDrop(old, loose.pos) // swapping: the other scope stays on the floor
         attached.current = { ...attached.current, [target]: loose.kind }
         sfx.play('switch')
+      } else if (item) {
+        takeItem(item)
+        sfx.play('switch')
       } else if (door !== null) toggleDoor(door, livingActors().map((a) => a.feet()), feet)
     }
     prevUse.current = inp.interact
     setHud({
-      useText: near ? `pick up ${GUNS[near.gun].name}` : loose && target ? `fit the ${loose.kind} scope on your ${GUNS[target].name}` : door !== null ? `${isDoorOpen(door) ? 'close' : 'open'} the door` : null,
+      useText: near ? `pick up ${GUNS[near.gun].name}` : loose && target ? `fit the ${loose.kind} scope on your ${GUNS[target].name}` : item ? `take the ${ITEM_NAMES[item.kind]}` : door !== null ? `${isDoorOpen(door) ? 'close' : 'open'} the door` : null,
       useHint: pl.getClimb() !== null ? 'W climb up · S climb down · Space let go' : loose && !target ? `${loose.kind} scope: ${scopeHint(loose.kind, slotGuns.current, attached.current)}` : null,
     })
 
@@ -574,15 +581,19 @@ export function Weapon({ player }: Props) {
         sfx.play('tail')
         muzzle.current = MUZZLE_SEC
         const muzzleWorld = muzzleCam.current.clone().applyQuaternion(camera.quaternion).add(eye.position)
+        // through glass the hidden gun's muzzle is off to the side: the tracer starts just under the crosshair instead
+        const tracerFrom = scoped
+          ? eye.position.clone().addScaledVector(eye.direction, 1.5).add(new THREE.Vector3(0, -0.05, 0).applyQuaternion(camera.quaternion))
+          : muzzleWorld
         if (!scoped) muzzleSmoke(muzzleWorld.toArray() as Vec3, eye.direction.toArray() as Vec3)
         // spent case flicks out of the ejection port, to the right of the gun
         const rightDir = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion)
-        casing(eye.position.clone().add(new THREE.Vector3(0.1, -0.12, -0.3).applyQuaternion(camera.quaternion)).toArray() as Vec3, rightDir.toArray() as Vec3)
+        if (!scoped) casing(eye.position.clone().add(new THREE.Vector3(0.1, -0.12, -0.3).applyQuaternion(camera.quaternion)).toArray() as Vec3, rightDir.toArray() as Vec3)
         const world = shootables()
         for (let p = 0; p < (spec.pellets ?? 1); p += 1) {
           const dir = applySpread(eye.direction, spread, Math.random)
           const hit = castShot(eye.position, dir, world, 300, 'player', MAX_PIERCES)
-          if (p < 3) spawnTracer(muzzleWorld, hit ? hit.point : eye.position.clone().addScaledVector(dir, 120), true)
+          if (p < 3) spawnTracer(tracerFrom, hit ? hit.point : eye.position.clone().addScaledVector(dir, 120), true)
           if (!hit) continue
           spawnImpact(hit.point, hit.normal, hit.targetId !== null, hit.surface)
           if (!hit.targetId) continue
