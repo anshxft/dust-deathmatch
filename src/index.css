@@ -45,3 +45,16 @@ html.touch [data-hud='board'] { top: 6px; right: 6px; transform: scale(0.62); tr
 html.touch [data-hud='feed'] { top: 104px; right: 6px; transform: scale(0.7); transform-origin: top right; }
 html.touch [data-hud='ammo'] { top: 150px; right: 10px; bottom: auto; transform: scale(0.5); transform-origin: top right; }
 html.touch [data-hud='toast'] { top: 42px; left: 50%; bottom: auto; transform: translateX(-50%) scale(0.8); }
+
+/* a scope is up (class and --scope-r, the lens radius, are set by ScopePass): nothing sits on the lens */
+html.scoped [data-hud='nearby'] { top: calc(50% - var(--scope-r) - 58px); }
+html.scoped [data-hud='nearby-arrow'] { top: calc(-1 * var(--scope-r) - 22px); }
+html.scoped [data-hud='damage-arrow'] { top: calc(-1 * var(--scope-r) - 30px); }
+html.scoped [data-hud='protect'],
+html.scoped [data-hud='prompt'] { top: calc(50% + var(--scope-r) + 10px); }
+html.scoped [data-hud='chaintoast'] { top: 44px; }
+html.scoped [data-hud='rotate'] { display: none; }
+/* held upright, the lean buttons sit on the lens: drop them below the tube */
+@media (orientation: portrait) {
+  html.scoped button[aria-label^='Lean'] { translate: 0 calc(var(--scope-r) + 70px); }
+}

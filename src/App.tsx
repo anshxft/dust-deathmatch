@@ -7,6 +7,7 @@ import { Player, type PlayerHandle } from './player/Player'
 import { Bots } from './bots/Bots'
 import { PlayerHitbox } from './player/PlayerHitbox'
 import { Atmosphere } from './scene/Atmosphere'
+import { ScopePass } from './scene/ScopePass'
 import { detectQuality, gpuName, QUALITY, shortGpuName, STEP_DOWN, STEP_DOWN_BELOW, type Quality } from './scene/atmosphereConfig'
 import { setRenderBudget } from './scene/renderBudget'
 import { TownMap } from './map/TownMap'
@@ -122,6 +123,7 @@ export default function App() {
       {import.meta.env.DEV && <DevProbe />}
       <PerfProbe quality={level} />
       <Atmosphere quality={level} shadowQuality={QUALITY_LEVEL} fx={fx} />
+      <ScopePass />
       <Suspense fallback={null}>
         <Physics timeStep="vary">
           <TownMap />

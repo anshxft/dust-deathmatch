@@ -35,8 +35,9 @@ export const SCOPE_MOUNT: Partial<Record<GunId, [number, number]>> = {
 }
 
 /** World field of view that magnifies the 75 degree hip view that many times. */
-const zoomFov = (mag: number) => (2 * Math.atan(Math.tan((37.5 * Math.PI) / 180) / mag) * 180) / Math.PI
-export const SCOPE_FOV: Record<ScopeKind, number> = { '2x': Math.round(zoomFov(2)), '4x': Math.round(zoomFov(4)) }
+export const zoomFov = (mag: number) => (2 * Math.atan(Math.tan((37.5 * Math.PI) / 180) / mag) * 180) / Math.PI
+/** How many times each optic magnifies inside its lens (the view around it stays at the hip field of view). */
+export const SCOPE_ZOOM: Record<'sniper' | ScopeKind, number> = { sniper: 3, '2x': 2, '4x': 4 }
 
 type Gun = GunId | null
 export type Attached = Partial<Record<GunId, ScopeKind>>

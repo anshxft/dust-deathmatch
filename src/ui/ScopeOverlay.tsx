@@ -1,169 +1,185 @@
+import { risen, scopeView } from '../weapons/scopeView'
+
 /**
- * Looking through a scope: a machined tube with turrets, knurled zoom ring and lever around the glass, a reticle in
- * the middle, and the town still visible (dimmed) around it. All static SVG, so it costs nothing per frame.
+ * Looking through a scope: a rifle optic (matte tube, flip-up cap, ribbed turret, red lever, mount down to the gun)
+ * around the glass, and the crosshair on it. The magnified picture and the blur are drawn by ScopePass underneath.
+ * Drawn in units where the lens radius is 100; the housing reaches 148, which hides the corners of the lens render.
  */
 
-/** Lens radius (vmin) and how dark the world around the tube is. */
-const OPTICS = {
-  sniper: { r: 35, dim: 0.5, label: 'SC-L SNIPER' },
-  '4x': { r: 31, dim: 0.38, label: '4×32 OPTIC' },
-  '2x': { r: 27, dim: 0.18, label: '2× COMPACT' },
-} as const
+const INK = '#050505'
+const RED = '#e5231b'
 
-export type ScopeKind = keyof typeof OPTICS
+const steps = (from: number, to: number, by: number) => Array.from({ length: Math.floor((to - from) / by) + 1 }, (_, i) => from + i * by)
 
-const RED = '#ff3b2f'
-const INK = '#0a0a0a'
-const around = (n: number, from = 0, to = 360) => Array.from({ length: n }, (_, i) => from + ((to - from) * i) / n)
-
-function MilDot() {
-  return (
-    <g fill="none" stroke={INK}>
-      <path d="M-50 0H-20M20 0H50M0 20V50M0 -50V-20" strokeWidth="1.3" />
-      <path d="M-20 0H20M0 -20V20" strokeWidth="0.2" />
-      {[-16, -12, -8, -4, 4, 8, 12, 16].map((t) => (
-        <g key={t}>
-          <circle cx={t} r="0.55" fill={INK} stroke="none" />
-          <circle cy={t} r="0.55" fill={INK} stroke="none" />
-        </g>
-      ))}
-      <g fill={INK} stroke="none" fontSize="2.2" fontFamily="monospace">
-        {[1, 2, 3, 4].map((n) => (
-          <text key={n} x="1.8" y={n * 4 + 0.8}>{n}</text>
-        ))}
-      </g>
-      <circle r="0.45" fill={RED} stroke="none" />
-    </g>
-  )
-}
-
-/** Lit chevron with a bullet-drop ladder, for the 4x. */
-function Chevron() {
-  const drops = [[8, 5, 4], [13, 4, 5], [18, 3.2, 6], [23, 2.6, 8]]
-  return (
-    <g fill="none">
-      <path d="M-50 0H-22M22 0H50M0 28V50" stroke={INK} strokeWidth="1.4" />
-      <path d="M-22 0H-8M8 0H22M0 4V28" stroke={INK} strokeWidth="0.25" />
-      {drops.map(([y, w, n]) => (
-        <g key={n}>
-          <path d={`M${-w} ${y}H${w}`} stroke={INK} strokeWidth="0.3" />
-          <text x={w + 1} y={y + 0.8} fontSize="2.2" fontFamily="monospace" fill={INK}>{n}</text>
-        </g>
-      ))}
-      <path d="M-3.4 4L0 0L3.4 4" stroke={RED} strokeWidth="0.9" />
-    </g>
-  )
-}
-
-function RingDot() {
-  return (
-    <g fill="none" stroke={RED} strokeWidth="0.7">
-      <circle r="11" strokeDasharray="13 4.28" strokeDashoffset="6.5" />
-      <path d="M0 -15V-11M0 11V15M-15 0H-11M11 0H15" />
-      <circle r="1.1" fill={RED} stroke="none" />
-    </g>
-  )
-}
-
-const RETICLES = { sniper: MilDot, '4x': Chevron, '2x': RingDot } as const
-
-/** An adjustment turret: knurled drum with a cap, drawn pointing up and turned into place. */
-function Turret({ angle, wide }: { angle: number; wide: number }) {
-  return (
-    <g transform={`rotate(${angle})`}>
-      <rect x={-wide / 2 - 1.5} y="-64" width={wide + 3} height="6" fill="url(#scope-metal-x)" />
-      <rect x={-wide / 2} y="-71" width={wide} height="8" rx="1" fill="url(#scope-metal-x)" stroke="#000" strokeWidth="0.3" />
-      {around(Math.round(wide / 1.4), 0, wide).map((x) => (
-        <path key={x} d={`M${x - wide / 2 + 0.7} -70V-65`} stroke="#000" strokeWidth="0.45" />
-      ))}
-      <rect x={-wide / 2 + 1.5} y="-73" width={wide - 3} height="2" rx="0.6" fill="#2c2d31" />
-      <path d="M0 -63V-60" stroke="#e8e2d0" strokeWidth="0.5" />
-    </g>
-  )
-}
-
-const ZOOMS = { sniper: ['3', '5', '7', '9', '12'], '4x': ['1', '2', '3', '4'], '2x': ['1', '2'] } as const
-
-function Housing({ kind }: { kind: ScopeKind }) {
-  const big = kind !== '2x'
-  const zooms = ZOOMS[kind]
+/** Grip ribs across a drum lying along x. */
+function Ribs({ from, to, y, h, by = 7 }: { from: number; to: number; y: number; h: number; by?: number }) {
   return (
     <g>
-      <Turret angle={0} wide={big ? 17 : 9} />
-      {big && <Turret angle={90} wide={13} />}
-      {kind === 'sniper' && <Turret angle={-90} wide={13} />}
-      {/* tube: outer shell, bevel, then the black eyepiece lip around the glass */}
-      <circle r="55.5" fill="none" stroke="url(#scope-metal)" strokeWidth="9" />
-      <circle r="60" fill="none" stroke="#000" strokeWidth="0.6" />
-      <circle r="57.6" fill="none" stroke="#5b5d63" strokeWidth="0.25" />
-      <circle r="52" fill="none" stroke="#08080a" strokeWidth="4" />
-      <circle r="54.2" fill="none" stroke="#6c6e75" strokeWidth="0.3" />
-      <circle r="50.1" fill="none" stroke="#000" strokeWidth="0.8" />
-      {/* knurled zoom ring along the bottom, with its scale */}
-      {around(46, 38, 142).map((a) => (
-        <path key={a} d="M57.2 0H59.8" transform={`rotate(${a})`} stroke="#000" strokeWidth="0.9" />
-      ))}
-      <g fill="#e8e2d0" fontSize="2.4" fontFamily="monospace" textAnchor="middle">
-        {zooms.map((n, i) => (
-          <text key={n} transform={`rotate(${((zooms.length - 1) / 2 - i) * 11})`} y="56.2">{n}</text>
-        ))}
-        <path id="scope-label" d="M-54 -8A54.6 54.6 0 0 1 -8 -54" fill="none" />
-        <text fontSize="2.2" letterSpacing="0.4">
-          <textPath href="#scope-label" startOffset="50%">{OPTICS[kind].label}</textPath>
-        </text>
-      </g>
-      {/* the red throw lever */}
-      {big && (
-        <g transform="rotate(36)">
-          <rect x="57" y="-2.6" width="15" height="5.2" rx="2.2" fill="url(#scope-lever)" stroke="#3a0503" strokeWidth="0.4" />
-          <circle cx="69.4" r="1.4" fill="#5a0b07" />
-        </g>
-      )}
-      {around(4, 45, 405).map((a) => (
-        <g key={a} transform={`rotate(${a}) translate(55.8 0)`}>
-          <circle r="1.3" fill="#3a3b40" stroke="#000" strokeWidth="0.35" />
-          <path d="M-0.8 0H0.8" stroke="#000" strokeWidth="0.35" />
+      {steps(from, to, by).map((x) => (
+        <g key={x}>
+          <rect x={x} y={y} width={by * 0.45} height={h} fill="#0b0c0e" />
+          <rect x={x + by * 0.45} y={y} width={by * 0.14} height={h} fill="#6a6d74" opacity="0.7" />
         </g>
       ))}
     </g>
   )
 }
 
-export function ScopeOverlay({ kind }: { kind: ScopeKind }) {
-  const { r, dim } = OPTICS[kind]
-  const Reticle = RETICLES[kind]
-  const size = `${(r * 160) / 50}vmin`
+/** Thin black crosshair with ticks; the middle is red with fine range marks. Its centre is the point of aim. */
+function Reticle() {
+  const ticks = [40, 56, 72]
   return (
-    <div className="pointer-events-none absolute inset-0" style={{ background: `radial-gradient(circle at center, transparent ${r * 1.05}vmin, rgba(0,0,0,${dim}) ${r * 1.35}vmin)` }}>
-      <svg className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" style={{ width: size, height: size, maxWidth: 'none' }} viewBox="-80 -80 160 160">
+    <g fill="none">
+      <path d="M-100 0H-30M30 0H100M0 -100V-30M0 30V100" stroke={INK} strokeWidth="1.1" />
+      <path d="M-100 0H-74M74 0H100M0 74V100" stroke={INK} strokeWidth="2.6" />
+      {ticks.map((t) => (
+        <path key={t} d={`M${-t} -4V4M${t} -4V4M-4 ${-t}H4M-4 ${t}H4`} stroke={INK} strokeWidth="1.1" />
+      ))}
+      <path d="M-30 0H30M0 -30V30" stroke={RED} strokeWidth="0.9" />
+      {[6, 12, 18, 24].map((t) => (
+        <path key={t} d={`M${-t} -1.8V1.8M${t} -1.8V1.8M-1.8 ${-t}H1.8M${-(7 - t / 6)} ${t}H${7 - t / 6}`} stroke={RED} strokeWidth="0.7" />
+      ))}
+      <g fill={RED} fontSize="4.5" fontFamily="monospace">
+        {[2, 4, 6].map((n, i) => (
+          <text key={n} x="8" y={13.5 + i * 6}>{n}</text>
+        ))}
+      </g>
+    </g>
+  )
+}
+
+function Housing() {
+  return (
+    <g>
+      {/* mount: post and rail running down to the gun */}
+      <path d="M-46 128H46L56 205H-56Z" fill="url(#sc-drum-x)" stroke="#000" strokeWidth="1.5" />
+      <rect x="-70" y="200" width="140" height="520" fill="url(#sc-drum-x)" stroke="#000" strokeWidth="1.5" />
+      <Ribs from={-62} to={56} y={262} h={430} by={22} />
+      <rect x="-92" y="186" width="184" height="34" rx="7" fill="url(#sc-drum-y)" stroke="#000" strokeWidth="1.5" />
+      {/* side wheel and the knurled clamp knob */}
+      <rect x="66" y="150" width="62" height="92" rx="12" fill="url(#sc-drum-y)" stroke="#000" strokeWidth="2" />
+      <g transform="rotate(90 97 196)">
+        <Ribs from={54} to={134} y={166} h={60} />
+      </g>
+      <circle cy="214" r="42" fill="url(#sc-drum-y)" stroke="#000" strokeWidth="2" />
+      <circle cy="214" r="36" fill="none" stroke="#0b0c0e" strokeWidth="11" strokeDasharray="3.5 3" />
+      <circle cy="214" r="27" fill="url(#sc-face)" stroke="#000" strokeWidth="1.5" />
+      <path d="M-13 214H13" stroke="#000" strokeWidth="4" strokeLinecap="round" />
+
+      {/* open flip-up cap standing behind the tube */}
+      <circle cx="16" cy="-218" r="86" fill="url(#sc-face)" stroke="#000" strokeWidth="3" />
+      <circle cx="16" cy="-218" r="72" fill="#141518" stroke="#4d5057" strokeWidth="2.5" />
+      <circle cx="16" cy="-218" r="62" fill="none" stroke="#000" strokeWidth="2" />
+
+      {/* ribbed elevation turret, up and to the left */}
+      <g transform="rotate(-42)">
+        <rect x="-48" y="-182" width="96" height="44" fill="url(#sc-drum-x)" stroke="#000" strokeWidth="2" />
+        <rect x="-56" y="-224" width="112" height="46" rx="7" fill="url(#sc-drum-x)" stroke="#000" strokeWidth="2" />
+        <Ribs from={-50} to={44} y={-220} h={38} />
+        <rect x="-44" y="-235" width="88" height="12" rx="4" fill="#25272b" stroke="#000" strokeWidth="1.5" />
+        <path d="M0 -172V-158" stroke="#e6e0cd" strokeWidth="2" />
+      </g>
+
+      {/* the tube: shell, light catching its upper edge, then the black eyepiece lip round the glass */}
+      <circle r="122.5" fill="none" stroke="url(#sc-tube)" strokeWidth="51" />
+      <circle r="148" fill="none" stroke="#000" strokeWidth="2" />
+      <path d="M-139 -34A143 143 0 0 1 92 -110" fill="none" stroke="#8b8f98" strokeWidth="2.5" strokeLinecap="round" opacity="0.75" />
+      <path d="M128 66A144 144 0 0 1 50 135" fill="none" stroke="#70747c" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
+      <circle r="131" fill="none" stroke="#000" strokeWidth="2.5" />
+      <circle r="128.5" fill="none" stroke="#454850" strokeWidth="1.2" />
+      <circle r="106" fill="none" stroke="#08090a" strokeWidth="18" />
+      <circle r="115" fill="none" stroke="#3b3e45" strokeWidth="1.5" />
+      <path d="M-71 -71A100 100 0 0 1 71 -71" fill="none" stroke="#2e3136" strokeWidth="2" />
+
+      {/* cap hinge on top of the tube */}
+      <g fill="url(#sc-drum-x)" stroke="#000" strokeWidth="2">
+        <rect x="-22" y="-162" width="76" height="22" rx="4" />
+        <rect x="-8" y="-176" width="18" height="34" rx="4" />
+        <rect x="30" y="-176" width="18" height="34" rx="4" />
+      </g>
+
+      {/* red throw lever on its bracket, left */}
+      <path d="M-134 -52H-176Q-190 -52 -190 -38L-176 74Q-172 96 -150 96L-112 90Z" fill="url(#sc-face)" stroke="#000" strokeWidth="2.5" />
+      <g transform="rotate(-12 -156 24)">
+        <rect x="-167" y="-40" width="22" height="46" rx="9" fill="url(#sc-lever)" stroke="#3d0503" strokeWidth="2" />
+        <rect x="-175" y="-2" width="38" height="76" rx="13" fill="url(#sc-lever)" stroke="#3d0503" strokeWidth="2" />
+        <path d="M-169 22H-143M-169 34H-143M-169 46H-143M-169 58H-143" stroke="#7c0f09" strokeWidth="4" strokeLinecap="round" />
+        <circle cx="-156" cy="-27" r="5.5" fill="#4a0806" />
+      </g>
+
+      {[35, 145, 325].map((a) => (
+        <g key={a} transform={`rotate(${a}) translate(139 0)`}>
+          <circle r="5" fill="#3a3c42" stroke="#000" strokeWidth="1.5" />
+          <path d="M-3 0H3" stroke="#000" strokeWidth="1.5" />
+        </g>
+      ))}
+    </g>
+  )
+}
+
+/** One 400-unit square SVG centred on the screen, so that 100 units are exactly the lens radius. */
+const box = {
+  width: 'calc(var(--scope-r, min(26vh, 31vw)) * 4)',
+  height: 'calc(var(--scope-r, min(26vh, 31vw)) * 4)',
+  left: 'calc(50% - var(--scope-r, min(26vh, 31vw)) * 2)',
+  top: 'calc(50% - var(--scope-r, min(26vh, 31vw)) * 2)',
+  maxWidth: 'none',
+} as const
+
+export function ScopeOverlay() {
+  return (
+    <div
+      data-scope
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+      ref={(el) => {
+        scopeView.root = el
+        // start where the lens renderer will put it, not centred for one frame
+        if (el) el.style.transform = `translateY(${(1 - risen(scopeView.t)) * window.innerHeight * 0.6}px)`
+      }}
+    >
+      <svg className="absolute overflow-visible" style={box} viewBox="-200 -200 400 400">
         <defs>
-          <linearGradient id="scope-metal" x1="0" y1="0" x2="0.6" y2="1">
-            <stop offset="0" stopColor="#4a4c52" />
-            <stop offset="0.35" stopColor="#1d1e22" />
-            <stop offset="0.75" stopColor="#101114" />
-            <stop offset="1" stopColor="#34363b" />
-          </linearGradient>
-          <linearGradient id="scope-metal-x">
-            <stop offset="0" stopColor="#0e0f11" />
-            <stop offset="0.4" stopColor="#45474d" />
-            <stop offset="1" stopColor="#111215" />
-          </linearGradient>
-          <linearGradient id="scope-lever" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#ff5a48" />
-            <stop offset="1" stopColor="#8e130c" />
-          </linearGradient>
-          <radialGradient id="scope-glass">
-            <stop offset="0.72" stopColor="#000" stopOpacity="0" />
-            <stop offset="0.9" stopColor="#000" stopOpacity="0.25" />
-            <stop offset="1" stopColor="#000" stopOpacity="0.85" />
+          <radialGradient id="sc-glass">
+            <stop offset="0.66" stopColor="#000" stopOpacity="0" />
+            <stop offset="0.82" stopColor="#000" stopOpacity="0.45" />
+            <stop offset="0.92" stopColor="#000" stopOpacity="0.93" />
+            <stop offset="1" stopColor="#000" />
           </radialGradient>
         </defs>
-        <circle r="50" fill="url(#scope-glass)" />
-        {/* two faint reflections on the glass */}
-        <path d="M-40 -18A44 44 0 0 1 -14 -42" fill="none" stroke="#9fd4ff" strokeWidth="3.5" strokeLinecap="round" opacity="0.12" />
-        <path d="M40 22A45 45 0 0 1 22 39" fill="none" stroke="#ffc27a" strokeWidth="2" strokeLinecap="round" opacity="0.14" />
+        <circle r="100" fill="url(#sc-glass)" />
+        <path d="M-58 -32A66 66 0 0 1 -22 -62" fill="none" stroke="#a8d8ff" strokeWidth="6" strokeLinecap="round" opacity="0.1" />
         <Reticle />
-        <Housing kind={kind} />
+      </svg>
+      <svg className="absolute overflow-visible" style={box} viewBox="-200 -200 400 400" ref={(el) => void (scopeView.body = el as unknown as HTMLElement | null)}>
+        <defs>
+          <linearGradient id="sc-tube" gradientUnits="userSpaceOnUse" x1="-90" y1="-140" x2="90" y2="140">
+            <stop offset="0" stopColor="#565961" />
+            <stop offset="0.3" stopColor="#2a2c31" />
+            <stop offset="0.7" stopColor="#17181b" />
+            <stop offset="1" stopColor="#33363c" />
+          </linearGradient>
+          <linearGradient id="sc-drum-x">
+            <stop offset="0" stopColor="#121316" />
+            <stop offset="0.32" stopColor="#4c4f56" />
+            <stop offset="0.6" stopColor="#292b30" />
+            <stop offset="1" stopColor="#0e0f11" />
+          </linearGradient>
+          <linearGradient id="sc-drum-y" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#494c53" />
+            <stop offset="0.45" stopColor="#25272b" />
+            <stop offset="1" stopColor="#0e0f11" />
+          </linearGradient>
+          <linearGradient id="sc-face" x1="0" y1="0" x2="0.6" y2="1">
+            <stop offset="0" stopColor="#3a3d43" />
+            <stop offset="1" stopColor="#141518" />
+          </linearGradient>
+          <linearGradient id="sc-lever" x1="0" y1="0" x2="1" y2="0.3">
+            <stop offset="0" stopColor="#f2584a" />
+            <stop offset="0.5" stopColor="#cf231a" />
+            <stop offset="1" stopColor="#7d0f0a" />
+          </linearGradient>
+        </defs>
+        <Housing />
       </svg>
     </div>
   )

@@ -21,7 +21,8 @@ import { addDrop, nearestDrop, removeDrop } from '../game/droppedGuns'
 import { handOnLadder, LADDER_YAW } from '../map/ladder'
 import { mountScope, SCOPE_URL } from '../game/scopeMesh'
 import { isDoorOpen, nearestDoor, toggleDoor } from '../game/doors'
-import { addScopeDrop, nearestScope, removeScopeDrop, SCOPE_FITS, SCOPE_FOV, SCOPE_KINDS, scopeTarget, type Attached, type ScopeKind } from '../game/scopes'
+import { addScopeDrop, nearestScope, removeScopeDrop, SCOPE_FITS, SCOPE_KINDS, SCOPE_ZOOM, scopeTarget, zoomFov, type Attached, type ScopeKind } from '../game/scopes'
+import { HANDOVER, scopeView, stepRaise } from './scopeView'
 import { getChain } from '../chain/chainStore'
 import { isBackstab, KNIFE, KNIFE_RANGE_M, knifeDamage, type KnifeAttack } from './knife'
 import { arsenal, NADE_NAMES, refillGrenades } from './arsenal'
@@ -541,7 +542,11 @@ export function Weapon({ player }: Props) {
       sfx.play(res === 'kill' ? 'kill' : head ? 'headshot' : 'hit')
       setHud({ hit: { kind: res === 'kill' ? 'kill' : head ? 'head' : 'body', at: performance.now() } })
     }
-    let scoped: 'sniper' | ScopeKind | null = null
+    // the scope takes 0.2 s up and down; a change of gun, death or a ladder drops it at once
+    const optic: 'sniper' | ScopeKind | null = !gunId ? null : gunId === 'sniper' ? 'sniper' : (attached.current[gunId] ?? null)
+    scopeView.t = optic && !dead && climb === null ? stepRaise(scopeView.t, aiming, rawDt) : 0
+    const scoped = optic && scopeView.t > HANDOVER ? optic : null
+    scopeView.fov = scoped ? zoomFov(SCOPE_ZOOM[scoped]) : null
     let spread = 0
     let reloading = false
 
@@ -552,12 +557,10 @@ export function Weapon({ player }: Props) {
       guns.current[gunId] = state
       reloading = state.reloadLeft > 0
       spread = spreadFor(spec, pl.getSpeed(), pl.isOnGround(), pl.isCrouching() || pl.isProne(), pl.isWalking()) * (aiming ? spec.aimSpreadMult : 1)
-      const optic = gunId === 'sniper' ? 'sniper' : (attached.current[gunId] ?? null)
-      scoped = aimBlend.current > 0.7 ? optic : null
       for (let s = 0; s < shots; s += 1) {
         const [ky, kp] = recoilAt(spec, before.shotIndex + s)
         // the same angle looks several times bigger through a zoomed view, so the kick shrinks with the field of view
-        const zoom = camera instanceof THREE.PerspectiveCamera ? Math.min(1, Math.tan((camera.fov * Math.PI) / 360) / VM_TAN) : 1
+        const zoom = camera instanceof THREE.PerspectiveCamera ? Math.min(1, Math.tan(((scopeView.fov ?? camera.fov) * Math.PI) / 360) / VM_TAN) : 1
         const k = RECOIL_SCALE * zoom * (pl.getSpeed() > 0.5 ? MOVING_KICK : 1)
         pl.addLookKick(ky * k, kp * k)
         punch.current.y += ky * k
@@ -593,7 +596,7 @@ export function Weapon({ player }: Props) {
         punch.current = { y: punch.current.y * (1 - k), p: punch.current.p * (1 - k) }
       }
       const scope = attached.current[gunId]
-      setHud({ ammo: state.ammo, mag: spec.magSize, aimFov: scope ? SCOPE_FOV[scope] : spec.aimFov, gunName: scope ? `${GUNS[gunId].name} · ${scope}` : GUNS[gunId].name })
+      setHud({ ammo: state.ammo, mag: spec.magSize, aimFov: optic ? 75 : spec.aimFov, gunName: scope ? `${GUNS[gunId].name} · ${scope}` : GUNS[gunId].name })
     } else if (slot.current === KNIFE_SLOT) {
       knifeCd.current = Math.max(0, knifeCd.current - dt)
       const pressed: KnifeAttack | null = inp.fire && !prevKnife.current.fire ? 'slash' : inp.aim && !prevKnife.current.aim ? 'stab' : null

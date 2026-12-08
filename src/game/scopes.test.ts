@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TOWN_SOLIDS } from '../map/town'
-import { SCOPE_FITS, SCOPE_FOV, SCOPE_MOUNT, SCOPE_SPOTS, scopeTarget } from './scopes'
+import { SCOPE_FITS, SCOPE_MOUNT, SCOPE_SPOTS, SCOPE_ZOOM, scopeTarget, zoomFov } from './scopes'
 
 describe('scopes', () => {
   it('never clamps a scope on a handgun, and a 4x only on the rifle', () => {
@@ -16,8 +16,9 @@ describe('scopes', () => {
     expect(scopeTarget('2x', 'rifle', ['rifle'], { rifle: '2x' })).toBeNull()
   })
 
-  it('zooms about two and four times', () => {
-    expect(SCOPE_FOV).toEqual({ '2x': 42, '4x': 22 })
+  it('magnifies three times on the sniper, two and four times on the pickups', () => {
+    expect(SCOPE_ZOOM).toEqual({ sniper: 3, '2x': 2, '4x': 4 })
+    expect(Math.round(zoomFov(2))).toBe(42)
   })
 
   it('lies on open floor inside six houses', () => {

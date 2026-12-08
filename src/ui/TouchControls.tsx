@@ -272,7 +272,7 @@ export function TouchControls() {
       style={{ touchAction: 'none', top: 'env(safe-area-inset-top)', right: 'env(safe-area-inset-right)', bottom: 'env(safe-area-inset-bottom)', left: 'env(safe-area-inset-left)' }}
     >
       {portrait && (
-        <div className="pointer-events-none absolute inset-x-6 top-1/3 rounded-md bg-black/60 px-4 py-3 text-center font-ui text-base text-[#f1d6a6]">
+        <div data-hud="rotate" className="pointer-events-none absolute inset-x-6 top-1/3 rounded-md bg-black/60 px-4 py-3 text-center font-ui text-base text-[#f1d6a6]">
           Turn your phone sideways for the best controls
         </div>
       )}

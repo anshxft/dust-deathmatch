@@ -12,6 +12,7 @@ import { aimSlowdown, STRENGTH } from './aimAssist'
 import type { MoveInput } from '../input/input'
 import { MOVE, nextVelocity } from './movement'
 import { getHud, setHud } from '../ui/hudStore'
+import { scopeView } from '../weapons/scopeView'
 import { registerTarget } from '../weapons/targets'
 import { TAG_SEC, tagSpeedMult } from '../weapons/wallbang'
 import { markStarted } from '../game/matchStore'
@@ -264,7 +265,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       climbing.current = false
     }
 
-    const fovScale = camera instanceof THREE.PerspectiveCamera ? camera.fov / BASE_FOV : 1
+    const fovScale = camera instanceof THREE.PerspectiveCamera ? (scopeView.fov ?? camera.fov) / BASE_FOV : 1
     // aim friction: turning eases off a little while the crosshair is on a visible enemy (see aimAssist.ts)
     let assist = 1
     if (!dead && (look.current.dx !== 0 || look.current.dy !== 0)) {

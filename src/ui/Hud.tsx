@@ -149,6 +149,7 @@ function DamageArrow({ at, dir }: { at: number; dir: number | null }) {
   return (
     <div className="pointer-events-none absolute left-1/2 top-1/2 h-0 w-0" style={{ transform: `rotate(${dir}rad)` }}>
       <div
+        data-hud="damage-arrow"
         className="absolute -left-4 -top-36 h-0 w-0"
         style={{ borderLeft: '16px solid transparent', borderRight: '16px solid transparent', borderBottom: '26px solid rgba(230,40,25,0.85)' }}
       />
@@ -182,11 +183,12 @@ function NearbyAlert() {
   if (!near) return null
   return (
     <>
-      <div className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 rounded-sm border border-red-500/60 bg-black/55 px-3 py-1 font-mono text-xs tracking-[0.2em] text-red-300 animate-pulse">
+      <div data-hud="nearby" className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 whitespace-nowrap rounded-sm border border-red-500/60 bg-black/55 px-3 py-1 font-mono text-xs tracking-[0.2em] text-red-300 animate-pulse">
         ENEMY NEARBY · {Math.round(near.dist)} M
       </div>
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-0 w-0" style={{ transform: `rotate(${near.dir}rad)` }}>
         <div
+          data-hud="nearby-arrow"
           className="absolute -left-2.5 -top-28 h-0 w-0 opacity-80"
           style={{ borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderBottom: '16px solid rgba(255,170,60,0.9)' }}
         />
@@ -205,7 +207,7 @@ function ProtectionBadge({ until }: { until: number }) {
   const left = Math.ceil((until - now) / 1000)
   if (left <= 0) return null
   return (
-    <div className="pointer-events-none absolute left-1/2 top-[62%] -translate-x-1/2 rounded bg-[#2b6fb3]/70 px-3 py-1 font-mono text-sm font-bold text-white">
+    <div data-hud="protect" className="pointer-events-none absolute left-1/2 top-[62%] -translate-x-1/2 whitespace-nowrap rounded bg-[#2b6fb3]/70 px-3 py-1 font-mono text-sm font-bold text-white">
       Spawn protection {left}s
     </div>
   )
@@ -295,7 +297,7 @@ export function Hud() {
   const flashMs = useHud((s) => s.flashMs)
   return (
     <>
-      {scoped ? <ScopeOverlay kind={scoped} /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
+      {scoped ? <ScopeOverlay /> :aiming ? <AimDot /> : <Crosshair spread={spread} />}
       <WeaponBar active={slot} name={gunName} slots={slotNames} />
       <HealthBar hp={hp} helmet={helmet} />
       <PickupToast pickup={pickup} />
