@@ -27,12 +27,12 @@ import { Radar } from './ui/Radar'
 import { ParticleLayer } from './weapons/ParticleLayer'
 import { Weapon } from './weapons/Weapon'
 import { Loader } from './ui/Loader'
+import { Countdown } from './ui/Countdown'
 import { TouchControls } from './ui/TouchControls'
 import { WorldWarmup } from './game/WorldWarmup'
 import { isWorldReady } from './game/worldReady'
 import { Grenades } from './weapons/Grenades'
 import { Bench } from './ui/Bench'
-import { LobbySquad } from './scene/LobbySquad'
 import { hasStarted, useMatch } from './game/matchStore'
 
 const BENCH = new URLSearchParams(window.location.search).has('bench')
@@ -98,6 +98,17 @@ function PerfProbe({ quality }: { quality: Quality }) {
   return null
 }
 
+/** Behind the lobby the town is only a blurred backdrop: draw it ten times a second instead of every frame. */
+const LOBBY_FRAME_MS = 100
+function LobbyTicker() {
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    const id = setInterval(invalidate, LOBBY_FRAME_MS)
+    return () => clearInterval(id)
+  }, [invalidate])
+  return null
+}
+
 /** dev only: expose the renderer and scene so frame cost and draw calls can be measured from the console */
 function DevProbe() {
   const gl = useThree((s) => s.gl)
@@ -118,7 +129,13 @@ export default function App() {
   const [fx, setFx] = useState(true) // only the ?bench self-test ever turns effects off
   return (
     <div className="relative h-full w-full">
-    <Canvas shadows dpr={QUALITY[level].dpr} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.CustomToneMapping }}>
+    {/* in the lobby the town is a soft backdrop that drifts against the mouse (the soldier is drawn on its own canvas) */}
+    <div
+      className="absolute inset-0"
+      style={inLobby ? { filter: 'blur(3px) brightness(0.95) saturate(1.05)', transform: 'translate(calc(var(--mx, 0) * -14px), calc(var(--my, 0) * -8px)) scale(1.08)' } : undefined}
+    >
+    <Canvas shadows dpr={QUALITY[level].dpr} frameloop={inLobby && !BENCH ? 'demand' : 'always'} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.CustomToneMapping }}>
+      {inLobby && !BENCH && <LobbyTicker />}
       {/* on every setting but an explicit 'low': a choice of 'high' on a PC that can't hold it would just lag */}
       {BENCH && <Bench setFx={setFx} />}
       {!BENCH && SAVED_QUALITY !== 'low' && lower && (
@@ -128,7 +145,7 @@ export default function App() {
       )}
       {import.meta.env.DEV && <DevProbe />}
       <PerfProbe quality={level} />
-      <Atmosphere quality={level} shadowQuality={QUALITY_LEVEL} fx={fx} />
+      <Atmosphere quality={level} shadowQuality={QUALITY_LEVEL} fx={fx} calm={inLobby} />
       <ScopePass />
       <Suspense fallback={null}>
         <Physics timeStep="vary">
@@ -147,10 +164,10 @@ export default function App() {
         <Crates player={player} />
         <Pickups player={player} />
         <GroundGuns />
-        <LobbySquad spawn={PLAYER_SPAWN_INDEX} />
         <WorldWarmup />
       </Suspense>
     </Canvas>
+    </div>
     {/* the post chain's vignette, as a plain overlay when there is no post chain */}
     {!QUALITY[level].postFx && <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.1)_70%,rgba(0,0,0,0.38)_100%)]" />}
     {/* the match HUD waits behind the lobby (hidden, not unmounted) */}
@@ -171,6 +188,7 @@ export default function App() {
     <TouchControls />
     <StartMenu />
     <MatchOver />
+    <Countdown />
     <Loader />
     </div>
   )

@@ -1,7 +1,7 @@
 import { getSettings } from '../ui/settings'
 
 /** Procedural placeholder sounds (WebAudio). Self-made, no asset files. Replace with recorded CC0 sounds in polish. */
-export type SfxName = 'shot' | 'shot_pistol' | 'shot_heavy' | 'shot_sniper' | 'shot_smg' | 'shot_shotgun' | 'tail' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch' | 'boom' | 'pop' | 'wind' | 'mag_out' | 'mag_in' | 'bolt' | 'clip' | 'pump' | 'animal'
+export type SfxName = 'shot' | 'shot_pistol' | 'shot_heavy' | 'shot_sniper' | 'shot_smg' | 'shot_shotgun' | 'tail' | 'hit' | 'headshot' | 'kill' | 'reload' | 'step' | 'switch' | 'boom' | 'pop' | 'wind' | 'mag_out' | 'mag_in' | 'bolt' | 'clip' | 'pump' | 'animal' | 'ui_hover' | 'ui_click'
 
 let ctx: AudioContext | null = null
 let noise: AudioBuffer | null = null
@@ -147,6 +147,13 @@ function render(a: AudioContext, out: AudioNode, name: SfxName): void {
       case 'kill':
         tone(a, out, t, 0.1, 700, 700, 0.2)
         tone(a, out, t + 0.09, 0.15, 1050, 1050, 0.2)
+        break
+      case 'ui_hover':
+        tone(a, out, t, 0.05, 1900, 1600, 0.05, 'sine')
+        break
+      case 'ui_click':
+        tone(a, out, t, 0.07, 700, 420, 0.16, 'triangle')
+        burst(a, out, t, 0.03, 3200, 0.1, 'highpass')
         break
       case 'reload':
         burst(a, out, t, 0.04, 2500, 0.3, 'highpass')

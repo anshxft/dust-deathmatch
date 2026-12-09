@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import { addressUrl, txUrl } from '../chain/api'
+import { LockIcon } from './icons'
 import { connectPlayerWallet, hasWalletExtension, switchToGuest, type Player } from '../chain/identity'
 import { CRATE_PRICE, pendingPerk, savePerk, STREAK_CAP, vault, VAULT_PERKS, type VaultState } from '../chain/vault'
 
 type Busy = null | 'daily' | 'crate' | 'decrypt' | 'connect'
 type Reveal = { title: string; detail: string; color: string; tx?: string }
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
-const errText = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 160)
+/** What the player reads when a vault call fails: short plain sentences only, never a stack or a raw provider error. */
+const errText = (e: unknown) => {
+  const m = String((e as Error)?.message ?? e)
+  if (/fetch|network|timeout|econn|failed to load/i.test(m)) return 'The chain server could not be reached. Try again in a moment.'
+  if (/reject|denied|cancel/i.test(m)) return 'The request was cancelled.'
+  const plain = m.length <= 90 && !/0x|error|exception|[{}\n]/i.test(m)
+  return plain ? m : 'Something went wrong. Please try again.'
+}
 
 /**
  * Lobby vault on the DustVault contract: daily login streak, encrypted coins and vault crates.
@@ -126,14 +134,14 @@ export function VaultPanel() {
   return (
     <div className="mb-3 rounded-lg border border-[#d4913f]/40 bg-[#140e09]/90 bg-[linear-gradient(160deg,rgba(212,145,63,0.16),transparent)] p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <div className="text-xs uppercase tracking-[0.3em] text-[#c9b48f]">Vault · Zama FHE</div>
+        <div className="text-sm uppercase tracking-[0.3em] text-[#c9b48f]">Vault · Zama FHE</div>
         <div className="font-display text-2xl text-[#ffd27a]">
-          {coins ?? (busy === 'decrypt' ? '…' : '🔒')} <span className="font-ui text-sm text-[#f4ead8]/60">coins</span>
+          {coins ?? (busy === 'decrypt' ? '...' : <LockIcon size={20} className="inline" />)} <span className="font-ui text-sm text-[#f4ead8]/60">coins</span>
         </div>
       </div>
 
       {player && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#f4ead8]/60">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#f4ead8]/60">
           <span>
             {player.kind === 'wallet' ? 'Wallet' : 'Guest key'}{' '}
             <a href={addressUrl(player.address)} target="_blank" rel="noopener noreferrer" className="text-[#d4913f] underline">
@@ -154,11 +162,11 @@ export function VaultPanel() {
       )}
 
       {offline ? (
-        <div className="mt-3 text-sm text-[#f4ead8]/60">Vault offline ({offline}). Rewards come back when the chain server is reachable.</div>
+        <div className="mt-3 text-sm text-[#f4ead8]/60">Vault offline. Rewards come back when the chain server is reachable.</div>
       ) : (
         <>
           {lowGas && (
-            <div className="mt-3 rounded border border-[#ff8a6a]/40 bg-[#ff8a6a]/10 px-3 py-2 text-xs text-[#ffb59f]">
+            <div className="mt-3 rounded border border-[#ff8a6a]/40 bg-[#ff8a6a]/10 px-3 py-2 text-sm text-[#ffb59f]">
               The game's sponsor wallet is low on Sepolia test ETH, so new claims and crates are paused for now.
             </div>
           )}
@@ -167,7 +175,7 @@ export function VaultPanel() {
               <div key={i} className={`h-2 flex-1 rounded-sm ${i < streak ? 'bg-[#d4913f]' : 'bg-white/10'}`} />
             ))}
           </div>
-          <div className="mt-1 text-xs text-[#f4ead8]/55">
+          <div className="mt-1 text-sm text-[#f4ead8]/55">
             Daily streak {streak}/{STREAK_CAP} · coins are encrypted on-chain and only your key can decrypt them
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -197,8 +205,8 @@ export function VaultPanel() {
               Reveal my coins (sign once)
             </button>
           )}
-          {working && <div className="mt-2 text-xs text-[#f4ead8]/55">Waiting for Sepolia and the Zama decryption (about 20–60 s)…</div>}
-          {busy === 'decrypt' && <div className="mt-2 text-xs text-[#f4ead8]/55">Decrypting your coins in this browser…</div>}
+          {working && <div className="mt-2 text-sm text-[#f4ead8]/55">Waiting for Sepolia and the Zama decryption (about 20–60 s)…</div>}
+          {busy === 'decrypt' && <div className="mt-2 text-sm text-[#f4ead8]/55">Decrypting your coins in this browser…</div>}
         </>
       )}
       {reveal && (
@@ -208,7 +216,7 @@ export function VaultPanel() {
           </div>
           <div className="text-sm text-[#f4ead8]/75">{reveal.detail}</div>
           {reveal.tx && (
-            <a href={txUrl(reveal.tx)} target="_blank" rel="noopener noreferrer" className="text-xs text-[#d4913f] underline">
+            <a href={txUrl(reveal.tx)} target="_blank" rel="noopener noreferrer" className="text-sm text-[#d4913f] underline">
               View transaction
             </a>
           )}

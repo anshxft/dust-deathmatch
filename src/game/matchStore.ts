@@ -3,6 +3,11 @@ import { createMatch, recordKill, tickMatch, type MatchPlayer, type MatchState }
 
 let state: MatchState = createMatch([])
 let started = false
+/** True during the 3-2-1 at the start: the match clock waits. */
+let clockHeld = false
+export function holdClock(on: boolean): void {
+  clockHeld = on
+}
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
@@ -33,7 +38,7 @@ export function matchKill(killer: string, victim: string, headshot: boolean): vo
 
 let lastWhole = -1
 export function matchTick(dt: number): void {
-  if (!started || state.over) return
+  if (!started || state.over || clockHeld) return
   state = tickMatch(state, dt)
   // only notify React when the visible second changes or the match ends
   const whole = Math.ceil(state.timeLeft)

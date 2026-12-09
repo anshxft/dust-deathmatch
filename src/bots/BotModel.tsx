@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { armRig, botGunUrl, holdGun, makeBotGun, type BotGunKind, type HoldState } from './rifleHold'
+import { armRig, botGunUrl, holdGun, holdInHand, makeBotGun, handOffset, type BotGunKind, type HoldState } from './rifleHold'
 import { addDrop } from '../game/droppedGuns'
 import { GUNS } from '../weapons/loadout'
 import { LOW_QUALITY } from '../map/materials'
@@ -33,6 +33,8 @@ export type BotLook = {
   /** clock time of the last hit taken and whether it was to the head (drives a short flinch) */
   hitAt: number
   hitHead: boolean
+  /** display soldier only: how far the head is turned about the vertical (rad) */
+  headYaw?: number
 }
 
 /** The plate carrier is this thick: how far out a gun held low must be carried to clear it (m). */
@@ -70,7 +72,12 @@ const TARGET_HEIGHT = 2.0
 /** Ground speed (m/s at TARGET_HEIGHT) at which each clip's feet don't slide. */
 const CLIP_SPEED: Record<string, number> = { walk: 1.5, run: 3.9, sprint: 5.2, crouchWalk: 1.2 }
 /** Upper-body layers made from these clips, lower-body (legs) layers from these. */
-const UPPER_CLIPS = ['rifleAim', 'rifleAimUp', 'rifleAimDown', 'rifleLow', 'hitChest', 'hitHead']
+const UPPER_CLIPS = ['rifleAim', 'rifleAimUp', 'rifleAimDown', 'rifleLow', 'hitChest', 'hitHead', 'rifleIdle', 'rifleLook', 'rifleAdjust', 'rifleCheck']
+/** Display soldier: a looping idle, and every 8-15 s one of these plays over it once. */
+const EXTRAS = ['rifleLook', 'rifleAdjust', 'rifleCheck']
+const EXTRA_MIN_SEC = 8
+const EXTRA_SPREAD_SEC = 7
+const EXTRA_FADE_SEC = 0.3
 const LOWER_CLIPS = ['idle', 'shoot', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk']
 const noRay = () => {}
 
@@ -81,19 +88,21 @@ const viewMatrix = new THREE.Matrix4()
 const bodySphere = new THREE.Sphere(new THREE.Vector3(), BODY_RADIUS)
 
 /** Animated soldier for one bot. Purely cosmetic: never raycast, the hitbox meshes in Bot stay the truth. */
-export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; color: string; mask?: MaskKind | null }) {
+export function BotModel({ look, color, mask, gun, display = false }: { look: RefObject<BotLook>; color: string; mask?: MaskKind | null; gun?: BotGunKind; display?: boolean }) {
   // soldier.glb: scripts/blender/soldier.py, the same skeleton and clips under a modelled uniform and kit
   const gltf = useGLTF('/models/soldier.glb')
   // extra clips from the CC0 Quaternius animation library (same skeleton): reload, flinches, aim poses, crouch, sprint
   const extra = useGLTF('/models/bot_anims.glb')
   // rifle stances authored in Blender (scripts/blender/rifle_anims.py): bladed torso, cheek on the stock, low ready
   const rifle = useGLTF('/models/bot_rifle.glb')
+  // looping low-ready idle (breathing, weight shift) and the look / adjust / check extras: scripts/blender/rifle_anims.py --idle
+  const idleClips = useGLTF('/models/bot_idle.glb')
   // which gun this bot carries, stable per bot (from its colour)
   const seed = useMemo(() => [...color].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7), [color])
   // most bots carry the assault rifle, every third an SMG (both automatic, matching how bots fire)
-  const gunKind: BotGunKind = seed % 3 === 0 ? 'smg' : 'rifle'
+  const gunKind: BotGunKind = gun ?? (seed % 3 === 0 ? 'smg' : 'rifle')
   const gunModel = useGLTF(botGunUrl(gunKind))
-  const { root, mixer, actions, mats, botGun, arms, spine } = useMemo(() => {
+  const { root, mixer, actions, mats, botGun, arms, spine, neckBone, headBone } = useMemo(() => {
     const root = cloneSkinned(gltf.scene)
     root.scale.setScalar(MODEL_SCALE)
     if (mask) wearMask(root, mask)
@@ -122,7 +131,7 @@ export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; colo
     const left = armRig(root, 'l')
     const arms = right && left ? { right, left } : null
     const mixer = new THREE.AnimationMixer(root)
-    const base = [...gltf.animations, ...extra.animations, ...rifle.animations]
+    const base = [...gltf.animations, ...extra.animations, ...rifle.animations, ...idleClips.animations]
     const byName = (n: string) => base.find((c) => c.name === n)
     const clips = [...base]
     // layers: legs from a locomotion clip, chest and arms from an aim / reload / flinch clip
@@ -135,7 +144,7 @@ export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; colo
       if (c) clips.push(split(c, false, `${n}Lower`))
     }
     const actions = Object.fromEntries(clips.map((clip) => [clip.name, mixer.clipAction(clip)])) as Record<string, THREE.AnimationAction>
-    for (const n of ['death', 'hitChestUpper', 'hitHeadUpper']) {
+    for (const n of ['death', 'hitChestUpper', 'hitHeadUpper', ...EXTRAS.map((e) => `${e}Upper`)]) {
       const a = actions[n]
       if (!a) continue
       a.setLoop(THREE.LoopOnce, 1)
@@ -143,8 +152,10 @@ export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; colo
     }
     for (const n of ['hitChestUpper', 'hitHeadUpper']) if (actions[n]) actions[n].timeScale = 1.4
     const spine = [root.getObjectByName('spine_02') ?? undefined, root.getObjectByName('spine_03') ?? undefined]
-    return { root, mixer, actions, mats, botGun, arms, spine }
-  }, [gltf, extra, rifle, gunModel, gunKind, mask])
+    const neckBone = root.getObjectByName('neck_01') ?? undefined
+    const headBone = root.getObjectByName('Head') ?? undefined
+    return { root, mixer, actions, mats, botGun, arms, spine, neckBone, headBone }
+  }, [gltf, extra, rifle, idleClips, gunModel, gunKind, mask])
 
   /** current blend weight of every action that is fading in, playing or fading out */
   const weights = useRef(new Map<string, number>())
@@ -154,7 +165,9 @@ export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; colo
   const wasDead = useRef(false)
   const clock = useRef(0)
   const twist = useRef(0)
-  const measured = useRef(0)
+  // per soldier (a new gun makes a new one): frames since it appeared, the gun's place in the hand, the extra now playing
+  const head = useRef(0)
+  const session = useMemo(() => ({ n: 0, offset: handOffset(), extra: null as string | null, extraAt: 0, nextAt: EXTRA_MIN_SEC + Math.random() * EXTRA_SPREAD_SEC }), [root])
   const holder = useRef<THREE.Group>(null)
   const hold = useRef<HoldState>({ pitch: -0.55, reloadT: 0 })
   useEffect(
@@ -193,7 +206,25 @@ export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; colo
         : l.crouch && actions.crouchIdle ? 'crouchIdle' : l.anim === 'shoot' ? 'shoot' : 'idle'
       // legs from the locomotion clip; chest, head and arms always from a rifle stance (the base clips hold a pistol)
       add(`${legs}Lower`, 1)
-      if (l.upperAim && !l.reloading) {
+      if (display) {
+        // a real idle clip, with an extra laid over it now and then
+        let ew = 0
+        const now = clock.current
+        if (session.extra) {
+          const dur = actions[`${session.extra}Upper`].getClip().duration
+          const since = now - session.extraAt
+          if (since >= dur) {
+            session.extra = null
+            session.nextAt = now + EXTRA_MIN_SEC + Math.random() * EXTRA_SPREAD_SEC
+          } else ew = Math.min(1, since / EXTRA_FADE_SEC, (dur - since) / EXTRA_FADE_SEC)
+        } else if (now >= session.nextAt) {
+          session.extra = EXTRAS[Math.floor(Math.random() * EXTRAS.length)]
+          session.extraAt = now
+          actions[`${session.extra}Upper`].reset().play()
+        }
+        add('rifleIdleUpper', 1 - ew)
+        if (session.extra) add(`${session.extra}Upper`, ew)
+      } else if (l.upperAim && !l.reloading) {
         // shouldered, cheek on the stock; the stance follows the gun's pitch
         const k = THREE.MathUtils.clamp(l.aimPitch / 0.6, -1, 1)
         add('rifleAimUpper', 1 - Math.abs(k))
@@ -224,7 +255,7 @@ export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; colo
         weights.current.delete(name)
         continue
       }
-      if (!a.isRunning() && !a.getClip().name.startsWith('hit') && name !== 'death') a.play()
+      if (!a.isRunning() && !a.getClip().name.startsWith('hit') && name !== 'death' && !EXTRAS.some((e) => name.startsWith(e))) a.play()
       a.setEffectiveWeight(w)
       weights.current.set(name, w)
       const native = CLIP_SPEED[name.replace(/Lower$/, '')]
@@ -243,6 +274,12 @@ export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; colo
     // turn the chest back toward the target (or the noise being checked) after the clip has posed it
     twist.current += (l.twist - twist.current) * Math.min(1, dt * 8)
     if (Math.abs(twist.current) > 0.01) for (const bone of spine) twistBone(bone, twist.current / spine.length)
+    if (display) {
+      // head (and a share of the neck) turned toward the viewer or the mouse, over whatever the clip did
+      head.current += ((l.headYaw ?? 0) - head.current) * Math.min(1, dt * 6)
+      twistBone(neckBone, head.current * 0.35)
+      twistBone(headBone, head.current * 0.65)
+    }
     const h = holder.current
     if (h) h.rotation.y += (Math.PI + l.turn - h.rotation.y) * Math.min(1, dt * 10)
     // the clips hold a pistol: put the long gun at the shoulder and both hands on it
@@ -250,17 +287,22 @@ export function BotModel({ look, color, mask }: { look: RefObject<BotLook>; colo
       if (!dead) {
         h.updateMatrixWorld(true)
         const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion())).applyAxisAngle(UP, twist.current)
-        holdGun(botGun, arms.right, arms.left, facing, l.upperAim || l.anim === 'shoot', l.aimPitch, l.reloading, dt, hold.current, VEST_CLEAR)
+        // display: gun in the right hand's space, left hand solved onto it (until the hand's offset is measured, the shoulder hold stands in)
+        if (display) holdInHand(botGun, arms.right, arms.left, session.offset)
+        else holdGun(botGun, arms.right, arms.left, facing, l.upperAim || l.anim === 'shoot', l.aimPitch, l.reloading, dt, hold.current, VEST_CLEAR)
       }
     }
     // measure the posed character once and scale it to a real person's height
-    if (measured.current < 3) {
-      measured.current += 1
-      if (measured.current === 3) {
+    session.n += 1
+    if (session.n === 3) {
+      root.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(root, true)
+      const height = box.max.y - box.min.y
+      if (height > 0.3) root.scale.multiplyScalar(THREE.MathUtils.clamp(TARGET_HEIGHT / height, 0.7, 1.6))
+      if (display) {
+        // boots flat on the ground plane: not floating, not sinking
         root.updateMatrixWorld(true)
-        const box = new THREE.Box3().setFromObject(root, true)
-        const height = box.max.y - box.min.y
-        if (height > 0.3) root.scale.multiplyScalar(THREE.MathUtils.clamp(TARGET_HEIGHT / height, 0.7, 1.6))
+        root.position.y -= new THREE.Box3().setFromObject(root, true).min.y
       }
     }
   })

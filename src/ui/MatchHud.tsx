@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { hasStarted, matchTick, useMatch } from '../game/matchStore'
 import { ranking, type MatchState } from '../game/match'
@@ -7,6 +7,7 @@ import { isPlaying, isTouchDevice, setTouchPlaying } from '../input/touch'
 import { setEditingLayout, useTouchLayout } from '../input/touchLayout'
 import { Lobby } from './Lobby'
 import { ChainResult } from './ChainHud'
+import { recordMatch } from '../game/profile'
 
 const PLAYER_ID = 'player'
 const FEED_SHOW_MS = 6000
@@ -151,6 +152,14 @@ export function MatchOver() {
   useEffect(() => {
     if (m.over) document.exitPointerLock()
   }, [m.over])
+  // the finished match goes into the saved career once (kills, deaths, win)
+  const saved = useRef(false)
+  useEffect(() => {
+    if (!m.over || saved.current) return
+    saved.current = true
+    const me = m.scores[PLAYER_ID]
+    recordMatch({ kills: me?.kills ?? 0, deaths: me?.deaths ?? 0, won: m.winner === PLAYER_ID })
+  }, [m])
   if (!m.over) return null
   const place = ranking(m).findIndex((r) => r.id === PLAYER_ID) + 1
   const winner = m.winner ? m.scores[m.winner]?.name : 'Nobody'

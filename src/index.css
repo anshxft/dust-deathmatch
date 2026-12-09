@@ -29,6 +29,56 @@ html.ios #root {
 @theme {
   --font-display: 'Rye', Georgia, serif;
   --font-ui: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --color-accent: #e08a2c;
+  --color-accent-hi: #f2a04a;
+  --color-ink: #f4ead8;
+}
+
+/* the design system every screen shares: dark glass panels, one orange accent, condensed bold type */
+@utility glass {
+  background: rgba(14, 10, 7, 0.62);
+  backdrop-filter: blur(14px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+}
+@utility btn-primary {
+  background: var(--color-accent);
+  color: #1b120a;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  border-radius: 6px;
+  transition: background-color 0.15s, transform 0.15s, box-shadow 0.15s;
+  &:hover:not(:disabled) { background: var(--color-accent-hi); box-shadow: 0 6px 28px rgba(224, 138, 44, 0.45); }
+  &:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
+  &:disabled { opacity: 0.55; cursor: wait; }
+}
+@utility btn-quiet {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  border-radius: 6px;
+  transition: background-color 0.15s, border-color 0.15s;
+  &:hover { background: rgba(255, 255, 255, 0.13); border-color: rgba(255, 255, 255, 0.25); }
+}
+@keyframes lobby-drift {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes count-pop {
+  0% { opacity: 0; transform: scale(1.6); }
+  25% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.9); }
+}
+@keyframes play-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(224, 138, 44, 0.5); }
+  50% { box-shadow: 0 0 22px 4px rgba(224, 138, 44, 0.35); }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition-duration: 0.01ms !important; }
 }
 
 /* phones: no pull-to-refresh, tap flash or long-press text selection while playing */

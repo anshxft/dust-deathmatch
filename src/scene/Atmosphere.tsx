@@ -546,7 +546,8 @@ function PostFx() {
 }
 
 /** `shadowQuality` stays at the start-up level: the shadow map is rendered once, so resizing it later would blank it. */
-export function Atmosphere({ quality, shadowQuality = quality, fx = true }: { quality: Quality; shadowQuality?: Quality; fx?: boolean }) {
+/** `calm` (the lobby backdrop): no storm walls, dust clouds or gusts, so the haze never changes between frames. */
+export function Atmosphere({ quality, shadowQuality = quality, fx = true, calm = false }: { quality: Quality; shadowQuality?: Quality; fx?: boolean; calm?: boolean }) {
   const q = QUALITY[quality]
   return (
     <>
@@ -557,10 +558,10 @@ export function Atmosphere({ quality, shadowQuality = quality, fx = true }: { qu
       <Environment files="/hdri/goegap_1k.hdr" environmentIntensity={0.45} />
       <Lights shadowMap={QUALITY[shadowQuality].shadowMap} />
       <StaticShadows />
-      <DustStorm />
+      {!calm && <DustStorm />}
       <Dust count={q.dust} />
-      <DustClouds />
-      <DustGust />
+      {!calm && <DustClouds />}
+      {!calm && <DustGust />}
       <Tumbleweeds count={q.tumbleweeds} />
       <Vultures />
       {fx && q.postFx && <PostFx />}

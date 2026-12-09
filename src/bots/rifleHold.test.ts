@@ -14,7 +14,7 @@ function arm(): ArmRig {
   lower.position.set(0, -0.3, 0)
   hand.position.set(0, -0.28, 0)
   root.updateMatrixWorld(true)
-  return { upper, lower, hand, finger: undefined }
+  return { upper, lower, hand, finger: undefined, index: undefined, pinky: undefined, palmSign: 1 }
 }
 
 describe('two-bone arm IK', () => {

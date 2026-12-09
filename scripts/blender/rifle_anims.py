@@ -20,18 +20,38 @@ GAME = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 PREVIEW = ARGS[ARGS.index('--preview') + 1] if '--preview' in ARGS else None
 EXPORT = '--export' in ARGS
+IDLE = '--idle' in ARGS  # author the looping idle + extras clips instead (-> bot_idle.glb)
 
 UP = Vector((0, 0, 1))
 FWD = Vector((0, -1, 0))  # the character faces -Y in Blender
 RIGHT = Vector((-1, 0, 0))  # its right hand side
-GUN_LEN = 0.74
+GUN_LEN = 0.888  # real length of the rifle in the game (0.74 x 1.2: the pack's guns read small on a 2 m soldier)
+THICK = 1.25  # extra thickness the game gives every gun
 # gun space (butt at origin, +X barrel, +Y up) -> where the hands go; mirrors LAYOUT.rifle in rifleHold.ts
-GRIP = Vector((0.24, -0.06, 0))
+GRIP = Vector((0.3885, 0.0533, 0))  # the rifle model's pt_grip (right palm), in the game's gun space
 GUARD = Vector((0.46, -0.02, 0))
 MAG = Vector((0.34, -0.16, 0))
 UPPER_BONES = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r',
                'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r']
-FINGERS = ['index', 'middle', 'ring', 'pinky']
+FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb']
+BLADE = 0.32  # torso yaw away from the gun (rad)
+BUTT = (-0.05, 0.06, -0.03)  # stock in the shoulder: (towards the right side, forward, up) from the shoulder joint, m
+TRIGGER_CURL = 0.9  # right index finger curl (rad): small = finger laid along the trigger
+POLE_R = float(math.pi)  # right elbow pole angle
+EXTRA = {}  # per-frame body motion on top of the base stance (breath, sway, look, down), set by make_clip
+IDLE_PITCH = -0.55  # low ready: muzzle forward and about 31 degrees down
+# name: (seconds, per-frame function (u in 0..1) -> (gun pitch, magazine hand drop or None, extra motion))
+def _hann(u):
+    return math.sin(math.pi * u) ** 2
+
+
+CLIPS = {
+    'rifleIdle': (4.0, lambda u: (IDLE_PITCH, None, {'breath': math.sin(2 * math.pi * u), 'sway': math.sin(2 * math.pi * u + 1.0)})),
+    'rifleLook': (3.0, lambda u: (IDLE_PITCH, None, {'breath': math.sin(2 * math.pi * u), 'sway': 0.3, 'look': math.sin(2 * math.pi * u) * _hann(u)})),
+    'rifleAdjust': (2.4, lambda u: (IDLE_PITCH + 0.3 * _hann(u), None, {'breath': math.sin(2 * math.pi * u), 'sway': 0.3, 'down': 0.3 * _hann(u)})),
+    'rifleCheck': (3.0, lambda u: (IDLE_PITCH - 0.1 * _hann(u), _hann(u), {'breath': math.sin(2 * math.pi * u), 'sway': 0.3, 'down': _hann(u)})),
+}
+STEP = 2  # a key every 2 frames at 24 fps
 
 # name: (gun pitch rad, torso lean rad, cheek on the stock)
 POSES = {
@@ -88,7 +108,7 @@ def bone_head(arm, name):
 def pose_body(arm, lean, pitch, weld):
     # blade the torso: right shoulder back behind the stock, a little forward lean into the recoil
     for b, share in (('spine_01', 0.3), ('spine_02', 0.35), ('spine_03', 0.35)):
-        rot_world(arm, b, UP, -0.32 * share)
+        rot_world(arm, b, UP, -BLADE * share)
         rot_world(arm, b, RIGHT, -lean * share)  # + about RIGHT tips backward, so lean forward is negative
     # the chest follows part of the gun's pitch
     rot_world(arm, 'spine_03', RIGHT, pitch * 0.35)
@@ -100,13 +120,26 @@ def pose_body(arm, lean, pitch, weld):
     # arms out of the T-pose before IK so they solve to a natural elbow
     rot_world(arm, 'upperarm_r', FWD, -1.1)
     rot_world(arm, 'upperarm_l', FWD, 1.1)
+    x = EXTRA
+    if x:
+        b, sw, lk, dn = x.get('breath', 0), x.get('sway', 0), x.get('look', 0), x.get('down', 0)
+        rot_world(arm, 'spine_02', RIGHT, b * 0.07)  # chest rises and falls
+        rot_world(arm, 'spine_03', RIGHT, b * 0.09)
+        rot_world(arm, 'clavicle_l', FWD, b * 0.09)
+        rot_world(arm, 'clavicle_r', FWD, -b * 0.09)
+        rot_world(arm, 'spine_02', FWD, sw * 0.2)  # weight shifts from side to side
+        rot_world(arm, 'spine_03', UP, sw * 0.14)
+        rot_world(arm, 'Head', FWD, -sw * 0.1)  # head stays level over the swaying chest
+        rot_world(arm, 'neck_01', UP, lk * 0.5)  # looking around
+        rot_world(arm, 'Head', UP, lk * 0.4)
+        rot_world(arm, 'Head', RIGHT, -dn * 0.4)  # head down to the weapon
 
 
 def place_gun(arm, gun, pitch):
     d = (FWD * math.cos(pitch) + UP * math.sin(pitch)).normalized()
     side = FWD.cross(UP).normalized()
     gun_up = side.cross(d).normalized()
-    butt = bone_head(arm, 'upperarm_r') - side * 0.05 + FWD * 0.06 - UP * 0.03
+    butt = bone_head(arm, 'upperarm_r') + side * BUTT[0] + FWD * BUTT[1] + UP * BUTT[2]
     m = Matrix((d, gun_up, side)).transposed().to_4x4()
     m.translation = butt
     gun.matrix_world = m
@@ -118,18 +151,23 @@ def ik(arm, side_tag, target, pole, aim):
     c = arm.pose.bones[f'lowerarm_{side_tag}'].constraints.new('IK')
     c.target = target
     c.pole_target = pole
-    c.pole_angle = 0 if side_tag == 'l' else math.pi
+    c.pole_angle = 0 if side_tag == 'l' else POLE_R
     c.chain_count = 2
     t = arm.pose.bones[f'hand_{side_tag}'].constraints.new('DAMPED_TRACK')
     t.target = aim
 
 
-def curl_fingers(arm, side_tag, amount):
-    for f in FINGERS:
-        for k in (1, 2, 3):
+# finger curl per phalanx (rad), about each bone's own X axis
+GRIP_R = {'index': (0.15, 0.1, 0.05), 'middle': (1.0, 1.3, 0.9), 'ring': (1.1, 1.3, 0.9), 'pinky': (1.2, 1.3, 0.9), 'thumb': (0.45, 0.5, 0.35)}  # trigger finger laid along the guard
+WRAP_L = {'index': (0.9, 1.2, 0.8), 'middle': (1.0, 1.3, 0.9), 'ring': (1.1, 1.3, 0.9), 'pinky': (1.2, 1.3, 0.8), 'thumb': (0.4, 0.5, 0.4)}  # wrapped round the handguard
+
+
+def curl_fingers(arm, side_tag, preset):
+    for f, angles in preset.items():
+        for k, a in enumerate(angles, 1):
             n = f'{f}_0{k}_{side_tag}'
             if n in arm.pose.bones:
-                arm.pose.bones[n].rotation_quaternion = Matrix.Rotation(amount, 4, 'X').to_quaternion()
+                arm.pose.bones[n].rotation_quaternion = Matrix.Rotation(a, 4, 'X').to_quaternion()
 
 
 def build_pose(arm, gun, rig, pitch, lean, weld, mag_drop=None):
@@ -138,7 +176,7 @@ def build_pose(arm, gun, rig, pitch, lean, weld, mag_drop=None):
     d, gun_up, side = place_gun(arm, gun, pitch)
     to_world = gun.matrix_world
     # wrists: right just behind the pistol grip, left under the handguard on the near (left) side
-    grip = to_world @ GRIP - d * 0.06 + gun_up * 0.02 + side * 0.03
+    grip = to_world @ GRIP + gun_up * 0.055 - d * 0.02 + side * 0.04  # wrist: palm on the grip's right side, fingers running down it
     support = to_world @ GUARD - gun_up * 0.045 - side * 0.05
     if mag_drop is not None:
         support = to_world @ MAG - UP * (0.25 * mag_drop) - side * 0.05
@@ -147,12 +185,12 @@ def build_pose(arm, gun, rig, pitch, lean, weld, mag_drop=None):
     rig['pr'].location = bone_head(arm, 'upperarm_r') - UP * 0.4 + side * 0.35
     rig['pl'].location = bone_head(arm, 'upperarm_l') - UP * 0.5 - side * 0.3
     # fingers: right wraps round the grip toward the left, left cups the handguard from below
-    rig['fr'].location = grip + (d * 0.35 - side * 0.8 - gun_up * 0.35).normalized() * 0.1
+    rig['fr'].location = grip + (d * 0.3 - gun_up * 0.9 - side * 0.1).normalized() * 0.1
     rig['fl'].location = support + (d * 0.45 + side * 0.6 + gun_up * 0.55).normalized() * 0.1
     ik(arm, 'r', rig['tr'], rig['pr'], rig['fr'])
     ik(arm, 'l', rig['tl'], rig['pl'], rig['fl'])
-    curl_fingers(arm, 'r', 0.9)
-    curl_fingers(arm, 'l', 0.6)
+    curl_fingers(arm, 'r', GRIP_R)
+    curl_fingers(arm, 'l', WRAP_L)
     bpy.context.view_layer.update()
 
 
@@ -197,10 +235,7 @@ def render(path, cam_pos, target):
     bpy.ops.render.render(write_still=True)
 
 
-def main():
-    arm = setup()
-    gun = add_empty('Gun')
-    if PREVIEW:
+def load_preview_gun(gun):
         bpy.ops.import_scene.gltf(filepath=os.path.join(GAME, 'public', 'models', 'rifle.glb'))
         parts = [o for o in bpy.context.selected_objects if o.type == 'MESH']
         lo = min((o.matrix_world @ Vector(v)).x for o in parts for v in o.bound_box)
@@ -210,13 +245,82 @@ def main():
         for o in bpy.context.selected_objects:
             if o.parent is None:
                 o.parent = holder
-        holder.scale = (s, s, s)
+        holder.scale = (s, s * THICK, s * THICK)
         zc = sum((o.matrix_world @ Vector(v)).z for o in parts for v in o.bound_box) / (8 * len(parts))
         holder.location = (-lo * s, 0, 0)
         for o in parts:
             o.location.z -= zc  # centre the height on the barrel axis, as makeBotGun does in the game
         holder.rotation_euler = (-math.pi / 2, 0, 0)  # the model's up is Blender +Z; gun space (like three.js) has +Y up
         holder.parent = gun
+
+
+def make_clip(arm, gun, rig, name, seconds, fn):
+    """Solve the stance (spine, gun, IK) at every key, then replay the solved bone matrices as plain keyframes."""
+    global EXTRA
+    frames = list(range(0, int(seconds * 24) + 1, STEP))
+    bones = [b for b in UPPER_BONES + [f'{f}_0{k}_{t}' for f in FINGERS for k in (1, 2, 3) for t in 'lr'] if b in arm.pose.bones]
+    solved = []
+    for fr in frames:
+        pitch, mag, extra = fn(fr / frames[-1])
+        EXTRA = extra
+        build_pose(arm, gun, rig, pitch, 0.04, False, mag)
+        solved.append({b: arm.pose.bones[b].matrix.copy() for b in bones})
+    EXTRA = {}
+    reset(arm)
+    act = bpy.data.actions.new(name)
+    act.use_fake_user = True
+    arm.animation_data_create()
+    arm.animation_data.action = act
+    for fr, mats in zip(frames, solved):
+        for b in bones:
+            arm.pose.bones[b].matrix = mats[b]
+            bpy.context.view_layer.update()
+        for b in bones:
+            arm.pose.bones[b].keyframe_insert('rotation_quaternion', frame=fr + 1)
+    arm.animation_data.action = None
+    reset(arm)
+    return act
+
+
+def main_idle():
+    global POLE_R, BLADE, BUTT, GUARD
+    BLADE = 0.1
+    BUTT = (-0.085, 0.15, -0.04)  # pocket of the shoulder, in front of the joint, clear of the vest
+    GUARD = Vector((0.6286, 0.0838, 0))  # the rifle model's pt_support: middle of the handguard
+    POLE_R = -math.pi / 2  # idle stance: right elbow down and out, not winged up
+    arm = setup()
+    gun = add_empty('Gun')
+    if PREVIEW:
+        load_preview_gun(gun)
+    rig = {k: add_empty(k) for k in ('tr', 'tl', 'pr', 'pl', 'fr', 'fl')}
+    made = [make_clip(arm, gun, rig, name, secs, fn) for name, (secs, fn) in CLIPS.items()]
+    # where the rifle sits in the right hand (hand bone space, row-major): pasted into HAND_OFFSET in src/bots/rifleHold.ts
+    reset(arm)
+    build_pose(arm, gun, rig, IDLE_PITCH, 0.04, False, None)
+    local = arm.pose.bones['hand_r'].matrix.inverted() @ (arm.matrix_world.inverted() @ gun.matrix_world)
+    print('HAND_OFFSET', [round(local[r][c], 4) for r in range(4) for c in range(4)])
+    reset(arm)
+    if PREVIEW:
+        for fr in (1, 25):
+            arm.animation_data_create()
+            arm.animation_data.action = made[0]
+            bpy.context.scene.frame_set(fr)
+            render(os.path.join(PREVIEW, f'idle{fr}_side.png'), (2.6, -1.2, 1.4), (0, -0.3, 1.25))
+            render(os.path.join(PREVIEW, f'idle{fr}_front.png'), (-1.6, -2.4, 1.6), (0, -0.3, 1.3))
+            mid = (bone_head(arm, 'hand_r') + bone_head(arm, 'hand_l')) / 2
+            for tag, off in (('front', (0.0, -1.1, 0.15)), ('side', (1.1, 0.0, 0.15)), ('q34', (-0.8, -0.8, 0.3)), ('top', (0.0, -0.4, 1.0))):
+                render(os.path.join(PREVIEW, f'idle{fr}_hands_{tag}.png'), tuple(mid + Vector(off)), tuple(mid))
+    print('IDLE CLIPS', [a.name for a in made])
+    export(arm, made, 'bot_idle.glb')
+
+
+def main():
+    if IDLE:
+        return main_idle()
+    arm = setup()
+    gun = add_empty('Gun')
+    if PREVIEW:
+        load_preview_gun(gun)
     rig = {k: add_empty(k) for k in ('tr', 'tl', 'pr', 'pl', 'fr', 'fl')}
     made = []
     for name, (pitch, lean, weld) in POSES.items():
@@ -230,7 +334,7 @@ def main():
         export(arm, made)
 
 
-def export(arm, actions):
+def export(arm, actions, filename='bot_rifle.glb'):
     """Armature + the baked clips only (no mesh, skin or textures): the bones share names with cowboy.glb."""
     reset(arm)
     for o in list(bpy.context.scene.objects):
@@ -242,7 +346,7 @@ def export(arm, actions):
     bpy.ops.object.select_all(action='DESELECT')
     arm.select_set(True)
     bpy.context.view_layer.objects.active = arm
-    out = os.path.join(GAME, 'public', 'models', 'bot_rifle.glb')
+    out = os.path.join(GAME, 'public', 'models', filename)
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', use_selection=True, export_animations=True,
                               export_animation_mode='ACTIONS', export_force_sampling=False, export_skins=False,
                               export_morph=False, export_materials='NONE')

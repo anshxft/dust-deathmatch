@@ -235,8 +235,12 @@ const shells = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
 /** Put a covering on a (cloned) soldier. Call before the model's meshes are set up, so they get the same treatment. */
 export function wearMask(root: THREE.Object3D, kind: MaskKind): void {
   let body: THREE.SkinnedMesh | undefined
+  const bodies: THREE.SkinnedMesh[] = []
   root.traverse((o) => {
-    if ((o as THREE.SkinnedMesh).isSkinnedMesh) body ??= o as THREE.SkinnedMesh
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) {
+      body ??= o as THREE.SkinnedMesh
+      bodies.push(o as THREE.SkinnedMesh)
+    }
   })
   if (!body?.parent) return
   const { bones, boneInverses } = body.skeleton
@@ -244,9 +248,13 @@ export function wearMask(root: THREE.Object3D, kind: MaskKind): void {
   if (head < 0) return
   let shell = shells.get(body.geometry)
   if (!shell) {
+    // the soldier is one mesh per material (skin, helmet, vest, gloves, uniform) over shared vertices: the shell needs every triangle
+    const all = new THREE.BufferGeometry()
+    for (const [k, a] of Object.entries(body.geometry.attributes)) all.setAttribute(k, a)
+    all.setIndex(bodies.flatMap((m) => Array.from(m.geometry.index?.array ?? [])))
     const toHead = boneInverses[head].clone().multiply(body.bindMatrix)
     const neck = bones.findIndex((b) => /^neck/i.test(b.name))
-    shell = maskShell(body.geometry, toHead, [head, neck])
+    shell = maskShell(all, toHead, [head, neck])
     shells.set(body.geometry, shell)
   }
   const cloth = new THREE.SkinnedMesh(

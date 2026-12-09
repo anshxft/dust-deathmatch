@@ -18,7 +18,8 @@ import { damageMult, registerRefill } from '../game/effects'
 import { canTake, ITEM_NAMES, nearestItem, takeItem } from '../game/crateLoot'
 import { damageFor, gunDt, initGun, recoilAt, spreadFor, tickGun, type GunState } from './gun'
 import { applySpread, castShot, FX_LAYER, RENDER_LAYERS, VIEWMODEL_LAYER } from './hitscan'
-import { DEFAULT_GUNS, DRAW_SEC, grantGun, GRENADE_KINDS, GRENADE_SLOT, GUN_SLOT, GUNS, isEmptySlot, KNIFE_SLOT, restoreGuns, slotAfterDrop, wheelStep, type GunId } from './loadout'
+import { startingGuns } from '../game/loadoutPref'
+import { DRAW_SEC, grantGun, GRENADE_KINDS, GRENADE_SLOT, GUN_SLOT, GUNS, isEmptySlot, KNIFE_SLOT, restoreGuns, slotAfterDrop, wheelStep, type GunId } from './loadout'
 import { addDrop, nearestDrop, removeDrop } from '../game/droppedGuns'
 import { handOnLadder, LADDER_YAW } from '../map/ladder'
 import { mountScope, useScopeModels } from '../game/scopeMesh'
@@ -277,7 +278,7 @@ const RECOVER_RATE = 6
 export function Weapon({ player }: Props) {
   const { camera, scene } = useThree()
   const guns = useRef(allGuns())
-  const slotGuns = useRef<Array<GunId | null>>([...DEFAULT_GUNS])
+  const slotGuns = useRef<Array<GunId | null>>(startingGuns())
   const prevDrop = useRef(false)
   const prevUse = useRef(false)
   const knifeCd = useRef(0)
