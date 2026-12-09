@@ -6,6 +6,7 @@ import { useWorldReady } from '../game/worldReady'
 import { isIosBrowserTab, isTouchDevice } from '../input/touch'
 import { setEditingLayout } from '../input/touchLayout'
 import { GUNS, type GunId } from '../weapons/loadout'
+import { ChevronIcon } from './icons'
 
 const LEVELS = ['easy', 'normal', 'pro'] as const
 
@@ -189,44 +190,51 @@ export function LoadoutPanel() {
   )
 }
 
+/** One collapsible block of the Zama panel (native details: keyboard and screen reader friendly). */
+function Fold({ title, children, open = false }: { title: string; children: ReactNode; open?: boolean }) {
+  return (
+    <details open={open} className="group border-t border-white/10 py-1.5 first:border-t-0">
+      <summary className="flex cursor-pointer list-none items-center justify-between py-1 text-base font-semibold text-[#e7c38f] marker:hidden [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronIcon open={false} size={16} className="text-white/50 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="pb-1 text-base text-ink/75">{children}</div>
+    </details>
+  )
+}
+
 export function ZamaPanel() {
   return (
     <div className="text-base">
-      <h2 className="text-xl font-bold text-[#ffd208]">Sealed with Zama FHE</h2>
-      <p className="mt-1 text-ink/80">Crate contents and the bounty target are drawn on Sepolia with FHE randomness and stay encrypted while you play. Nobody can read them, not even the game server.</p>
-      <dl className="mt-3 space-y-2">
-        <div>
-          <dt className="font-semibold text-[#e7c38f]">Mystery crates</dt>
-          <dd className="text-ink/70">A crate's roll can be decrypted only once it is opened.</dd>
-        </div>
-        <div>
-          <dt className="font-semibold text-[#e7c38f]">Secret bounty</dt>
-          <dd className="text-ink/70">One player is marked each round. Revealed after the match.</dd>
-        </div>
-        <div>
-          <dt className="font-semibold text-[#e7c38f]">Vault coins</dt>
-          <dd className="text-ink/70">Only your own key can decrypt your balance.</dd>
-        </div>
-      </dl>
-      <h3 className="mt-4 font-semibold text-[#e7c38f]">Match crate odds</h3>
-      <dl className="mt-1 grid grid-cols-[1fr_auto] gap-y-0.5 tabular-nums">
-        {CRATE_ODDS.map(([tier, chance]) => (
-          <Fragment key={tier}>
-            <dt className="text-ink/80">{tier}</dt>
-            <dd>{chance}</dd>
-          </Fragment>
-        ))}
-      </dl>
-      <h3 className="mt-4 font-semibold text-[#e7c38f]">Check it yourself</h3>
-      <ul className="mt-1 space-y-1">
-        {CONTRACTS.map(([name, address]) => (
-          <li key={address}>
-            <a href={addressUrl(address)} target="_blank" rel="noopener noreferrer" className="text-[#ffd208] underline">
-              {name}
-            </a>
-          </li>
-        ))}
-      </ul>
+      <p className="text-ink/80">Rolls and the bounty are sealed with Zama FHE on Sepolia. Nobody can read them, not even the server.</p>
+      <div className="mt-2">
+        <Fold title="Crates" open>
+          A crate's roll can be decrypted only once it is opened.
+        </Fold>
+        <Fold title="Bounty">One player is marked each round, revealed after the match.</Fold>
+        <Fold title="Vault coins">Only your own key can decrypt your balance.</Fold>
+        <Fold title="Odds">
+          <dl className="grid grid-cols-[1fr_auto] gap-y-0.5 tabular-nums">
+            {CRATE_ODDS.map(([tier, chance]) => (
+              <Fragment key={tier}>
+                <dt>{tier}</dt>
+                <dd>{chance}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </Fold>
+        <Fold title="Contracts">
+          <ul className="space-y-1">
+            {CONTRACTS.map(([name, address]) => (
+              <li key={address}>
+                <a href={addressUrl(address)} target="_blank" rel="noopener noreferrer" className="text-[#ffd208] underline">
+                  {name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      </div>
     </div>
   )
 }

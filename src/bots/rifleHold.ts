@@ -153,27 +153,61 @@ export function reach(rig: ArmRig, target: THREE.Vector3, pole: THREE.Vector3): 
   aimSegment(rig.lower, rig.hand, target.clone().sub(elbow).normalize())
 }
 
-/** Turn the hand so its fingers (wrist → middle knuckle) point along `dir`. */
-function pointFingers(rig: ArmRig, dir: THREE.Vector3): void {
-  if (rig.finger) aimSegment(rig.hand, rig.finger, dir)
-}
-
 const pu = new THREE.Vector3()
 const pw = new THREE.Vector3()
 const pn = new THREE.Vector3()
 const pm = new THREE.Vector3()
-/** Turn a hand so its fingers (wrist to middle knuckle) run along `fingers` and its palm faces `palm`. */
-function orientHand(rig: ArmRig, fingers: THREE.Vector3, palm: THREE.Vector3): void {
-  if (!rig.finger || !rig.index || !rig.pinky) return
-  aimSegment(rig.hand, rig.finger, fingers)
+const pl = new THREE.Vector3()
+/** Wrist limits: how far the hand may bend off the forearm's line, and how much of the palm roll the hand bone itself takes (the forearm bone takes the rest). */
+const WRIST_BEND = 0.35 // 20 degrees
+const WRIST_TWIST = 0.52 // 30 degrees
+
+/** The palm's outward normal in world space (from the hand's own bones: wrist to middle knuckle x index to pinky knuckle). */
+export function palmNormal(rig: ArmRig, out = new THREE.Vector3()): THREE.Vector3 {
+  if (!rig.finger || !rig.index || !rig.pinky) return out.set(0, -1, 0)
   rig.hand.getWorldPosition(pm)
   rig.finger.getWorldPosition(pu).sub(pm).normalize()
   rig.index.getWorldPosition(pw).sub(rig.pinky.getWorldPosition(pn)).normalize()
-  const now = new THREE.Vector3().crossVectors(pu, pw).multiplyScalar(rig.palmSign)
-  const want = palm.clone().addScaledVector(fingers, -palm.dot(fingers)).normalize()
-  now.addScaledVector(fingers, -now.dot(fingers)).normalize()
-  const angle = Math.atan2(new THREE.Vector3().crossVectors(now, want).dot(fingers), now.dot(want))
-  turnWorld(rig.hand, qd.setFromAxisAngle(fingers, angle))
+  return out.crossVectors(pu, pw).multiplyScalar(rig.palmSign).normalize()
+}
+
+/** The signed angle that turns `from` onto `to` about `axis` (all unit, both first flattened onto the plane of `axis`). */
+function rollBetween(from: THREE.Vector3, to: THREE.Vector3, axis: THREE.Vector3): number {
+  const a = from.clone().addScaledVector(axis, -from.dot(axis)).normalize()
+  const b = to.clone().addScaledVector(axis, -to.dot(axis)).normalize()
+  return Math.atan2(new THREE.Vector3().crossVectors(a, b).dot(axis), a.dot(b))
+}
+
+/** Debug read-out: wrist bend (deg, capped at the limit), palm-to-target error (deg), and how much of the left arm's length the foregrip needs (1 = fully stretched). */
+export const holdStats = { bendR: 0, bendL: 0, palmR: 0, palmL: 0, reachL: 0 }
+/**
+ * Turn a hand so its fingers (wrist to middle knuckle) run along `fingers` and its palm faces `palm`, within the wrist's limits:
+ * the fingers stay within WRIST_BEND of the forearm's line, and the palm roll is shared between the forearm bone and the hand
+ * bone (hand at most WRIST_TWIST of it) so the wrist never pinches or flips.
+ */
+function orientHand(rig: ArmRig, fingers: THREE.Vector3, palm: THREE.Vector3, key: 'R' | 'L'): void {
+  if (!rig.finger || !rig.index || !rig.pinky) return
+  rig.lower.getWorldPosition(pl)
+  rig.hand.getWorldPosition(pm)
+  const line = pm.clone().sub(pl).normalize()
+  let dir = fingers.clone().normalize()
+  const bend = line.angleTo(dir)
+  if (bend > WRIST_BEND) {
+    const axis = new THREE.Vector3().crossVectors(line, dir).normalize()
+    dir = line.clone().applyAxisAngle(axis, WRIST_BEND)
+  }
+  aimSegment(rig.hand, rig.finger, dir)
+  let roll = rollBetween(palmNormal(rig), palm, dir)
+  const handShare = THREE.MathUtils.clamp(roll * 0.4, -WRIST_TWIST, WRIST_TWIST)
+  const forearmShare = roll - handShare
+  if (Math.abs(forearmShare) > 1e-3) {
+    turnWorld(rig.lower, qd.setFromAxisAngle(line, forearmShare))
+    aimSegment(rig.hand, rig.finger, dir)
+    roll = rollBetween(palmNormal(rig), palm, dir)
+  }
+  turnWorld(rig.hand, qd.setFromAxisAngle(dir, roll))
+  holdStats['bend' + key as 'bendR'] = bend * 57.2958
+  holdStats['palm' + key as 'palmR'] = palmNormal(rig).angleTo(palm.clone().addScaledVector(dir, -palm.dot(dir)).normalize()) * 57.2958
 }
 
 /** Debug view: when `on`, holdGun records every attachment point and IK target (world space) for LobbyHero to draw. */
@@ -240,9 +274,9 @@ export function holdGun(
     p.leftHandIK = support
   }
   reach(right, grip, right.upper.getWorldPosition(new THREE.Vector3()).addScaledVector(UP, -0.4).addScaledVector(side, 0.35))
-  pointFingers(right, d.clone().multiplyScalar(0.4).addScaledVector(gunUp, -0.7).addScaledVector(side, -0.5).normalize())
+  orientHand(right, d.clone().addScaledVector(side, -0.25).addScaledVector(gunUp, -0.25).normalize(), side.clone().negate().addScaledVector(d, 0.3).normalize(), 'R')
   reach(left, support, left.upper.getWorldPosition(new THREE.Vector3()).addScaledVector(UP, -0.5).addScaledVector(side, -0.3))
-  pointFingers(left, d.clone().multiplyScalar(0.6).addScaledVector(side, 0.6).addScaledVector(gunUp, 0.2).normalize())
+  orientHand(left, d.clone().multiplyScalar(0.75).addScaledVector(side, 0.45).addScaledVector(gunUp, 0.1).normalize(), gunUp, 'L')
 }
 
 /**
@@ -254,11 +288,15 @@ export function holdGun(
 const handWorld = new THREE.Matrix4()
 
 /** Where the rifle sits in the right hand's bone space, solved in Blender (scripts/blender/rifle_anims.py --idle prints it); row-major. */
-const HAND_OFFSET = [0.841, 0.2234, 0.5106, -0.3545, 0.3117, -0.9347, -0.1046, -0.0095, 0.4544, 0.2471, -0.8566, -0.1599, 0, 0, 0, 1]
+const HAND_OFFSET = [0.3015, 0.771, 0.5842, -0.1532, 0.9418, -0.2097, -0.2088, -0.2778, -0.0387, 0.6133, -0.7885, 0.0031, 0, 0, 0, 1]
 export const handOffset = (): THREE.Matrix4 => new THREE.Matrix4().set(...(HAND_OFFSET as Parameters<THREE.Matrix4['set']>))
 
 /** Display hold: the left hand sits a little nearer the body than the bots' foregrip, so the elbow stays bent. */
-const FOREGRIP_EASE = 1
+/** Display hold: how far in front of the model's own support point (it sits at the magazine well) the left palm goes, per gun, in metres along the barrel: under the handguard. */
+/** The left palm never asks for more than this share of the arm's length. */
+const ARM_REACH = 0.93
+const DEFAULT_SHIFT = new THREE.Vector3(0.02, 0, 0)
+const SUPPORT_SHIFT: Partial<Record<BotGunKind, THREE.Vector3>> = {}
 /** The rifle's pt_grip in gun space (butt origin, THICK and SIZE applied): where scripts/blender/rifle_anims.py puts the right palm. */
 const RIFLE_GRIP = new THREE.Vector3(0.3885, 0.0533, 0)
 const shift = new THREE.Matrix4()
@@ -283,18 +321,32 @@ export function holdInHand(g: BotGun, right: ArmRig, left: ArmRig, offset: THREE
   const d = new THREE.Vector3().setFromMatrixColumn(handWorld, 0)
   const gunUp = new THREE.Vector3().setFromMatrixColumn(handWorld, 1)
   const side = new THREE.Vector3().setFromMatrixColumn(handWorld, 2)
-  const support = g.support.clone().setX(g.support.x * FOREGRIP_EASE).applyMatrix4(handWorld).addScaledVector(gunUp, -0.075).addScaledVector(side, -0.07)
+  // left hand under the handguard, palm up, wrist straight: the wrist sits a hand's length back along the way the fingers run
+  const leftDir = d.clone().multiplyScalar(0.75).addScaledVector(side, 0.45).addScaledVector(gunUp, 0.1).normalize()
+  const support = g.support.clone().add(SUPPORT_SHIFT[g.kind] ?? DEFAULT_SHIFT).applyMatrix4(handWorld).addScaledVector(gunUp, -0.04).addScaledVector(leftDir, -0.085)
   const out = left.upper.getWorldPosition(new THREE.Vector3()).sub(right.upper.getWorldPosition(new THREE.Vector3())).setY(0).normalize()
-  reach(left, support, left.upper.getWorldPosition(new THREE.Vector3()).addScaledVector(UP, -0.5).addScaledVector(out, 0.3))
-  // left hand cups the handguard from below: palm up against it, fingers reaching across and curling up the far side
-  orientHand(left, side.clone().multiplyScalar(0.9).addScaledVector(d, 0.25).normalize(), gunUp)
+  // the arm only reaches so far: on a long gun the palm slides back along the handguard until the elbow keeps a bend
+  const shoulder = left.upper.getWorldPosition(new THREE.Vector3())
+  const armLen = shoulder.distanceTo(left.lower.getWorldPosition(new THREE.Vector3())) + left.lower.getWorldPosition(new THREE.Vector3()).distanceTo(left.hand.getWorldPosition(new THREE.Vector3()))
+  for (let i = 0; i < 3; i++) {
+    const over = shoulder.distanceTo(support) - ARM_REACH * armLen
+    if (over > 0) support.addScaledVector(d, -over)
+  }
+  reach(left, support, shoulder.clone().addScaledVector(UP, -0.5).addScaledVector(out, 0.1))
+  holdStats.reachL = shoulder.distanceTo(support) / armLen
+  orientHand(left, leftDir, gunUp, 'L')
+  // right hand round the back of the pistol grip: palm toward the grip, fingers running forward and curling round it, wrist in line
+  const rightDir = d.clone().addScaledVector(side, -0.25).addScaledVector(gunUp, -0.25).normalize()
+  orientHand(right, rightDir, side.clone().negate().addScaledVector(d, 0.3).normalize(), 'R')
   if (holdDebug.on) {
     const p = holdDebug.pts
     p.stock = L.stock.clone().applyMatrix4(handWorld)
     p.grip = g.grip.clone().applyMatrix4(handWorld)
-    p.foregrip = g.support.clone().applyMatrix4(handWorld)
+    p.foregrip = g.support.clone().add(SUPPORT_SHIFT[g.kind] ?? DEFAULT_SHIFT).applyMatrix4(handWorld)
     p.muzzle = new THREE.Vector3(L.len, 0, 0).applyMatrix4(handWorld)
     p.rightHandIK = right.hand.getWorldPosition(new THREE.Vector3())
     p.leftHandIK = support
+    p.rightPalm = right.hand.getWorldPosition(new THREE.Vector3()).addScaledVector(palmNormal(right), 0.12)
+    p.leftPalm = left.hand.getWorldPosition(new THREE.Vector3()).addScaledVector(palmNormal(left), 0.12)
   }
 }

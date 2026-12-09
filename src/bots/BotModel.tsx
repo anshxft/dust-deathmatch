@@ -79,6 +79,8 @@ const EXTRA_MIN_SEC = 8
 const EXTRA_SPREAD_SEC = 7
 const EXTRA_FADE_SEC = 0.3
 const LOWER_CLIPS = ['idle', 'shoot', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk']
+/** Multiplied into the cloth colour maps: greyer and warmer, like dust on old fabric. */
+const WORN_TINT = new THREE.Color('#bdb5a2')
 const noRay = () => {}
 
 // off-screen bots are not drawn (their skinned meshes can't be culled by three itself); belt and vest only up close
@@ -120,6 +122,11 @@ export function BotModel({ look, color, mask, gun, display = false }: { look: Re
           c.normalMap = c.roughnessMap = c.metalnessMap = null
           c.roughness = 0.9
           c.metalness = 0
+        }
+        // worn, dusty cloth: less saturated and a little darker than the clean generated textures, no sheen
+        if (c.name === 'uniform' || c.name === 'vest' || c.name === 'helmet') {
+          c.color.multiply(WORN_TINT)
+          c.roughness = Math.max(c.roughness, 0.95)
         }
         mats.push(c)
         return c

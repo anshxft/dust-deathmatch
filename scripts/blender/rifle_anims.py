@@ -176,7 +176,7 @@ def build_pose(arm, gun, rig, pitch, lean, weld, mag_drop=None):
     d, gun_up, side = place_gun(arm, gun, pitch)
     to_world = gun.matrix_world
     # wrists: right just behind the pistol grip, left under the handguard on the near (left) side
-    grip = to_world @ GRIP + gun_up * 0.055 - d * 0.02 + side * 0.04  # wrist: palm on the grip's right side, fingers running down it
+    grip = to_world @ GRIP - d * 0.075 + side * 0.03  # wrist: just behind the pistol grip, in line with the forearm; fingers run forward and curl round it
     support = to_world @ GUARD - gun_up * 0.045 - side * 0.05
     if mag_drop is not None:
         support = to_world @ MAG - UP * (0.25 * mag_drop) - side * 0.05
@@ -185,7 +185,7 @@ def build_pose(arm, gun, rig, pitch, lean, weld, mag_drop=None):
     rig['pr'].location = bone_head(arm, 'upperarm_r') - UP * 0.4 + side * 0.35
     rig['pl'].location = bone_head(arm, 'upperarm_l') - UP * 0.5 - side * 0.3
     # fingers: right wraps round the grip toward the left, left cups the handguard from below
-    rig['fr'].location = grip + (d * 0.3 - gun_up * 0.9 - side * 0.1).normalized() * 0.1
+    rig['fr'].location = grip + (d * 0.9 - side * 0.2 - gun_up * 0.2).normalized() * 0.1
     rig['fl'].location = support + (d * 0.45 + side * 0.6 + gun_up * 0.55).normalized() * 0.1
     ik(arm, 'r', rig['tr'], rig['pr'], rig['fr'])
     ik(arm, 'l', rig['tl'], rig['pl'], rig['fl'])
@@ -284,7 +284,7 @@ def make_clip(arm, gun, rig, name, seconds, fn):
 
 def main_idle():
     global POLE_R, BLADE, BUTT, GUARD
-    BLADE = 0.1
+    BLADE = 0.9
     BUTT = (-0.085, 0.15, -0.04)  # pocket of the shoulder, in front of the joint, clear of the vest
     GUARD = Vector((0.6286, 0.0838, 0))  # the rifle model's pt_support: middle of the handguard
     POLE_R = -math.pi / 2  # idle stance: right elbow down and out, not winged up

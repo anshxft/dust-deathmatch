@@ -162,8 +162,8 @@ export default function App() {
         <MatchClock />
         <SpatialAudio />
         <Crates player={player} />
-        <Pickups player={player} />
-        <GroundGuns />
+        {!inLobby && <Pickups player={player} />}
+        {!inLobby && <GroundGuns />}
         <WorldWarmup />
       </Suspense>
     </Canvas>

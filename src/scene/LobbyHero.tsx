@@ -3,7 +3,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { Environment, Sparkles, useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { BotModel, type BotLook } from '../bots/BotModel'
-import { botGunUrl, holdDebug } from '../bots/rifleHold'
+import { botGunUrl, holdDebug, holdStats } from '../bots/rifleHold'
 import { PRIMARIES, usePref } from '../game/loadoutPref'
 import { useWorldReady } from '../game/worldReady'
 import { SUN_DIR } from './fogChunks'
@@ -19,9 +19,9 @@ const CHECK_SEC = 2.4
 /** Only guns with a magazine get the check; the left hand stays on a shotgun or lever action. */
 const MAG_GUNS = new Set(['rifle', 'm4', 'smg', 'tommy', 'lmg'])
 /** Stage numbers (m): camera at chest height, a touch low, standing back so head to boots fills ~70% of the screen. */
-const CAM_Y = 0.93
-const TARGET_Y = 0.86
-const CAM_Z = 4.9
+const CAM_Y = 1.15
+const TARGET_Y = 0.92
+const CAM_Z = 4.1
 /** Shifts the soldier a little left of the screen's middle. */
 const CAM_X = 0.3
 const PARALLAX_X = 0.25
@@ -47,10 +47,11 @@ const yawOverride = () => {
   return y === null ? null : (Number(y) * Math.PI) / 180
 }
 /** ?cam=hands (with ?hold): the camera moves in on the chest so the hands and the gun can be reviewed up close. */
-const handsCam = () => DEBUG && new URLSearchParams(window.location.search).get('cam') === 'hands'
+const handsCam = () => (DEBUG ? new URLSearchParams(window.location.search).get('cam') : null)
 holdDebug.on = DEBUG
+if (DEBUG) (window as unknown as { holdStats: typeof holdStats }).holdStats = holdStats
 
-const MARK_COLORS: Record<string, string> = { stock: '#ff3030', grip: '#30ff60', foregrip: '#3090ff', muzzle: '#ffe030', rightHandIK: '#ff30ff', leftHandIK: '#30ffff' }
+const MARK_COLORS: Record<string, string> = { stock: '#ff3030', grip: '#30ff60', foregrip: '#3090ff', muzzle: '#ffe030', rightHandIK: '#ff30ff', leftHandIK: '#30ffff', rightPalm: '#ffffff', leftPalm: '#ff8000' }
 
 /** Small coloured balls on every attachment point and IK target (only with ?hold). */
 function DebugMarks() {
@@ -134,9 +135,18 @@ function Stage() {
     const o = orbit.current
     if (!o.active) o.yaw *= Math.exp(-ORBIT_RETURN * dt) // smooth return
     const k = Math.min(1, dt * 3)
-    if (handsCam()) {
-      camera.position.set(-0.2, 1.45, 2.0)
-      camera.lookAt(-0.2, 1.4, 0)
+    const cam = handsCam()
+    if (cam) {
+      // close-ups of the hands: front, from above, or from the soldier's left
+      const follow = cam === 'lh' ? holdDebug.pts.leftHandIK : cam === 'rh' ? holdDebug.pts.rightHandIK : null
+      if (follow) {
+        // right on one hand: 0.45 m out in front of the soldier, a little above
+        camera.position.set(follow.x + 0.1, follow.y + 0.2, follow.z + 0.45)
+        camera.lookAt(follow)
+      } else if (cam === 'top') camera.position.set(-0.2, 2.5, 0.35)
+      else if (cam === 'left') camera.position.set(1.7, 1.45, 0.6)
+      else camera.position.set(-0.2, 1.45, 2.0)
+      if (!follow) camera.lookAt(-0.2, cam === 'top' ? 1.3 : 1.4, 0)
     } else {
       camera.position.x += (CAM_X + mouse.current.x * PARALLAX_X - camera.position.x) * k
       camera.position.y += (CAM_Y - mouse.current.y * PARALLAX_Y - camera.position.y) * k
@@ -199,7 +209,7 @@ export function LobbyHero() {
   if (!ready) return null
   return (
     <div className="pointer-events-none absolute inset-0 animate-[lobby-drift_1.2s_ease-out_both]" aria-hidden="true">
-      <Canvas shadows dpr={[1, 1.5]} gl={{ toneMapping: THREE.CustomToneMapping }} camera={{ fov: 30, position: [CAM_X, CAM_Y, CAM_Z], near: 0.1, far: 40 }}>
+      <Canvas shadows dpr={[1, 1.5]} gl={{ toneMapping: THREE.CustomToneMapping }} camera={{ fov: 36, position: [CAM_X, CAM_Y, CAM_Z], near: 0.1, far: 40 }}>
         <Suspense fallback={null}>
           <Stage />
         </Suspense>

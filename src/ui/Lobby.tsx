@@ -59,7 +59,7 @@ function TopBar({ tab, onTab, onSettings }: { tab: Tab | null; onTab: (t: Tab | 
       </div>
       <nav className="flex items-stretch gap-0.5" aria-label="Menu">
         {TABS.map(({ id, label }) =>
-          id === 'play' ? (
+          id === 'play' && (tab === null || tab === 'play') ? (
             <button
               key={id}
               type="button"
@@ -130,7 +130,7 @@ export function Lobby({ onStart, onSettings, hint }: { onStart: () => void; onSe
     <div {...uiSound} className="absolute inset-0 overflow-hidden font-ui text-ink [scrollbar-color:#ffffff33_transparent] [scrollbar-width:thin]">
       <LobbyHero />
       <TopBar tab={tab} onTab={setTab} onSettings={onSettings} />
-      <div className="absolute inset-x-0 bottom-0 top-11 grid grid-rows-[minmax(0,1fr)] gap-3 p-3 md:grid-cols-[minmax(220px,280px)_1fr_minmax(260px,340px)] lg:p-5">
+      <div className="absolute inset-x-0 bottom-0 top-11 grid grid-rows-[minmax(0,1fr)] gap-3 p-3 md:grid-cols-[minmax(220px,280px)_1fr_minmax(240px,300px)] lg:p-5">
         <div className="hidden md:contents">
           <LeftCards onOpenLoadout={() => setTab('loadout')} />
         </div>
