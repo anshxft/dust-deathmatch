@@ -61,7 +61,7 @@ export const GUN_MODELS: Record<GunId | 'knife', { url: string; len: number; bac
   m4: { url: '/models/m4.glb', len: 0.82, back: 0.13 },
   lever: { url: '/models/lever.glb', len: 0.96, back: 0.16 },
   tommy: { url: '/models/tommy.glb', len: 0.76, back: 0.12 },
-  lmg: { url: '/models/lmg.glb', len: 1.02, back: 0.16 },
+  lmg: { url: '/models/lmg.glb', len: 0.9, back: 0.02 },
   mauser: { url: '/models/mauser.glb', len: 0.3, back: 0 },
 }
 type ModelKey = keyof typeof GUN_MODELS

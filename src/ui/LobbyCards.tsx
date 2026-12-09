@@ -75,7 +75,7 @@ function FeaturedWeapon({ onOpen }: { onOpen: () => void }) {
 /** What changed in the game lately (taken from the project's own change log). */
 const NEWS: Array<[title: string, body: string]> = [
   ['Masked bandits', 'Bots now wear bandanas, balaclavas, skull masks, shemaghs and gas masks.'],
-  ['One soldier model', 'Every bot and the lobby soldier use the same detailed model.'],
+  ['Better grip', 'Bots carry their guns with real hands and wrists that stay straight.'],
   ['Vault v2 on Sepolia', 'Daily streak coins and vault crates, sealed with Zama FHE.'],
 ]
 
