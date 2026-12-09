@@ -102,15 +102,19 @@ def leather():
 
 
 def boot():
-    """Boots: black-brown leather, creased, scuffed pale at the toe and heel, polished where it rubs."""
-    g = fbm(71, 140, 3)
-    crease = fbm(72, 12, 3)
-    scuff = cover(fbm(73, 16, 4), 0.22, 0.03)
-    dust = cover(fbm(74, 5, 3), 0.3, 0.1)
-    a = paint([('#4d3a2b', scuff * 0.75), ('#7a6548', dust * 0.35)], '#231a14') * (0.82 + 0.3 * g[..., None])
-    h = 0.55 * g + 0.45 * np.abs(crease - 0.5) * 2
-    r = 0.55 - 0.25 * (1 - scuff) * (1 - crease) + 0.25 * scuff
-    return pack(a, normal_from(h, 6.0), r, 'boot', 1024)
+    """Boots: near-black leather with a fine pebble grain, soft creases, a stitched seam every 128 px and only a light
+    dust haze (no mud blotches). Laces and the sole edge depend on the model's UV layout, which is a flat tile here."""
+    g = fbm(71, 220, 3)
+    crease = fbm(72, 10, 3)
+    dust = cover(fbm(74, 6, 3), 0.25, 0.12)
+    y, x = np.mgrid[0:SIZE, 0:SIZE].astype(np.float64)
+    seam = np.exp(-(((y % 128) - 64) / 1.6) ** 2)  # thin horizontal groove
+    stitch = seam * (0.5 + 0.5 * np.sin(x * 0.9)) # dashes along it
+    a = paint([('#4a3b2c', dust * 0.18)], '#17110d') * (0.9 + 0.2 * g[..., None])
+    a = a * (1 - 0.35 * seam[..., None]) + 0.12 * stitch[..., None] * np.array([0.9, 0.8, 0.6])
+    h = 0.5 * g + 0.35 * np.abs(crease - 0.5) * 2 - 0.5 * seam + 0.2 * stitch
+    r = 0.42 + 0.15 * (1 - g) + 0.2 * dust
+    return pack(a, normal_from(h, 5.0), r, 'boot', 1024)
 
 
 def build():

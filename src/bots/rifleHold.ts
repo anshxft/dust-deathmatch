@@ -288,7 +288,7 @@ export function holdGun(
 const handWorld = new THREE.Matrix4()
 
 /** Where the rifle sits in the right hand's bone space, solved in Blender (scripts/blender/rifle_anims.py --idle prints it); row-major. */
-const HAND_OFFSET = [0.3015, 0.771, 0.5842, -0.1532, 0.9418, -0.2097, -0.2088, -0.2778, -0.0387, 0.6133, -0.7885, 0.0031, 0, 0, 0, 1]
+const HAND_OFFSET = [0.3009, 0.7682, 0.5835, -0.1528, 0.9483, -0.2113, -0.2106, -0.2798, -0.038, 0.6112, -0.7845, 0.0028, 0, 0, 0, 1]
 export const handOffset = (): THREE.Matrix4 => new THREE.Matrix4().set(...(HAND_OFFSET as Parameters<THREE.Matrix4['set']>))
 
 /** Display hold: the left hand sits a little nearer the body than the bots' foregrip, so the elbow stays bent. */

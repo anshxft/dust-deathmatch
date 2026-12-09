@@ -34,6 +34,14 @@ MAG = Vector((0.34, -0.16, 0))
 UPPER_BONES = ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r',
                'lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r']
 FINGERS = ['index', 'middle', 'ring', 'pinky', 'thumb']
+LOWER_BONES = ['pelvis', 'thigh_l', 'calf_l', 'foot_l', 'ball_l', 'thigh_r', 'calf_r', 'foot_r', 'ball_r']
+LEGS = False  # idle clips only: pose the legs too (shooting stance); the older bot_rifle.glb clips leave them to the locomotion clips
+PELVIS_YAW = 0.0  # hips turned toward the soldier's right with the shoulders (rad)
+HEAD_TURN = (0.22, 0.0)  # neck / head turn toward the gun (rad)
+HEAD_TILT = 0.0  # head rolled toward the stock (rad)
+STANCE_DROP = 0.07  # hips sink so the knees bend (m)
+# shooting stance, world metres, the soldier faces -Y and its left is +X: left foot forward, right foot back, toes ~35-45 degrees to the right
+FOOT = {'l': ((0.15, -0.17, 0.105), (-0.574, -0.819)), 'r': ((-0.17, 0.16, 0.105), (-0.707, -0.707))}
 BLADE = 0.32  # torso yaw away from the gun (rad)
 BUTT = (-0.05, 0.06, -0.03)  # stock in the shoulder: (towards the right side, forward, up) from the shoulder joint, m
 TRIGGER_CURL = 0.9  # right index finger curl (rad): small = finger laid along the trigger
@@ -105,6 +113,25 @@ def bone_head(arm, name):
     return arm.matrix_world @ arm.pose.bones[name].head
 
 
+def pose_legs(arm, rig):
+    """Hips sink and turn with the shoulders; both feet are IK-planted on the ground in the stance, so a sway moves the weight, not the feet."""
+    x = EXTRA or {}
+    rot_world(arm, 'pelvis', UP, -PELVIS_YAW)
+    pb = arm.pose.bones['pelvis']
+    shift = Vector((x.get('sway', 0) * 0.025, -0.03 + x.get('breath', 0) * 0.004, -STANCE_DROP))  # weight on the front foot, rocking a little
+    pb.matrix = arm.matrix_world.inverted() @ (Matrix.Translation(shift) @ (arm.matrix_world @ pb.matrix))
+    bpy.context.view_layer.update()
+    for t in 'lr':
+        ankle, toe = FOOT[t]
+        rig[t + 'a'].location = ankle
+        rig[t + 't'].location = (ankle[0] + toe[0] * 0.14, ankle[1] + toe[1] * 0.14, 0.015)
+        rig[t + 'k'].location = (ankle[0] + (0.05 if t == 'l' else -0.05), -0.9, 0.55)
+        c = arm.pose.bones[f'calf_{t}'].constraints.new('IK')
+        c.target, c.pole_target, c.pole_angle, c.chain_count = rig[t + 'a'], rig[t + 'k'], 0, 2
+        tr = arm.pose.bones[f'foot_{t}'].constraints.new('DAMPED_TRACK')
+        tr.target = rig[t + 't']
+
+
 def pose_body(arm, lean, pitch, weld):
     # blade the torso: right shoulder back behind the stock, a little forward lean into the recoil
     for b, share in (('spine_01', 0.3), ('spine_02', 0.35), ('spine_03', 0.35)):
@@ -113,7 +140,9 @@ def pose_body(arm, lean, pitch, weld):
     # the chest follows part of the gun's pitch
     rot_world(arm, 'spine_03', RIGHT, pitch * 0.35)
     # head down and over onto the stock (cheek weld), eyes back along the barrel
-    rot_world(arm, 'neck_01', UP, 0.22)
+    rot_world(arm, 'neck_01', UP, HEAD_TURN[0])
+    rot_world(arm, 'Head', UP, HEAD_TURN[1])
+    rot_world(arm, 'Head', FWD, HEAD_TILT)
     if weld:
         rot_world(arm, 'Head', RIGHT, -0.2 + pitch * 0.4)
         rot_world(arm, 'Head', FWD, 0.15)
@@ -172,6 +201,8 @@ def curl_fingers(arm, side_tag, preset):
 
 def build_pose(arm, gun, rig, pitch, lean, weld, mag_drop=None):
     reset(arm)
+    if LEGS:
+        pose_legs(arm, rig)
     pose_body(arm, lean, pitch, weld)
     d, gun_up, side = place_gun(arm, gun, pitch)
     to_world = gun.matrix_world
@@ -258,7 +289,7 @@ def make_clip(arm, gun, rig, name, seconds, fn):
     """Solve the stance (spine, gun, IK) at every key, then replay the solved bone matrices as plain keyframes."""
     global EXTRA
     frames = list(range(0, int(seconds * 24) + 1, STEP))
-    bones = [b for b in UPPER_BONES + [f'{f}_0{k}_{t}' for f in FINGERS for k in (1, 2, 3) for t in 'lr'] if b in arm.pose.bones]
+    bones = [b for b in UPPER_BONES + (LOWER_BONES if LEGS else []) + [f'{f}_0{k}_{t}' for f in FINGERS for k in (1, 2, 3) for t in 'lr'] if b in arm.pose.bones]
     solved = []
     for fr in frames:
         pitch, mag, extra = fn(fr / frames[-1])
@@ -277,14 +308,19 @@ def make_clip(arm, gun, rig, name, seconds, fn):
             bpy.context.view_layer.update()
         for b in bones:
             arm.pose.bones[b].keyframe_insert('rotation_quaternion', frame=fr + 1)
+        if LEGS:
+            arm.pose.bones['pelvis'].keyframe_insert('location', frame=fr + 1)
     arm.animation_data.action = None
     reset(arm)
     return act
 
 
 def main_idle():
-    global POLE_R, BLADE, BUTT, GUARD
-    BLADE = 0.9
+    global POLE_R, BLADE, BUTT, GUARD, LEGS, PELVIS_YAW, HEAD_TURN, HEAD_TILT
+    LEGS = True
+    PELVIS_YAW = 0.25  # hips and shoulders together turn about 40 degrees from the gun line
+    BLADE = 0.45
+    HEAD_TURN, HEAD_TILT = (0.4, 0.2), 0.12  # looks along the gun, cheek toward the stock
     BUTT = (-0.085, 0.15, -0.04)  # pocket of the shoulder, in front of the joint, clear of the vest
     GUARD = Vector((0.6286, 0.0838, 0))  # the rifle model's pt_support: middle of the handguard
     POLE_R = -math.pi / 2  # idle stance: right elbow down and out, not winged up
@@ -292,7 +328,7 @@ def main_idle():
     gun = add_empty('Gun')
     if PREVIEW:
         load_preview_gun(gun)
-    rig = {k: add_empty(k) for k in ('tr', 'tl', 'pr', 'pl', 'fr', 'fl')}
+    rig = {k: add_empty(k) for k in ('tr', 'tl', 'pr', 'pl', 'fr', 'fl', 'la', 'ra', 'lt', 'rt', 'lk', 'rk')}
     made = [make_clip(arm, gun, rig, name, secs, fn) for name, (secs, fn) in CLIPS.items()]
     # where the rifle sits in the right hand (hand bone space, row-major): pasted into HAND_OFFSET in src/bots/rifleHold.ts
     reset(arm)

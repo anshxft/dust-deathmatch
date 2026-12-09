@@ -78,7 +78,7 @@ const EXTRAS = ['rifleLook', 'rifleAdjust', 'rifleCheck']
 const EXTRA_MIN_SEC = 8
 const EXTRA_SPREAD_SEC = 7
 const EXTRA_FADE_SEC = 0.3
-const LOWER_CLIPS = ['idle', 'shoot', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk']
+const LOWER_CLIPS = ['rifleIdle', 'idle', 'shoot', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk']
 /** Multiplied into the cloth colour maps: greyer and warmer, like dust on old fabric. */
 const WORN_TINT = new THREE.Color('#bdb5a2')
 const noRay = () => {}
@@ -212,7 +212,8 @@ export function BotModel({ look, color, mask, gun, display = false }: { look: Re
         ? l.crouch && actions.crouchWalk ? 'crouchWalk' : l.anim === 'run' && l.speed > 4.3 && actions.sprint ? 'sprint' : l.anim
         : l.crouch && actions.crouchIdle ? 'crouchIdle' : l.anim === 'shoot' ? 'shoot' : 'idle'
       // legs from the locomotion clip; chest, head and arms always from a rifle stance (the base clips hold a pistol)
-      add(`${legs}Lower`, 1)
+      // the lobby soldier stands in the authored shooting stance (hips, legs and feet from the idle clip), bots use the locomotion legs
+      add(display ? 'rifleIdleLower' : `${legs}Lower`, 1)
       if (display) {
         // a real idle clip, with an extra laid over it now and then
         let ew = 0
