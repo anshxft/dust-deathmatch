@@ -123,7 +123,7 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
       </div>
       <Segment label="Bot skill" options={BOT_LEVELS} value={lobby.level} onPick={(v) => setLobby({ level: v })} />
       <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setLobby({ bots: v })} />
-      <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 border-t border-white/10 bg-[#0b0d10]/95 p-3">
+      <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 border-t border-white/10 bg-[#0b0d10] p-3 shadow-[0_-10px_16px_-6px_rgba(0,0,0,0.7)]">
         <button type="button" onClick={() => loadPickedMap() || onStart()} disabled={!worldReady} className="btn-primary w-full py-3 text-2xl tracking-[0.2em]">
           {!worldReady ? 'Loading' : picked !== MAP ? `Load ${MAPS[picked].name}` : 'Start match'}
         </button>
