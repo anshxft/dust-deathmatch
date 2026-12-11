@@ -1,14 +1,13 @@
 import { Fragment, type ReactNode } from 'react'
 import { addressUrl } from '../chain/api'
-import { BOT_COUNTS, lobbyFrom, MODES, type ModeId } from '../game/lobbyConfig'
+import { setLobby, useLobby } from '../game/boot'
+import { BOT_COUNTS, BOT_LEVELS, MODES, type ModeId } from '../game/lobbyConfig'
 import { OUTFITS, PRIMARIES, setPref, usePref } from '../game/loadoutPref'
 import { useWorldReady } from '../game/worldReady'
 import { isIosBrowserTab, isTouchDevice } from '../input/touch'
 import { setEditingLayout } from '../input/touchLayout'
 import { GUNS, type GunId } from '../weapons/loadout'
 import { ChevronIcon } from './icons'
-
-const LEVELS = ['easy', 'normal', 'pro'] as const
 
 const CONTROLS: Array<[string, string]> = [
   ['W A S D', 'Move'],
@@ -41,12 +40,6 @@ const CONTRACTS: Array<[string, string]> = [
   ['DustVault v2 (coins, vault crates)', '0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17'],
 ]
 
-function setParam(key: string, value: string) {
-  const params = new URLSearchParams(window.location.search)
-  params.set(key, value)
-  window.location.search = params.toString()
-}
-
 function Heading({ children }: { children: ReactNode }) {
   return <h3 className="mb-1.5 text-base font-semibold uppercase tracking-[0.14em] text-ink/90">{children}</h3>
 }
@@ -73,8 +66,8 @@ function Segment<T extends string | number>({ label, options, value, onPick }: {
 }
 
 export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactNode }) {
-  const level = (new URLSearchParams(window.location.search).get('bots') ?? 'normal') as (typeof LEVELS)[number]
-  const lobby = lobbyFrom(window.location.search, isTouchDevice() ? 5 : 9)
+  // each choice applies in place (game/boot.ts): no page reload, so the world does not load again
+  const lobby = useLobby()
   const worldReady = useWorldReady()
   return (
     <div className="grid gap-4">
@@ -85,7 +78,7 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
             key={id}
             type="button"
             aria-pressed={id === lobby.mode}
-            onClick={() => setParam('mode', id)}
+            onClick={() => setLobby({ mode: id })}
             className={`flex items-baseline justify-between rounded-md border-l-4 px-3 py-2 text-left transition-colors ${id === lobby.mode ? 'border-accent bg-accent/20' : 'border-transparent bg-black/35 hover:bg-white/10'}`}
           >
             <span className="text-xl font-bold uppercase tracking-wide">{MODES[id].label}</span>
@@ -95,8 +88,8 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
           </button>
         ))}
       </div>
-      <Segment label="Bot skill" options={LEVELS} value={level} onPick={(v) => setParam('bots', v)} />
-      <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setParam('count', String(v))} />
+      <Segment label="Bot skill" options={BOT_LEVELS} value={lobby.level} onPick={(v) => setLobby({ level: v })} />
+      <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setLobby({ bots: v })} />
       <div>
         <button type="button" onClick={onStart} disabled={!worldReady} className="btn-primary w-full py-3 text-2xl tracking-[0.2em]">
           {worldReady ? 'Start match' : 'Loading'}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useProgress } from '@react-three/drei'
-import { lobbyFrom, MODES } from '../game/lobbyConfig'
+import { getLobby } from '../game/boot'
+import { MODES } from '../game/lobbyConfig'
 import { useWorldReady } from '../game/worldReady'
 
 /** All true: each line is something the game really does. */
@@ -43,7 +44,7 @@ export function Loader() {
   }, [])
   if (gone) return null
   const pct = done ? 100 : Math.min(99, Math.round(progress))
-  const mode = MODES[lobbyFrom(window.location.search).mode]
+  const mode = MODES[getLobby().mode]
   return (
     <div
       className="absolute inset-0 z-50 overflow-hidden bg-[#1c140e] font-ui text-ink transition-opacity duration-700"

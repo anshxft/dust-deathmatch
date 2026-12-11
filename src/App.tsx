@@ -15,7 +15,7 @@ import { TownMap } from './map/TownMap'
 import { TOWN_SPAWNS } from './map/town'
 import { FpsMeter, Hud } from './ui/Hud'
 import { KillFeed, LiveBoard, MatchClock, MatchOver, Scoreboard, StartMenu, TopBar } from './ui/MatchHud'
-import { BOT_COUNT } from './game/boot'
+import { useLobby } from './game/boot'
 import { Crates } from './game/Crates'
 import { isGlass } from './game/scopes'
 import { Pickups } from './game/Pickups'
@@ -125,6 +125,7 @@ export default function App() {
   const [level, setLevel] = useState<Quality>(QUALITY_LEVEL)
   const lower = STEP_DOWN[level]
   const inLobby = !useMatch(() => hasStarted())
+  const lobby = useLobby() // mode, bot skill and count: the lobby changes them in place
   setRenderBudget(level) // draw distance and haze for this level (a plain store, read by the frame loop)
   const [fx, setFx] = useState(true) // only the ?bench self-test ever turns effects off
   return (
@@ -152,7 +153,7 @@ export default function App() {
           <TownMap />
           <Player ref={player} spawn={SPAWN} spawns={TOWN_SPAWNS} />
           <group name="targets">
-            <Bots count={BOT_COUNT} playerSpawn={PLAYER_SPAWN_INDEX} />
+            <Bots count={lobby.bots} level={lobby.level} playerSpawn={PLAYER_SPAWN_INDEX} />
             <PlayerHitbox player={player} />
           </group>
           <Grenades player={player} />
