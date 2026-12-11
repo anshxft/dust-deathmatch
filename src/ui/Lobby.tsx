@@ -81,14 +81,14 @@ function TopBar({ tab, onTab, onSettings }: { tab: Tab | null; onTab: (t: Tab | 
 function VaultCard() {
   const [open, setOpen] = useState(false)
   return (
-    <section className={`glass shrink-0 self-end overflow-hidden ${open ? 'w-full' : ''}`}>
+    <section data-vault={open ? 'open' : 'closed'} className={`glass shrink-0 self-end overflow-hidden ${open ? 'w-full' : ''}`}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-base font-bold uppercase tracking-wide hover:bg-white/5">
         <ShieldIcon size={18} className="text-accent" />
         <span className="flex-1 pr-2">Zama vault</span>
         <ChevronIcon open={open} size={18} className="text-white/60" />
       </button>
       {open && (
-        <div className="max-h-[48vh] overflow-y-auto px-2 pb-2">
+        <div className="max-h-[48vh] overflow-y-auto px-2 pb-2 [@media(max-height:520px)]:max-h-[calc(100dvh-7.5rem)]">
           <RewardsVault />
           <VaultPanel />
         </div>
@@ -128,8 +128,9 @@ export function Lobby({ onStart, onSettings, hint }: { onStart: () => void; onSe
         </div>
         <aside className="flex min-h-0 flex-col gap-2.5 max-md:absolute max-md:inset-x-2 max-md:bottom-2 max-md:max-h-[62%] md:col-start-3 md:row-start-1">
           <VaultCard />
+          {/* a phone has no room for both: the open vault takes the column until it is closed */}
           {tab && (
-            <section key={tab} className="glass min-h-0 animate-[lobby-drift_0.25s_ease-out_both] overflow-y-auto p-3">
+            <section key={tab} className="glass min-h-0 animate-[lobby-drift_0.25s_ease-out_both] overflow-y-auto p-3 max-md:[[data-vault=open]~&]:hidden [@media(max-height:520px)]:[[data-vault=open]~&]:hidden">
               <h2 className="mb-3 text-2xl font-bold uppercase tracking-wide">{TITLES[tab]}</h2>
               {tab === 'play' && <PlayPanel onStart={onStart} hint={hint} />}
               {tab === 'loadout' && <LoadoutPanel />}

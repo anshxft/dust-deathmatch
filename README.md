@@ -69,6 +69,8 @@ Network: **Sepolia** (chain id 11155111)
 | `DustLoot` | [`0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219`](https://sepolia.etherscan.io/address/0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219) | Secret bounty rolls (and crate rolls if `DustArena` is unreachable) |
 | `DustVault` | [`0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17`](https://sepolia.etherscan.io/address/0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17) | Daily login coins and their balance |
 
+`DustArena` and `DustCoin` source is verified on Sourcify: [DustArena](https://repo.sourcify.dev/11155111/0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1), [DustCoin](https://repo.sourcify.dev/11155111/0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103).
+
 Source: [contracts/contracts](contracts/contracts). Function reference: [contracts/README.md](contracts/README.md). Deployment history: [contracts/DEPLOYMENTS.md](contracts/DEPLOYMENTS.md).
 
 ### What is public, and what you have to trust

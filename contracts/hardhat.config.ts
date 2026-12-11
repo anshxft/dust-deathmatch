@@ -42,7 +42,13 @@ const config: HardhatUserConfig = {
   namedAccounts: {
     deployer: 0,
   },
+  // public source verification that needs no API key
+  sourcify: {
+    enabled: true,
+  },
   etherscan: {
+    // without a key only Sourcify runs
+    enabled: vars.has("ETHERSCAN_API_KEY"),
     apiKey: {
       sepolia: vars.get("ETHERSCAN_API_KEY", ""),
     },
