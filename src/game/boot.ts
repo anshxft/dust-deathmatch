@@ -1,21 +1,58 @@
+import { useSyncExternalStore } from 'react'
 import { BOT_NAMES } from '../bots/Bots'
-import { initChain } from '../chain/chainStore'
+import { initChain, setChainPlayers } from '../chain/chainStore'
 import { CRATE_SPOTS } from './crateSpots'
-import { lobbyFrom, MODES } from './lobbyConfig'
-import { startMatch } from './matchStore'
+import { levelFrom, lobbyFrom, MODES, searchWith, type BotLevel, type LobbyConfig } from './lobbyConfig'
+import { hasStarted, startMatch } from './matchStore'
 import { isTouchDevice } from '../input/touch'
 
 /**
  * Creates the match once per page load. Kept out of App.tsx on purpose: a hot reload of App re-runs its
  * top-level code, which used to restart the match mid-game and freeze every bot.
+ *
+ * The lobby's choices (mode, bot skill, bot count) apply in place through setLobby: the world stays loaded and only
+ * the match and the bots change. They are mirrored in the URL so a refresh keeps them.
  */
-// phones default to fewer bots so the match stays smooth
-export const LOBBY = lobbyFrom(window.location.search, isTouchDevice() ? 5 : 9)
-export const BOT_COUNT = LOBBY.bots
+export type Lobby = LobbyConfig & { level: BotLevel }
 
-startMatch(
-  [{ id: 'player', name: 'You' }, ...Array.from({ length: BOT_COUNT }, (_, i) => ({ id: `bot-${i}`, name: BOT_NAMES[i % BOT_NAMES.length] }))],
-  MODES[LOBBY.mode].sec,
-  MODES[LOBBY.mode].kills,
-)
-void initChain(CRATE_SPOTS.length, BOT_COUNT + 1)
+// phones default to fewer bots so the match stays smooth
+let lobby: Lobby = { ...lobbyFrom(window.location.search, isTouchDevice() ? 5 : 9), level: levelFrom(window.location.search) }
+const listeners = new Set<() => void>()
+
+function createMatch(l: Lobby) {
+  startMatch(
+    [{ id: 'player', name: 'You' }, ...Array.from({ length: l.bots }, (_, i) => ({ id: `bot-${i}`, name: BOT_NAMES[i % BOT_NAMES.length] }))],
+    MODES[l.mode].sec,
+    MODES[l.mode].kills,
+  )
+  setChainPlayers(l.bots + 1)
+}
+
+createMatch(lobby)
+void initChain(CRATE_SPOTS.length, lobby.bots + 1)
+
+export function getLobby(): Lobby {
+  return lobby
+}
+
+/** Change a match option from the lobby. Ignored once the match has started (it would wipe the score). */
+export function setLobby(patch: Partial<Lobby>): void {
+  if (hasStarted()) return
+  const next = { ...lobby, ...patch }
+  if (next.mode === lobby.mode && next.bots === lobby.bots && next.level === lobby.level) return
+  lobby = next
+  createMatch(lobby)
+  // replaceState, not location.search: changing the URL that way reloads the page and the whole world
+  history.replaceState(history.state, '', searchWith(window.location.search, lobby) + window.location.hash)
+  listeners.forEach((l) => l())
+}
+
+export function useLobby(): Lobby {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => lobby,
+  )
+}

@@ -9,7 +9,7 @@ import { Bots } from './bots/Bots'
 import { PlayerHitbox } from './player/PlayerHitbox'
 import { Atmosphere as SnowAtmosphere } from './scene/Atmosphere'
 import { SandAtmosphere } from './scene/SandAtmosphere'
-import { MAP, MAPS, SNOW } from './map/theme'
+import { MAPS, SNOW, usePickedMap } from './map/theme'
 import { ScopePass } from './scene/ScopePass'
 import { detectQuality, gpuName, QUALITY, shortGpuName, STEP_DOWN, STEP_DOWN_BELOW, type Quality } from './scene/atmosphereConfig'
 import { setRenderBudget } from './scene/renderBudget'
@@ -17,7 +17,7 @@ import { TownMap } from './map/TownMap'
 import { TOWN_SPAWNS } from './map/town'
 import { FpsMeter, Hud } from './ui/Hud'
 import { KillFeed, LiveBoard, MatchClock, MatchOver, Scoreboard, StartMenu, TopBar } from './ui/MatchHud'
-import { BOT_COUNT } from './game/boot'
+import { useLobby } from './game/boot'
 import { Crates } from './game/Crates'
 import { isGlass } from './game/scopes'
 import { Pickups } from './game/Pickups'
@@ -121,6 +121,8 @@ export default function App() {
   const [level, setLevel] = useState<Quality>(QUALITY_LEVEL)
   const lower = STEP_DOWN[level]
   const inLobby = !useMatch(() => hasStarted())
+  const lobby = useLobby() // mode, bot skill and count: the lobby changes them in place
+  const pickedMap = usePickedMap() // the lobby backdrop shows the map picked for the next match
   // full speed while loading (the warm-up counts frames), then no 3D at all in the lobby: drawing the town there, even
   // slowly, made the menu stutter on integrated GPUs, so a picture of the map stands in
   const idle = useWorldReady() && inLobby && !BENCH
@@ -131,7 +133,7 @@ export default function App() {
     {/* the lobby backdrop drifts against the mouse; moving a picture costs the GPU almost nothing */}
     {idle && (
       <img
-        src={MAPS[MAP].image}
+        src={MAPS[pickedMap].image}
         alt=""
         className="absolute inset-0 h-full w-full object-cover blur-[3px] will-change-transform"
         style={{ transform: 'translate(calc(var(--mx, 0) * -14px), calc(var(--my, 0) * -8px)) scale(1.08)' }}
@@ -156,7 +158,7 @@ export default function App() {
           <TownMap />
           <Player ref={player} spawn={SPAWN} spawns={TOWN_SPAWNS} />
           <group name="targets">
-            <Bots count={BOT_COUNT} playerSpawn={PLAYER_SPAWN_INDEX} />
+            <Bots count={lobby.bots} level={lobby.level} playerSpawn={PLAYER_SPAWN_INDEX} />
             <PlayerHitbox player={player} />
           </group>
           <Grenades player={player} />

@@ -65,6 +65,11 @@ let playerCount = 2
 /** Below this the operator cannot pay for a match's transactions. */
 const MIN_SPONSOR_ETH = 0.005
 
+/** The lobby's bot count changed before the match: the bounty is drawn over this many players. */
+export function setChainPlayers(players: number): void {
+  playerCount = players
+}
+
 /** Check whether the chain server is reachable; the game works offline either way. */
 export async function initChain(crateCount: number, players: number): Promise<void> {
   playerCount = players

@@ -1,6 +1,9 @@
+import { useSyncExternalStore } from 'react'
+
 /**
  * Which map is being played. Both share one layout (walls, cover, spawns, bots' paths); only the look and the
  * weather differ. Read once at start-up, because the town is built when its modules load: switching reloads the page.
+ * So the lobby only marks a map as picked (pickMap); the page reloads into it once, when the player presses Start.
  */
 export type MapId = 'sand' | 'snow'
 
@@ -38,4 +41,31 @@ export function chooseMap(id: MapId): void {
     url.searchParams.set('map', id) // no storage: carry the choice in the address
   }
   window.location.replace(url)
+}
+
+/** The map picked in the lobby. Picking reloads nothing: loadPickedMap() switches to it when the match is started. */
+let picked: MapId = MAP
+const listeners = new Set<() => void>()
+
+export function pickMap(id: MapId): void {
+  if (id === picked) return
+  picked = id
+  listeners.forEach((l) => l())
+}
+
+export function usePickedMap(): MapId {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => picked,
+  )
+}
+
+/** True (and the page reloads into the picked map) when it is not the one loaded; false when the match can start here. */
+export function loadPickedMap(): boolean {
+  if (picked === MAP) return false
+  chooseMap(picked)
+  return true
 }

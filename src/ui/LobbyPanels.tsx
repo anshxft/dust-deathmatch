@@ -1,15 +1,14 @@
 import { Fragment, type ReactNode } from 'react'
 import { addressUrl } from '../chain/api'
-import { BOT_COUNTS, lobbyFrom, MODES, type ModeId } from '../game/lobbyConfig'
+import { setLobby, useLobby } from '../game/boot'
+import { BOT_COUNTS, BOT_LEVELS, MODES, type ModeId } from '../game/lobbyConfig'
 import { OUTFITS, PRIMARIES, setPref, usePref } from '../game/loadoutPref'
 import { useWorldReady } from '../game/worldReady'
 import { isIosBrowserTab, isTouchDevice } from '../input/touch'
 import { setEditingLayout } from '../input/touchLayout'
 import { GUNS, type GunId } from '../weapons/loadout'
 import { ChevronIcon } from './icons'
-import { chooseMap, MAP, MAPS, type MapId } from '../map/theme'
-
-const LEVELS = ['easy', 'normal', 'pro'] as const
+import { loadPickedMap, MAP, MAPS, pickMap, usePickedMap, type MapId } from '../map/theme'
 
 const CONTROLS: Array<[string, string]> = [
   ['W A S D', 'Move'],
@@ -42,12 +41,6 @@ const CONTRACTS: Array<[string, string]> = [
   ['DustVault v2 (coins, vault crates)', '0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17'],
 ]
 
-function setParam(key: string, value: string) {
-  const params = new URLSearchParams(window.location.search)
-  params.set(key, value)
-  window.location.search = params.toString()
-}
-
 function Heading({ children }: { children: ReactNode }) {
   return <h3 className="mb-1.5 text-base font-semibold uppercase tracking-[0.14em] text-ink/90">{children}</h3>
 }
@@ -73,20 +66,21 @@ function Segment<T extends string | number>({ label, options, value, onPick }: {
   )
 }
 
-/** The two maps as picture cards. Picking the other one reloads into it. */
+/** The two maps as picture cards. Picking one reloads nothing: the other map loads when the match is started. */
 function MapPicker() {
+  const picked = usePickedMap()
   return (
     <div>
       <Heading>Map</Heading>
       <div className="grid grid-cols-2 gap-2">
         {(Object.keys(MAPS) as MapId[]).map((id) => {
-          const on = id === MAP
+          const on = id === picked
           return (
             <button
               key={id}
               type="button"
               aria-pressed={on}
-              onClick={() => chooseMap(id)}
+              onClick={() => pickMap(id)}
               className={`group relative aspect-[4/3] overflow-hidden rounded-[3px] border-2 text-left transition-colors ${on ? 'border-accent' : 'border-white/10 hover:border-white/50'}`}
             >
               <img src={MAPS[id].image} alt="" className={`absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-110 ${on ? '' : 'brightness-[0.6] group-hover:brightness-90'}`} />
@@ -96,14 +90,16 @@ function MapPicker() {
           )
         })}
       </div>
-      <p className="mt-1 text-base text-ink/75">{MAPS[MAP].blurb}</p>
+      <p className="mt-1 text-base text-ink/75">{MAPS[picked].blurb}</p>
+      {picked !== MAP && <p className="mt-0.5 text-sm text-accent">Loads when you start the match</p>}
     </div>
   )
 }
 
 export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactNode }) {
-  const level = (new URLSearchParams(window.location.search).get('bots') ?? 'normal') as (typeof LEVELS)[number]
-  const lobby = lobbyFrom(window.location.search, isTouchDevice() ? 5 : 9)
+  // mode, skill and count apply in place (game/boot.ts); only another map needs a load, done once on Start
+  const lobby = useLobby()
+  const picked = usePickedMap()
   const worldReady = useWorldReady()
   return (
     <div className="grid gap-3">
@@ -115,7 +111,7 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
             key={id}
             type="button"
             aria-pressed={id === lobby.mode}
-            onClick={() => setParam('mode', id)}
+            onClick={() => setLobby({ mode: id })}
             className={`flex items-baseline justify-between rounded-md border-l-4 px-3 py-2 text-left transition-colors ${id === lobby.mode ? 'border-accent bg-accent/20' : 'border-transparent bg-black/35 hover:bg-white/10'}`}
           >
             <span className="text-xl font-bold uppercase tracking-wide">{MODES[id].label}</span>
@@ -125,11 +121,11 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
           </button>
         ))}
       </div>
-      <Segment label="Bot skill" options={LEVELS} value={level} onPick={(v) => setParam('bots', v)} />
-      <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setParam('count', String(v))} />
+      <Segment label="Bot skill" options={BOT_LEVELS} value={lobby.level} onPick={(v) => setLobby({ level: v })} />
+      <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setLobby({ bots: v })} />
       <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 border-t border-white/10 bg-[#0b0d10]/95 p-3">
-        <button type="button" onClick={onStart} disabled={!worldReady} className="btn-primary w-full py-3 text-2xl tracking-[0.2em]">
-          {worldReady ? 'Start match' : 'Loading'}
+        <button type="button" onClick={() => loadPickedMap() || onStart()} disabled={!worldReady} className="btn-primary w-full py-3 text-2xl tracking-[0.2em]">
+          {!worldReady ? 'Loading' : picked !== MAP ? `Load ${MAPS[picked].name}` : 'Start match'}
         </button>
         {isTouchDevice() && (
           <button type="button" onClick={() => setEditingLayout(true)} className="btn-quiet mt-2 w-full px-3 py-2 text-base">

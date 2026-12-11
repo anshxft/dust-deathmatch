@@ -1,4 +1,4 @@
-/** Match options chosen in the lobby. They live in the URL so a reload applies them (the world is built at start-up). */
+/** Match options chosen in the lobby. They apply at once (game/boot.ts) and are mirrored in the URL so a refresh keeps them. */
 export type ModeId = 'quick' | 'classic' | 'marathon'
 
 export const MODES: Record<ModeId, { label: string; sec: number; kills: number; blurb: string }> = {
@@ -17,4 +17,22 @@ export function lobbyFrom(search: string, defaultBots = 9): LobbyConfig {
   const n = Number(p.get('count'))
   const bots = (BOT_COUNTS as readonly number[]).includes(n) ? n : defaultBots
   return { mode, bots }
+}
+
+export const BOT_LEVELS = ['easy', 'normal', 'pro'] as const
+export type BotLevel = (typeof BOT_LEVELS)[number]
+
+/** Bot skill from the URL's `bots` key (normal unless easy or pro). */
+export function levelFrom(search: string): BotLevel {
+  const v = new URLSearchParams(search).get('bots')
+  return v === 'easy' || v === 'pro' ? v : 'normal'
+}
+
+/** The query string with the lobby's choices written in (other keys kept), for history.replaceState. */
+export function searchWith(search: string, lobby: LobbyConfig & { level: BotLevel }): string {
+  const p = new URLSearchParams(search)
+  p.set('mode', lobby.mode)
+  p.set('bots', lobby.level)
+  p.set('count', String(lobby.bots))
+  return `?${p.toString()}`
 }

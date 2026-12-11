@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useProgress } from '@react-three/drei'
-import { lobbyFrom, MODES } from '../game/lobbyConfig'
+import { getLobby } from '../game/boot'
+import { MODES } from '../game/lobbyConfig'
 import { useWorldReady } from '../game/worldReady'
 import { MAP, MAPS } from '../map/theme'
 
@@ -65,7 +66,7 @@ export function Loader() {
   }, [])
   const pct = useSteadyPercent(done, loaded / Math.max(total, EXPECTED_FILES))
   if (gone) return null
-  const mode = MODES[lobbyFrom(window.location.search).mode]
+  const mode = MODES[getLobby().mode]
   return (
     <div
       className="absolute inset-0 z-50 overflow-hidden bg-[#0b0d10] font-ui text-ink transition-opacity duration-700"
