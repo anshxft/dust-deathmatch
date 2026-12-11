@@ -207,7 +207,10 @@ async function main() {
   const vaultAddress = env.DUSTVAULT_ADDRESS?.trim() || (await deployments.getOrNull("DustVault"))?.address || null;
   const vault = vaultAddress ? await ethers.getContractAt("DustVault", vaultAddress) : null;
   // sealed crates and match rewards are optional too: without a deployment the /arena endpoints answer 503
-  const arenaAddress = env.DUSTARENA_ADDRESS?.trim() || (await deployments.getOrNull("DustArena"))?.address || null;
+  // a host without a deployment record or DUSTARENA_ADDRESS still gets the published Sepolia contract
+  const publishedArena = network.name === "sepolia" ? "0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1" : null;
+  const arenaAddress =
+    env.DUSTARENA_ADDRESS?.trim() || (await deployments.getOrNull("DustArena"))?.address || publishedArena;
   const arenaContract = arenaAddress ? await ethers.getContractAt("DustArena", arenaAddress) : null;
   const coinAddress = arenaContract ? await arenaContract.coin() : null;
   const sponsorEth = async () => Number(ethers.formatEther(await ethers.provider.getBalance(signer.address)));
