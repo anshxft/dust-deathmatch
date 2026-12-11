@@ -25,7 +25,7 @@ export function ChainBadge() {
         : `Offline practice${reason ? ` · ${reason}` : ' (not verified)'}`
   const color = mode === 'online' ? '#7fd17a' : mode === 'checking' ? '#ffd34d' : '#ffb35a'
   return (
-    <div data-hud="badge" className="pointer-events-none absolute left-3 top-3 rounded bg-black/45 px-2 py-1 font-mono text-xs" style={{ color }}>
+    <div data-hud="badge" className="pointer-events-none absolute left-3 top-[13.5rem] max-w-[15rem] bg-black/50 px-2 py-0.5 font-ui text-[13px] font-semibold" style={{ color }}>
       ● {label}
     </div>
   )
@@ -44,7 +44,7 @@ export function Toast() {
   return (
     <div
       data-hud="chaintoast"
-      className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 rounded bg-black/60 px-4 py-2 font-mono text-sm font-bold [text-shadow:0_1px_3px_#000]"
+      className="pointer-events-none absolute left-1/2 top-36 -translate-x-1/2 whitespace-nowrap bg-gradient-to-r from-transparent via-black/80 to-transparent px-12 py-1 font-ui text-lg font-bold uppercase tracking-widest [text-shadow:0_1px_3px_#000]"
       style={{ color: t.color }}
     >
       {t.text}
@@ -59,7 +59,7 @@ export function CratePrompt() {
   if (near === null) {
     if (!use && !hint) return null
     return (
-      <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 w-max max-w-[64vw] text-center rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#f4ead8]">
+      <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 w-max max-w-[64vw] text-center rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#eef0f2]">
         {!use ? hint : isTouchDevice() ? `Tap the glowing hand to ${use}` : (
           <>
             Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">F</span> to {use}
@@ -69,7 +69,7 @@ export function CratePrompt() {
     )
   }
   return (
-    <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#f4ead8]">
+    <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#eef0f2]">
       {isTouchDevice() ? 'Tap the glowing hand to open the mystery crate' : (
         <>
           Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">F</span> to open mystery crate
@@ -86,9 +86,12 @@ export function BountyBanner() {
   const round = bountyRound(elapsed, duration)
   const buff = buffSecondsLeft()
   return (
-    <div data-hud="bounty" className="pointer-events-none absolute left-1/2 top-12 -translate-x-1/2 text-center font-mono text-xs text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
+    <div data-hud="bounty" className="pointer-events-none absolute left-1/2 top-[4.4rem] -translate-x-1/2 whitespace-nowrap text-center font-ui text-sm font-semibold uppercase tracking-widest text-ink [text-shadow:0_1px_3px_#000]">
       <div className="opacity-80">
-        Bounty round {round + 1}/{BOUNTY_ROUNDS} · one of you is marked — nobody knows who
+        <span className="text-[#ffd34d]">
+          Bounty {round + 1}/{BOUNTY_ROUNDS}
+        </span>{' '}
+        one player is secretly marked
       </div>
       {buff > 0 && <div className="mt-1 font-bold text-[#ffc94a]">Damage boost {buff}s</div>}
     </div>
@@ -196,7 +199,7 @@ export function CrateReveal() {
   }, [c?.stepAt])
   if (!c || !visible) return null
   return (
-    <div className="pointer-events-auto absolute right-3 top-1/3 w-64 rounded bg-black/60 p-2 font-mono text-xs text-[#f4ead8] [text-shadow:0_1px_2px_#000]">
+    <div className="pointer-events-auto absolute right-3 top-1/3 w-64 rounded bg-black/60 p-2 font-mono text-xs text-[#eef0f2] [text-shadow:0_1px_2px_#000]">
       <div className="mb-1 font-bold uppercase tracking-widest opacity-80">Crate #{idx + 1} reveal</div>
       {revealRows(c, now).map((r) => (
         <div key={r.label} className="flex items-center gap-2 py-0.5" style={{ color: tone[r.state] }}>

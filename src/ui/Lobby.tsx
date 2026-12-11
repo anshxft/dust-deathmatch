@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { LobbyHero } from '../scene/LobbyHero'
 import { updateSettings, useSettings } from './settings'
 import { ChevronIcon, ExitFullscreenIcon, FullscreenIcon, HomeIcon, SettingsIcon, ShieldIcon, SoundOffIcon, SoundOnIcon } from './icons'
 import { LeftCards, NameCard } from './LobbyCards'
@@ -15,13 +14,11 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'controls', label: 'Controls' },
 ]
 const TITLES: Record<Tab, string> = { loadout: 'Loadout', play: 'Play', zama: 'Zama', controls: 'Controls' }
-/** The match options live in the URL (changing one reloads the page), so a reload lands back on the Play panel. */
-const hasMatchParams = () => ['mode', 'bots', 'count'].some((k) => new URLSearchParams(window.location.search).has(k))
 const DEFAULT_VOLUME = 0.8
 
 function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="grid w-11 place-items-center text-ink/70 transition-colors hover:bg-white/10 hover:text-white">
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="grid w-8 place-items-center text-ink/70 sm:w-11 transition-colors hover:bg-white/10 hover:text-white">
       {children}
     </button>
   )
@@ -42,7 +39,7 @@ function TopBar({ tab, onTab, onSettings }: { tab: Tab | null; onTab: (t: Tab | 
   const fullscreen = useFullscreen()
   const muted = useSettings((s) => s.master) === 0
   return (
-    <header className="absolute inset-x-0 top-0 z-20 grid h-11 grid-cols-[1fr_auto_1fr] border-b border-white/10 bg-black/40 backdrop-blur-md">
+    <header className="absolute inset-x-0 top-0 z-20 grid h-14 grid-cols-[1fr_auto_1fr] border-b border-white/10 bg-gradient-to-b from-black/80 to-black/45 backdrop-blur-md">
       <div className="flex items-stretch">
         <IconButton label="Home" onClick={() => onTab(null)}>
           <HomeIcon />
@@ -59,30 +56,22 @@ function TopBar({ tab, onTab, onSettings }: { tab: Tab | null; onTab: (t: Tab | 
       </div>
       <nav className="flex items-stretch gap-0.5" aria-label="Menu">
         {TABS.map(({ id, label }) =>
-          id === 'play' && (tab === null || tab === 'play') ? (
+          (
             <button
               key={id}
               type="button"
               aria-pressed={tab === id}
               onClick={() => onTab(tab === id ? null : id)}
-              className="btn-primary relative -mb-2 mx-1 animate-[play-pulse_2.6s_ease-in-out_infinite] self-start rounded-t-none px-6 pb-2 pt-[0.55rem] text-2xl leading-none sm:px-10"
-            >
-              {label}
-            </button>
-          ) : (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={tab === id}
-              onClick={() => onTab(tab === id ? null : id)}
-              className={`border-b-2 px-2 text-base font-bold uppercase tracking-[0.14em] transition-colors sm:px-4 sm:text-lg ${tab === id ? 'border-accent text-white' : 'border-transparent text-ink/60 hover:text-white'}`}
+              className={`border-b-[3px] px-1.5 text-sm font-bold uppercase tracking-[0.04em] transition-colors sm:px-6 sm:text-lg sm:tracking-[0.18em] ${tab === id ? 'border-accent bg-white/[0.06] text-white' : 'border-transparent text-ink/60 hover:bg-white/5 hover:text-white'}`}
             >
               {label}
             </button>
           ),
         )}
       </nav>
-      <div className="flex items-center justify-end pr-4 font-display text-lg text-[#f1d6a6] max-lg:hidden">Dust Deathmatch</div>
+      <div className="flex items-center justify-end pr-5 font-display text-2xl font-extrabold uppercase tracking-[0.12em] text-white max-lg:hidden">
+        Dust<span className="ml-2 text-accent">Deathmatch</span>
+      </div>
     </header>
   )
 }
@@ -107,11 +96,11 @@ function VaultCard() {
 }
 
 /**
- * Start-up lobby: the soldier on stage in the middle (scene/LobbyHero.tsx) over the blurred town (App.tsx), a thin
+ * Start-up lobby over the blurred town (App.tsx): a thin
  * top bar, news and missions on the left, the vault and the open menu panel on the right.
  */
 export function Lobby({ onStart, onSettings, hint }: { onStart: () => void; onSettings: () => void; hint: ReactNode }) {
-  const [tab, setTab] = useState<Tab | null>(() => (hasMatchParams() ? 'play' : null))
+  const [tab, setTab] = useState<Tab | null>('play') // the map choice and Start are on screen from the first moment
   // the town behind drifts against the mouse (App.tsx reads these)
   useEffect(() => {
     const root = document.documentElement
@@ -128,9 +117,10 @@ export function Lobby({ onStart, onSettings, hint }: { onStart: () => void; onSe
   }, [])
   return (
     <div {...uiSound} className="absolute inset-0 overflow-hidden font-ui text-ink [scrollbar-color:#ffffff33_transparent] [scrollbar-width:thin]">
-      <LobbyHero />
+      {/* darkened edges so the panels read the same over a bright snow town or a bright desert */}
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(6,7,9,0.78),transparent_32%,transparent_62%,rgba(6,7,9,0.82))]" />
       <TopBar tab={tab} onTab={setTab} onSettings={onSettings} />
-      <div className="absolute inset-x-0 bottom-0 top-11 grid grid-rows-[minmax(0,1fr)] gap-3 p-3 md:grid-cols-[minmax(220px,280px)_1fr_minmax(240px,300px)] lg:p-5">
+      <div className="absolute inset-x-0 bottom-0 top-14 grid grid-rows-[minmax(0,1fr)] gap-3 p-3 md:grid-cols-[minmax(220px,280px)_1fr_minmax(280px,380px)] lg:p-6">
         <div className="hidden md:contents">
           <LeftCards onOpenLoadout={() => setTab('loadout')} />
         </div>

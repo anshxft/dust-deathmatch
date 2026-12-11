@@ -8,6 +8,8 @@ import { addDrop } from '../game/droppedGuns'
 import { GUNS } from '../weapons/loadout'
 import { LOW_QUALITY } from '../map/materials'
 import { wearMask, type MaskKind } from './soldierMasks'
+import { winterMaterial, wearWinter } from './winterGear'
+import { SNOW } from '../map/theme'
 
 export type BotAnim = 'idle' | 'walk' | 'run' | 'shoot' | 'death'
 /**
@@ -80,6 +82,7 @@ const EXTRA_SPREAD_SEC = 7
 const EXTRA_FADE_SEC = 0.3
 const LOWER_CLIPS = ['rifleIdle', 'idle', 'shoot', 'walk', 'run', 'sprint', 'crouchIdle', 'crouchWalk']
 /** Multiplied into the cloth colour maps: greyer and warmer, like dust on old fabric. */
+/** Multiplied into the cloth colour maps on the sand map: greyer and warmer, like dust on old fabric. */
 const WORN_TINT = new THREE.Color('#bdb5a2')
 const noRay = () => {}
 
@@ -104,17 +107,25 @@ export function BotModel({ look, color, mask, gun, display = false }: { look: Re
   // most bots carry the assault rifle, every third an SMG (both automatic, matching how bots fire)
   const gunKind: BotGunKind = gun ?? (seed % 3 === 0 ? 'smg' : 'rifle')
   const gunModel = useGLTF(botGunUrl(gunKind))
-  const { root, mixer, actions, mats, botGun, arms, spine, neckBone, headBone } = useMemo(() => {
+  const { root, mixer, actions, mats, botGun, arms, spine, neckBone, headBone, breath } = useMemo(() => {
     const root = cloneSkinned(gltf.scene)
     root.scale.setScalar(MODEL_SCALE)
     if (mask) wearMask(root, mask)
+    if (SNOW) wearWinter(root, !display) // goggles, parka collar, red armband on the enemy
     const mats: THREE.MeshStandardMaterial[] = []
     root.traverse((o) => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
       m.raycast = noRay
       m.castShadow = !m.userData.mask // the head under it already casts the shadow
-      m.frustumCulled = false
+      // a bot out of view is not drawn. Its sphere is the unposed model's, doubled for crouching, lunging and lying
+      // dead. Not SkinnedMesh.computeBoundingSphere: that poses every vertex, and for all bots it took ~40 s to load
+      const skinned = m as THREE.SkinnedMesh
+      if (skinned.isSkinnedMesh) {
+        if (!skinned.geometry.boundingSphere) skinned.geometry.computeBoundingSphere()
+        skinned.boundingSphere = skinned.geometry.boundingSphere!.clone()
+        skinned.boundingSphere.radius *= 2
+      }
       const list = (Array.isArray(m.material) ? m.material : [m.material]).map((src) => {
         const c = (src as THREE.MeshStandardMaterial).clone()
         if (LOW_QUALITY && !m.userData.mask) {
@@ -124,10 +135,9 @@ export function BotModel({ look, color, mask, gun, display = false }: { look: Re
           c.metalness = 0
         }
         // worn, dusty cloth: less saturated and a little darker than the clean generated textures, no sheen
-        if (c.name === 'uniform' || c.name === 'vest' || c.name === 'helmet') {
-          c.color.multiply(WORN_TINT)
-          c.roughness = Math.max(c.roughness, 0.95)
-        }
+        if (c.name === 'uniform' || c.name === 'vest' || c.name === 'helmet') c.roughness = Math.max(c.roughness, 0.95)
+        if (SNOW) winterMaterial(c) // snow camouflage, white helmet cover, frosted boots
+        else if (c.name === 'uniform' || c.name === 'vest' || c.name === 'helmet') c.color.multiply(WORN_TINT)
         mats.push(c)
         return c
       })
@@ -161,7 +171,10 @@ export function BotModel({ look, color, mask, gun, display = false }: { look: Re
     const spine = [root.getObjectByName('spine_02') ?? undefined, root.getObjectByName('spine_03') ?? undefined]
     const neckBone = root.getObjectByName('neck_01') ?? undefined
     const headBone = root.getObjectByName('Head') ?? undefined
-    return { root, mixer, actions, mats, botGun, arms, spine, neckBone, headBone }
+    const breath = new THREE.Sprite(new THREE.SpriteMaterial({ map: BREATH_TEX, color: '#e8f0f8', transparent: true, opacity: 0, depthWrite: false }))
+    breath.raycast = noRay // sprites throw when raycast without a camera, and the puff is never a target
+    headBone?.add(breath)
+    return { root, mixer, actions, mats, botGun, arms, spine, neckBone, headBone, breath }
   }, [gltf, extra, rifle, idleClips, gunModel, gunKind, mask])
 
   /** current blend weight of every action that is fading in, playing or fading out */
@@ -175,6 +188,7 @@ export function BotModel({ look, color, mask, gun, display = false }: { look: Re
   // per soldier (a new gun makes a new one): frames since it appeared, the gun's place in the hand, the extra now playing
   const head = useRef(0)
   const session = useMemo(() => ({ n: 0, offset: handOffset(), extra: null as string | null, extraAt: 0, nextAt: EXTRA_MIN_SEC + Math.random() * EXTRA_SPREAD_SEC }), [root])
+  const phase = useMemo(() => (seed % 34) / 10, [seed]) // each bot breathes out of step with the others
   const holder = useRef<THREE.Group>(null)
   const hold = useRef<HoldState>({ pitch: -0.55, reloadT: 0 })
   useEffect(
@@ -279,6 +293,13 @@ export function BotModel({ look, color, mask, gun, display = false }: { look: Re
       flash.scale.setScalar(0.22 + Math.random() * 0.1)
     }
     mixer.update(Math.min(dt, 0.1))
+    // breath: a pale puff in front of the mouth every few seconds, drifting up and out on the wind
+    const age = (clock.current + phase) % BREATH_EVERY
+    const life = Math.min(1, age / BREATH_LIFE)
+    breath.visible = SNOW && !dead && age < BREATH_LIFE
+    breath.material.opacity = 0.35 * Math.sin(life * Math.PI)
+    breath.position.set(0.02 + life * 0.1, 0.01 + life * 0.1, 0.13 + life * 0.22)
+    breath.scale.setScalar(0.05 + life * 0.2)
     // turn the chest back toward the target (or the noise being checked) after the clip has posed it
     twist.current += (l.twist - twist.current) * Math.min(1, dt * 8)
     if (Math.abs(twist.current) > 0.01) for (const bone of spine) twistBone(bone, twist.current / spine.length)
@@ -323,6 +344,22 @@ export function BotModel({ look, color, mask, gun, display = false }: { look: Re
   )
 }
 
+
+const BREATH_EVERY = 3.4 // seconds between breaths
+const BREATH_LIFE = 1.6 // seconds a puff lasts
+const BREATH_TEX = (() => {
+  if (typeof document === 'undefined') return null
+  const c = document.createElement('canvas')
+  c.width = c.height = 32
+  const g = c.getContext('2d')
+  if (!g) return null
+  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16)
+  grad.addColorStop(0, 'rgba(255,255,255,1)')
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 32, 32)
+  return new THREE.CanvasTexture(c)
+})()
 
 const FLASH_TEX = (() => {
   if (typeof document === 'undefined') return null

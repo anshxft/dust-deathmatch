@@ -6,6 +6,8 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { VIEWMODEL_LAYER } from './hitscan'
 import { buildSleeve, type ArmAxis } from './armKit'
+import { camoTexture } from '../bots/winterGear'
+import { SNOW } from '../map/theme'
 
 /**
  * Where each hand should grip this frame (world space), or null to tuck that arm out of view.
@@ -132,8 +134,8 @@ const KIT_URLS = ['fabric_diff', 'fabric_nor', 'leather_diff', 'leather_nor'].ma
 /** Real-world forearm length (cm), used to find how big a centimetre is in the arm mesh's own units. */
 const FOREARM_CM = 26
 /** Glove leather proud of the skin (cm), and the extra bulk of its gauntlet round the wrist. */
-const GLOVE_CM = 0.3
-const GAUNTLET_CM = 0.8
+const GLOVE_CM = SNOW ? 0.55 : 0.3 // insulated gloves are fatter
+const GAUNTLET_CM = SNOW ? 1.3 : 0.8
 
 export type KitTextures = { fabric: THREE.Texture; fabricNor: THREE.Texture; leather: THREE.Texture; leatherNor: THREE.Texture }
 
@@ -161,13 +163,14 @@ function dressArms(mesh: THREE.SkinnedMesh, tex: KitTextures): THREE.SkinnedMesh
   // fingerless: the last finger joints (and the thumb tip) are bare skin
   const bare = new Float32Array(si.count)
   for (let v = 0; v < si.count; v += 1) {
-    for (let k = 0; k < 4; k += 1) if (BARE_BONE.test(bones[si.getComponent(v, k)]?.name ?? '')) bare[v] += sw.getComponent(v, k)
+    // winter gloves cover the fingertips, so nothing stays bare on the snow map
+    for (let k = 0; k < 4; k += 1) if (!SNOW && BARE_BONE.test(bones[si.getComponent(v, k)]?.name ?? '')) bare[v] += sw.getComponent(v, k)
   }
   geo.setAttribute('bare', new THREE.BufferAttribute(bare, 1))
   const arms: ArmAxis[] = (['R', 'L'] as const).map((s) => ({ wrist: bindPos(mesh, `hand${s}`), elbow: bindPos(mesh, `forearm${s}`) }))
   const cm = arms[0].wrist.distanceTo(arms[0].elbow) / FOREARM_CM
   // the glove: black synthetic tactical glove, a few mm proud of the skin, a padded cuff at the wrist; bare fingertips
-  const mat = new THREE.MeshStandardMaterial({ color: '#232427', normalMap: tex.leatherNor, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.72 })
+  const mat = new THREE.MeshStandardMaterial({ color: SNOW ? '#12161b' : '#232427', normalMap: tex.leatherNor, normalScale: new THREE.Vector2(0.5, 0.5), roughness: SNOW ? 0.9 : 0.72 })
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCm = { value: cm }
     sh.uniforms.uSkin = { value: new THREE.Color('#b98466') }
@@ -196,7 +199,15 @@ function dressArms(mesh: THREE.SkinnedMesh, tex: KitTextures): THREE.SkinnedMesh
     sheenRoughness: 0.85,
     sheenColor: new THREE.Color('#8f9bb0'),
   })
-  const sleeve = new THREE.SkinnedMesh(buildSleeve(geo, glove, cm, arms), cloth)
+  if (SNOW) {
+    // the same snow camouflage the enemies wear, over the twill's weave
+    const camo = camoTexture().clone()
+    camo.repeat.set(10, 10)
+    cloth.map = camo
+    cloth.color.set('#aab5bf') // short of white: this close to the camera it would glare
+    cloth.sheen = 0.1
+  }
+  const sleeve = new THREE.SkinnedMesh(buildSleeve(geo, glove, cm, arms, SNOW), cloth)
   sleeve.name = 'sleeve'
   sleeve.position.copy(mesh.position)
   sleeve.quaternion.copy(mesh.quaternion)

@@ -7,6 +7,7 @@ import { isIosBrowserTab, isTouchDevice } from '../input/touch'
 import { setEditingLayout } from '../input/touchLayout'
 import { GUNS, type GunId } from '../weapons/loadout'
 import { ChevronIcon } from './icons'
+import { chooseMap, MAP, MAPS, type MapId } from '../map/theme'
 
 const LEVELS = ['easy', 'normal', 'pro'] as const
 
@@ -62,7 +63,7 @@ function Segment<T extends string | number>({ label, options, value, onPick }: {
             type="button"
             aria-pressed={o === value}
             onClick={() => onPick(o)}
-            className={`flex-1 rounded px-2 py-1 text-base font-semibold uppercase tracking-wider transition-colors ${o === value ? 'bg-accent text-[#1b120a]' : 'text-ink/80 hover:bg-white/10'}`}
+            className={`flex-1 rounded px-2 py-1 text-base font-semibold uppercase tracking-wider transition-colors ${o === value ? 'bg-accent text-[#0b0d10]' : 'text-ink/80 hover:bg-white/10'}`}
           >
             {String(o)}
           </button>
@@ -72,12 +73,41 @@ function Segment<T extends string | number>({ label, options, value, onPick }: {
   )
 }
 
+/** The two maps as picture cards. Picking the other one reloads into it. */
+function MapPicker() {
+  return (
+    <div>
+      <Heading>Map</Heading>
+      <div className="grid grid-cols-2 gap-2">
+        {(Object.keys(MAPS) as MapId[]).map((id) => {
+          const on = id === MAP
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => chooseMap(id)}
+              className={`group relative aspect-[4/3] overflow-hidden rounded-[3px] border-2 text-left transition-colors ${on ? 'border-accent' : 'border-white/10 hover:border-white/50'}`}
+            >
+              <img src={MAPS[id].image} alt="" className={`absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-110 ${on ? '' : 'brightness-[0.6] group-hover:brightness-90'}`} />
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-2 pb-1 pt-5 text-lg font-bold uppercase leading-tight tracking-wide text-white">{MAPS[id].name}</span>
+              {on && <span className="absolute left-0 top-0 bg-accent px-1.5 text-sm font-bold uppercase tracking-wider text-[#0b0d10]">Selected</span>}
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-1 text-base text-ink/75">{MAPS[MAP].blurb}</p>
+    </div>
+  )
+}
+
 export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactNode }) {
   const level = (new URLSearchParams(window.location.search).get('bots') ?? 'normal') as (typeof LEVELS)[number]
   const lobby = lobbyFrom(window.location.search, isTouchDevice() ? 5 : 9)
   const worldReady = useWorldReady()
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3">
+      <MapPicker />
       <div className="grid gap-1.5">
         <Heading>Mode</Heading>
         {(Object.keys(MODES) as ModeId[]).map((id) => (
@@ -97,7 +127,7 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
       </div>
       <Segment label="Bot skill" options={LEVELS} value={level} onPick={(v) => setParam('bots', v)} />
       <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setParam('count', String(v))} />
-      <div>
+      <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 border-t border-white/10 bg-[#0b0d10]/95 p-3">
         <button type="button" onClick={onStart} disabled={!worldReady} className="btn-primary w-full py-3 text-2xl tracking-[0.2em]">
           {worldReady ? 'Start match' : 'Loading'}
         </button>
@@ -109,7 +139,7 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
         {hint}
       </div>
       {isIosBrowserTab() && (
-        <div className="rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm text-[#f1d6a6]">
+        <div className="rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm text-[#e8eaed]">
           <b>iPhone full screen:</b> tap <b>Share</b>, then <b>Add to Home Screen</b>, and open Dust Deathmatch from the new icon.
         </div>
       )}
@@ -179,7 +209,7 @@ export function LoadoutPanel() {
               type="button"
               aria-pressed={pref.mask === o.id}
               onClick={() => setPref({ mask: o.id })}
-              className={`rounded-md px-3 py-2 text-left text-base font-semibold uppercase tracking-wide transition-colors ${pref.mask === o.id ? 'bg-accent text-[#1b120a]' : 'bg-black/35 hover:bg-white/10'}`}
+              className={`rounded-md px-3 py-2 text-left text-base font-semibold uppercase tracking-wide transition-colors ${pref.mask === o.id ? 'bg-accent text-[#0b0d10]' : 'bg-black/35 hover:bg-white/10'}`}
             >
               {o.label}
             </button>

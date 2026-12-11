@@ -18,7 +18,7 @@ function rng(seed: number) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647
 }
 
-function clearAt(x: number, z: number, margin: number): boolean {
+export function clearAt(x: number, z: number, margin: number): boolean {
   if (Math.abs(x) < 3.5) return false // the worn middle of the main street stays bare
   if (inLandmarkZone(x, z, 0)) return false
   for (const s of TOWN_SOLIDS) {

@@ -18,7 +18,7 @@ function Slider({ label, value, min, max, step, onChange }: { label: string; val
 export function SettingsMenu({ onClose }: { onClose: () => void }) {
   const s = useSettings((x) => x)
   return (
-    <div className="m-auto w-96 max-w-[92vw] rounded-lg bg-[#1d140c]/90 p-4 text-left font-mono text-sm text-[#f4ead8]" onClick={(e) => e.stopPropagation()}>
+    <div className="m-auto w-96 max-w-[92vw] rounded-lg bg-[#1d140c]/90 p-4 text-left font-mono text-sm text-[#eef0f2]" onClick={(e) => e.stopPropagation()}>
       <div className="mb-2 text-center text-lg font-bold uppercase tracking-widest">Settings</div>
       <Slider label="Mouse sensitivity" value={s.sensitivity} min={0.2} max={3} step={0.05} onChange={(v) => updateSettings({ sensitivity: v })} />
       <Slider label="Master volume" value={s.master} min={0} max={1} step={0.05} onChange={(v) => updateSettings({ master: v })} />

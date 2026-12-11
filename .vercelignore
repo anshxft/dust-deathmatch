@@ -5,3 +5,10 @@
 **/.env.*
 .claude
 .playwright-mcp
+
+# not needed to build the site
+.superpowers
+assets-raw
+contracts
+dist
+docs

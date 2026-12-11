@@ -59,7 +59,7 @@ const BAG_ITEMS: Array<['medkit' | 'bandage' | 'inhaler', string]> = [
   ['inhaler', 'Inhaler'],
 ]
 /** extra classes for a toggle that is on */
-const ON = ' !border-[#ffd27a] !bg-[#d4913f]/55'
+const ON = ' !border-[#ffb199] !bg-[#ff6a3d]/55'
 
 const round =
   'flex select-none items-center justify-center rounded-full border border-white/35 bg-white/10 text-white/90 shadow-[0_2px_10px_rgba(0,0,0,0.35)] backdrop-blur-[2px] active:scale-95 active:bg-white/30'
@@ -135,12 +135,12 @@ export function TouchControls() {
         onPointerMove={drag}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        className={`pointer-events-auto rounded-full outline-dashed outline-2 outline-offset-4 ${selected === id ? 'outline-[#ffd27a]' : 'outline-white/30'}`}
+        className={`pointer-events-auto rounded-full outline-dashed outline-2 outline-offset-4 ${selected === id ? 'outline-[#ffb199]' : 'outline-white/30'}`}
       >
         <div className="pointer-events-none">{body}</div>
       </div>
     )
-    const tool = 'rounded bg-black/70 px-3 py-1.5 font-ui text-sm font-bold uppercase tracking-wider text-[#f4ead8] active:bg-[#d4913f]/70'
+    const tool = 'rounded bg-black/70 px-3 py-1.5 font-ui text-sm font-bold uppercase tracking-wider text-[#eef0f2] active:bg-[#ff6a3d]/70'
     return (
       <div className="absolute inset-0 z-[60] touch-none select-none bg-black/35" style={{ touchAction: 'none' }}>
         {editable('stick', <div className="h-[100px] w-[100px] rounded-full border-2 border-white/40 bg-white/10" />)}
@@ -167,7 +167,7 @@ export function TouchControls() {
           </div>,
         )}
         <div className="absolute left-1/2 top-[38%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
-          <div className="rounded bg-black/60 px-3 py-1 text-center font-ui text-sm text-[#f1d6a6]">Drag any control · selected: {selected}</div>
+          <div className="rounded bg-black/60 px-3 py-1 text-center font-ui text-sm text-[#e8eaed]">Drag any control · selected: {selected}</div>
           <div className="flex gap-2">
             <button type="button" className={tool} disabled={layout[selected].s <= SIZE_RANGE[0]} onClick={() => resize(-SIZE_STEP)}>
               − Size
@@ -178,7 +178,7 @@ export function TouchControls() {
             <button type="button" className={tool} onClick={resetLayout}>
               Reset
             </button>
-            <button type="button" className={`${tool} bg-[#d4913f] text-[#1b120a]`} onClick={() => setEditingLayout(false)}>
+            <button type="button" className={`${tool} bg-[#ff6a3d] text-[#0b0d10]`} onClick={() => setEditingLayout(false)}>
               Done
             </button>
           </div>
@@ -272,7 +272,7 @@ export function TouchControls() {
       style={{ touchAction: 'none', top: 'env(safe-area-inset-top)', right: 'env(safe-area-inset-right)', bottom: 'env(safe-area-inset-bottom)', left: 'env(safe-area-inset-left)' }}
     >
       {portrait && (
-        <div data-hud="rotate" className="pointer-events-none absolute inset-x-6 top-1/3 rounded-md bg-black/60 px-4 py-3 text-center font-ui text-base text-[#f1d6a6]">
+        <div data-hud="rotate" className="pointer-events-none absolute inset-x-6 top-1/3 rounded-md bg-black/60 px-4 py-3 text-center font-ui text-base text-[#e8eaed]">
           Turn your phone sideways for the best controls
         </div>
       )}
@@ -345,7 +345,7 @@ export function TouchControls() {
         </div>
       )}
       {btn('reload', 'h-11 w-11', 'Reload', ICONS.reload, hold('reload'))}
-      {(nearCrate || canUse) && btn('use', 'h-14 w-14 animate-pulse border-[#ffd27a] bg-[#d4913f]/45', nearCrate ? 'Open crate' : 'Use', ICONS.use, hold('interact'))}
+      {(nearCrate || canUse) && btn('use', 'h-14 w-14 animate-pulse border-[#ffb199] bg-[#ff6a3d]/45', nearCrate ? 'Open crate' : 'Use', ICONS.use, hold('interact'))}
       {holdingGun && btn('drop', 'h-10 w-10', 'Drop gun', ICONS.drop, hold('drop'))}
       {btn('pause', 'h-10 w-10', 'Pause', ICONS.pause, {
         onPointerDown: (e: RPointerEvent<HTMLButtonElement>) => {
@@ -365,7 +365,7 @@ export function TouchControls() {
               tapSlot(i)
             }}
             className={`pointer-events-auto flex h-11 w-12 select-none flex-col items-center justify-center rounded-md border font-ui text-[10px] font-semibold uppercase tracking-wide ${
-              slot === i ? 'border-[#ffd27a] bg-[#d4913f]/45 text-white' : 'border-white/25 bg-black/35 text-white/75'
+              slot === i ? 'border-[#ffb199] bg-[#ff6a3d]/45 text-white' : 'border-white/25 bg-black/35 text-white/75'
             }`}
           >
             <span className="text-sm leading-none">{i + 1}</span>

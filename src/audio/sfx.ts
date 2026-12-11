@@ -1,3 +1,4 @@
+import { SNOW } from '../map/theme'
 import { getSettings } from '../ui/settings'
 
 /** Procedural placeholder sounds (WebAudio). Self-made, no asset files. Replace with recorded CC0 sounds in polish. */
@@ -100,14 +101,38 @@ function playSample(a: AudioContext, out: AudioNode, name: SfxName): boolean {
   const g = a.createGain()
   g.gain.value = vol
   src.connect(g).connect(out)
+  // a gunshot in the cold, open town: two soft, dulled repeats off the far buildings, through the same panner as the shot
+  if (name.startsWith('shot')) {
+    for (const [delay, level, cutoff] of ECHOES) {
+      const d = a.createDelay(1)
+      d.delayTime.value = delay
+      const lp = a.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.value = cutoff
+      const eg = a.createGain()
+      eg.gain.value = level * vol
+      src.connect(d).connect(lp).connect(eg).connect(out)
+    }
+  }
   src.start()
   return true
 }
 
+/** [delay s, level, low-pass Hz] of each repeat of a shot. */
+const ECHOES: [number, number, number][] = [[0.21, 0.28, 2400], [0.47, 0.14, 1400]]
+
 function render(a: AudioContext, out: AudioNode, name: SfxName): void {
     loadSamples(a)
-    if (playSample(a, out, name)) return
     const t = a.currentTime
+    if (playSample(a, out, name)) {
+      // snow underfoot: the recorded step plus a squeak-and-crunch of packed snow
+      if (SNOW && name === 'step') {
+        burst(a, out, t + 0.01, 0.07, 3800 + Math.random() * 1500, 0.22, 'highpass')
+        burst(a, out, t + 0.045, 0.05, 5200 + Math.random() * 1500, 0.14, 'highpass')
+        burst(a, out, t + 0.09, 0.04, 4200 + Math.random() * 1200, 0.09, 'highpass')
+      }
+      return
+    }
     switch (name) {
       case 'shot':
         burst(a, out, t, 0.12, 3500, 0.5)
@@ -189,7 +214,57 @@ function render(a: AudioContext, out: AudioNode, name: SfxName): void {
 const REF_DIST = 4
 const MAX_DIST = 90
 
+/** The wind bed: a looping, filtered noise whose loudness and pitch follow the gusts (see scene/weather.ts). */
+let windGain: GainNode | null = null
+let windFilter: BiquadFilterNode | null = null
+let whistleGain: GainNode | null = null
+
+function startWind(a: AudioContext) {
+  const len = a.sampleRate * 4
+  const buf = a.createBuffer(1, len, a.sampleRate)
+  const d = buf.getChannelData(0)
+  let last = 0
+  for (let i = 0; i < len; i += 1) {
+    last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02 // brown noise: the low howl
+    d[i] = last * 3.5
+  }
+  const src = a.createBufferSource()
+  src.buffer = buf
+  src.loop = true
+  windFilter = a.createBiquadFilter()
+  windFilter.type = 'lowpass'
+  windGain = a.createGain()
+  windGain.gain.value = 0
+  src.connect(windFilter).connect(windGain).connect(a.destination)
+  src.start()
+  // thin whistle past corners: a narrow band of the same noise
+  const whistle = a.createBufferSource()
+  whistle.buffer = noise
+  whistle.loop = true
+  const band = a.createBiquadFilter()
+  band.type = 'bandpass'
+  band.frequency.value = 1700
+  band.Q.value = 14
+  whistleGain = a.createGain()
+  whistleGain.gain.value = 0
+  whistle.connect(band).connect(whistleGain).connect(a.destination)
+  whistle.start()
+}
+
 export const sfx = {
+  /** `level` 0..1 is how strong the wind is right now; `muffle` 0..1 is how much a wall is in the way (indoors). */
+  setWind(level: number, muffle = 0): void {
+    const v = outVol(1)
+    if (v <= 0.01) return
+    const a = audio()
+    if (!a) return
+    if (!windGain) startWind(a)
+    const t = a.currentTime
+    const open = 1 - 0.8 * muffle
+    windFilter?.frequency.setTargetAtTime(220 + 700 * level * open, t, 0.3)
+    windGain?.gain.setTargetAtTime(v * (0.05 + 0.3 * level) * open, t, 0.3)
+    whistleGain?.gain.setTargetAtTime(v * 0.035 * Math.max(0, level - 0.4) * open, t, 0.4)
+  },
   play(name: SfxName, volume = 1): void {
     if (outVol(volume) <= 0.01) return
     const a = audio()

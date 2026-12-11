@@ -8,6 +8,7 @@ import { heal, setHelmet, startBoost, hasHelmet } from './effects'
 import { PICKUP_INFO, PICKUP_REACH, PICKUP_RESPAWN_SEC, PICKUP_SPOTS, pickupEffect, type PickupKind } from './pickupRules'
 import { FX_LAYER } from '../weapons/hitscan'
 import { stowItem } from './backpack'
+import { hasStarted } from './matchStore'
 
 const noRay = () => {}
 
@@ -86,6 +87,7 @@ export function Pickups({ player }: { player: RefObject<PlayerHandle | null> }) 
   const items = useRef<Array<THREE.Group | null>>([])
   const backAt = useRef<number[]>(PICKUP_SPOTS.map(() => 0))
   useFrame((state) => {
+    if (!hasStarted()) return // mounted behind the lobby so its models are ready; nothing is picked up there
     const t = state.clock.elapsedTime
     const pl = player.current
     const feet = pl && !pl.isDead() ? pl.getFeet() : null

@@ -9,12 +9,14 @@ import { Doors } from './Doors'
 import type { Solid, Vec3 } from './building'
 import { groundScatter, type Scatter } from './scatter'
 import { CACTUS, TOWN_SOLIDS } from './town'
+import { SNOW } from './theme'
 import { useGLTF } from '@react-three/drei'
 import { WAGON_SIZE } from './districts'
 import { ColorBatch } from './TownMap'
 import { useSurfaceMaterial } from './materials'
 import { buildRoof } from './roofGeometry'
 import { chunked, chunkedIfHeavy } from './chunks'
+import { Icicles } from './Icicles'
 
 export const BARREL = '#6b4a2e'
 /** Wagon bodies are 2 × 1.6 × 4 boxes (either orientation); wheels sit on their long sides. */
@@ -288,15 +290,15 @@ function signTexture(text: string): THREE.CanvasTexture {
 
 /** Two grime stamps side by side in one canvas: [0] dirt rising from the ground, [1] rain streaks. */
 /** Cacti and barrel are cut from the CC0 "Old West Town" pack (scripts/extract-props.mjs); wagons are ours (scripts/blender/props.py). Feet at y=0, centred. */
-const CACTI = ['cactus_a', 'cactus_b', 'cactus_c'].map((n) => `/models/props/${n}.glb`)
 const WAGON_MODELS = ['wagon_covered', 'wagon_a', 'wagon_b'].map((n) => `/models/props/${n}.glb`)
 const BARREL_MODEL = '/models/props/barrel.glb'
+const CACTI = ['cactus_a', 'cactus_b', 'cactus_c'].map((n) => `/models/props/${n}.glb`)
 /** source barrel is 0.70 m tall */
 const BARREL_H = 0.7
 
 type Placement = { pos: [number, number, number]; yaw: number; scale: number }
 
-/** Every copy of one prop model in a single draw call per sub-mesh (instancing), instead of one per copy. */
+/** Instanced prop model: one draw call per sub-mesh per map chunk, so the chunks behind you or far off are skipped. */
 function PropSet({ url, at }: { url: string; at: Placement[] }) {
   const { scene } = useGLTF(url)
   const parts = useMemo(() => {
@@ -307,16 +309,19 @@ function PropSet({ url, at }: { url: string; at: Placement[] }) {
     const up = new THREE.Vector3(0, 1, 0)
     scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return
-      const im = new THREE.InstancedMesh(o.geometry, o.material, at.length)
-      at.forEach((p, i) => {
-        place.compose(new THREE.Vector3(...p.pos), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.scale, p.scale, p.scale))
-        im.setMatrixAt(i, place.clone().multiply(o.matrixWorld))
-      })
-      im.castShadow = true
-      im.receiveShadow = true
-      im.raycast = noRay
-      im.computeBoundingSphere()
-      out.push(im)
+      const tris = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3
+      for (const group of chunkedIfHeavy(at, (p) => [p.pos[0], p.pos[2]], tris)) {
+        const im = new THREE.InstancedMesh(o.geometry, o.material, group.length)
+        group.forEach((p, i) => {
+          place.compose(new THREE.Vector3(...p.pos), q.setFromAxisAngle(up, p.yaw), new THREE.Vector3(p.scale, p.scale, p.scale))
+          im.setMatrixAt(i, place.clone().multiply(o.matrixWorld))
+        })
+        im.castShadow = true
+        im.receiveShadow = true
+        im.raycast = noRay
+        im.computeBoundingSphere()
+        out.push(im)
+      }
     })
     return out
   }, [scene, at])
@@ -458,8 +463,8 @@ function GroundScatter() {
       im.computeBoundingSphere()
       return im
     }
-    const stone = new THREE.MeshStandardMaterial({ color: '#8f7b63', roughness: 0.95, flatShading: true })
-    const grass = new THREE.MeshStandardMaterial({ color: '#8a7f55', roughness: 1, side: THREE.DoubleSide })
+    const stone = new THREE.MeshStandardMaterial({ color: SNOW ? '#8a8d92' : '#8f7b63', roughness: 0.95, flatShading: true })
+    const grass = new THREE.MeshStandardMaterial({ color: SNOW ? '#aab0a2' : '#8a7f55', roughness: 1, side: THREE.DoubleSide })
     // per map chunk, so the renderer culls the ground clutter that is out of view
     const at = (s: Scatter): [number, number] => [s.pos[0], s.pos[2]]
     const pebble = new THREE.IcosahedronGeometry(1, 0)
@@ -546,8 +551,8 @@ export function TownDetail() {
   const doorWood = useSurfaceMaterial('planks', '#7d8f86')
   const grimeMap = useMemo(grimeTexture, [])
   const iron = useSurfaceMaterial('iron', '#d8d4cc', 0.6)
-  // roofs use their own UVs so the corrugations run down each slope
-  const roofTin = useSurfaceMaterial('iron', '#d8d4cc', 0.6, false)
+  // roofs (under snow on the snow map) use their own UVs so the corrugations run down each slope
+  const roofTin = useSurfaceMaterial(SNOW ? 'snow' : 'iron', SNOW ? '#f4f8ff' : '#d8d4cc', SNOW ? 0.9 : 0.6, false)
   const gableWood = useSurfaceMaterial('planks', '#cdbba0')
   const fasciaWood = useSurfaceMaterial('planks', tintOf(POST_TRIM))
   // every roof merged per material: three draw calls for the whole town
@@ -569,8 +574,9 @@ export function TownDetail() {
       })),
     [],
   )
+  // the sand map's cacti stand where the snow map plants its bare oaks
   const cactiAt = useMemo<Placement[]>(
-    () => TOWN_SOLIDS.filter((s) => s.color === CACTUS).map((c, i) => ({ pos: [c.pos[0], 0, c.pos[2]], yaw: (i * 2.39) % (Math.PI * 2), scale: 0.9 + (i % 4) * 0.08 })),
+    () => (SNOW ? [] : TOWN_SOLIDS.filter((s) => s.color === CACTUS).map((c, i) => ({ pos: [c.pos[0], 0, c.pos[2]], yaw: (i * 2.39) % (Math.PI * 2), scale: 0.9 + (i % 4) * 0.08 }))),
     [],
   )
   const wagonsAt = useMemo<Placement[]>(() => WAGONS.map(({ x, z, alongX }) => ({ pos: [x, 0, z], yaw: alongX ? Math.PI / 2 : 0, scale: 1 })), [])
@@ -595,15 +601,16 @@ export function TownDetail() {
       <KitSet pieces={pieces} />
       <Doors doors={doors} material={doorWood} />
       <LeanSet leans={leans} material={iron} />
+      {/* snow lying on the porch roofs, and icicles from their edges and the eaves */}
+      {SNOW && <LeanSet leans={leans.map((l) => ({ ...l, pos: [l.pos[0], l.pos[1] + 0.09, l.pos[2]], len: l.len - 0.08, depth: l.depth - 0.12 }))} material={roofTin} />}
+      {SNOW && <Icicles leans={leans} />}
       <PaneSet panes={panes} />
       <LampSet lamps={lamps} />
       <GroundScatter />
       {WAGON_MODELS.map((url, k) => (
         <PropSet key={url} url={url} at={wagonsAt.filter((_, i) => i % WAGON_MODELS.length === k)} />
       ))}
-      {CACTI.map((url, k) => (
-        <PropSet key={url} url={url} at={cactiAt.filter((_, i) => i % CACTI.length === k)} />
-      ))}
+      {!SNOW && CACTI.map((url, k) => <PropSet key={url} url={url} at={cactiAt.filter((_, i) => i % CACTI.length === k)} />)}
     </group>
   )
 }

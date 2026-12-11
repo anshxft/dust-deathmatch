@@ -12,3 +12,10 @@ __pycache__/
 
 # third-party Blender agent skills (arjun988/blender-skills, MIT), installed locally
 .claude/skills/
+
+# local agent tooling and test output, not part of the game
+.playwright-mcp/
+.claude/agents/
+.claude/docs/
+.claude/hooks/
+.claude/scripts/

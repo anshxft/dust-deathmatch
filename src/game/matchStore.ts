@@ -8,12 +8,19 @@ let clockHeld = false
 export function holdClock(on: boolean): void {
   clockHeld = on
 }
+/** True behind the deploy screen at the start: bots wait until the player can see them. */
+let deploying = true
+export function endDeploy(): void {
+  deploying = false
+  emit()
+}
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
 export function startMatch(players: MatchPlayer[], durationSec?: number, killLimit?: number): void {
   state = createMatch(players, durationSec, killLimit)
   started = false
+  deploying = true
   emit()
 }
 
@@ -38,7 +45,7 @@ export function matchKill(killer: string, victim: string, headshot: boolean): vo
 
 let lastWhole = -1
 export function matchTick(dt: number): void {
-  if (!started || state.over || clockHeld) return
+  if (!started || deploying || state.over || clockHeld) return
   state = tickMatch(state, dt)
   // only notify React when the visible second changes or the match ends
   const whole = Math.ceil(state.timeLeft)
@@ -49,7 +56,7 @@ export function matchTick(dt: number): void {
 }
 
 export function isMatchLive(): boolean {
-  return started && !state.over
+  return started && !deploying && !state.over
 }
 
 export function isMatchOver(): boolean {

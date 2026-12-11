@@ -7,11 +7,15 @@ import { inLandmarkZone } from './zones'
  * turned by a seeded RNG, and some street segments are barricaded so routes twist.
  */
 
+import { SNOW } from './theme'
+
 const WOOD = '#a88a64'
 const WOOD_DARK = '#7a6248'
 const ADOBE = '#c4a27a'
 const CRATE = '#8a6a44'
 const BARREL = '#6b4a2e'
+// modern cladding on the snow map (materials.ts maps them to plaster), timber and adobe on the sand map
+const HOUSE_COLORS = SNOW ? ['#e9edf0', '#7d8a96', '#d9cfbd', '#454b52'] : [WOOD, ADOBE, WOOD_DARK, WOOD_DARK]
 
 export const CELL_CENTERS = [-88, -66, -44, -22, 0, 22, 44, 66, 88]
 
@@ -77,7 +81,7 @@ function house(r: () => number): Layout {
     w: pick(r, [10, 12, 12]),
     d: pick(r, [12, 14]),
     floors: two ? 2 : 1,
-    color: pick(r, [WOOD, ADOBE, WOOD_DARK]),
+    color: pick(r, HOUSE_COLORS),
     doors: [{ side: 's', at: 0 }, { side: pick(r, ['e', 'w', 'n'] as Side[]), at: pick(r, [-2, 2]) }],
     windows: [
       { side: 's', at: -3, floor: 0 },
@@ -90,8 +94,8 @@ function house(r: () => number): Layout {
 }
 
 function twinRow(r: () => number): Layout {
-  const a: BuildingDef = { x: -4.5, z: 0, w: 7, d: 14, floors: 1, color: pick(r, [WOOD, ADOBE]), doors: [{ side: 'w', at: -3 }, { side: 'e', at: 4 }], windows: [{ side: 'w', at: 3, floor: 0 }] }
-  const b: BuildingDef = { x: 4.5, z: 0, w: 7, d: 14, floors: r() < 0.3 ? 2 : 1, color: WOOD_DARK, doors: [{ side: 'e', at: 3 }, { side: 'w', at: -4 }], windows: [{ side: 'e', at: -3, floor: 0 }, { side: 's', at: 0, floor: 0 }] }
+  const a: BuildingDef = { x: -4.5, z: 0, w: 7, d: 14, floors: 1, color: pick(r, HOUSE_COLORS), doors: [{ side: 'w', at: -3 }, { side: 'e', at: 4 }], windows: [{ side: 'w', at: 3, floor: 0 }] }
+  const b: BuildingDef = { x: 4.5, z: 0, w: 7, d: 14, floors: r() < 0.3 ? 2 : 1, color: HOUSE_COLORS[1], doors: [{ side: 'e', at: 3 }, { side: 'w', at: -4 }], windows: [{ side: 'e', at: -3, floor: 0 }, { side: 's', at: 0, floor: 0 }] }
   // a crate stack half-blocks the narrow alley between them
   return { defs: [a, b], props: crate(0, r() < 0.5 ? -2 : 2, 2) }
 }
@@ -111,14 +115,14 @@ function corral(r: () => number): Layout {
 }
 
 function shedPlaza(r: () => number): Layout {
-  const color = pick(r, [WOOD_DARK, WOOD])
+  const color = pick(r, HOUSE_COLORS)
   const shed = (x: number, z: number, door: Side): BuildingDef => ({ x, z, w: 6, d: 6, floors: 1, color, doors: [{ side: door, at: 0 }] })
   return { defs: [shed(-5, -5, 's'), shed(5, -5, 'w'), shed(-5, 5, 'e'), shed(5, 5, 'n')], props: [box([0, 0.5, 0], [2, 1, 2], ADOBE)] } // well
 }
 
 function deadEndCourt(r: () => number): Layout {
-  const main: BuildingDef = { x: 0, z: -5, w: 16, d: 6, floors: r() < 0.5 ? 2 : 1, color: pick(r, [ADOBE, WOOD]), doors: [{ side: 's', at: -4 }, { side: 'n', at: 3 }], windows: [{ side: 's', at: 3, floor: 0 }, { side: 's', at: 0, floor: 1 }] }
-  const shed: BuildingDef = { x: -5, z: 5, w: 6, d: 6, floors: 1, color: WOOD_DARK, doors: [{ side: 'e', at: 1 }] }
+  const main: BuildingDef = { x: 0, z: -5, w: 16, d: 6, floors: r() < 0.5 ? 2 : 1, color: pick(r, HOUSE_COLORS), doors: [{ side: 's', at: -4 }, { side: 'n', at: 3 }], windows: [{ side: 's', at: 3, floor: 0 }, { side: 's', at: 0, floor: 1 }] }
+  const shed: BuildingDef = { x: -5, z: 5, w: 6, d: 6, floors: 1, color: HOUSE_COLORS[3], doors: [{ side: 'e', at: 1 }] }
   // tall plank fence closes the east side: the court opens only to the south
   return { defs: [main, shed], props: [box([7.9, 1.1, 2.5], [0.2, 2.2, 5], WOOD_DARK), ...crate(3, 1), ...crate(4.2, 1), barrel(-1, 6.5)] }
 }

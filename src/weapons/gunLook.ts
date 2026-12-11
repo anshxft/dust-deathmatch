@@ -154,15 +154,28 @@ function boxUv(geo: THREE.BufferGeometry, density: number) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
 }
 
+const FINISHED = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>()
+
+/** Creasing normals is slow, and the same gun is built for the hands, the bots and the floor: do each once. */
+function finished(source: THREE.BufferGeometry, metresPerUnit: number): THREE.BufferGeometry {
+  const bySize = FINISHED.get(source) ?? new Map<number, THREE.BufferGeometry>()
+  FINISHED.set(source, bySize)
+  let geo = bySize.get(metresPerUnit)
+  if (!geo) {
+    geo = toCreasedNormals(source.clone(), Math.PI / 5)
+    boxUv(geo, 6 * metresPerUnit) // ~6 texture tiles per metre of gun
+    bySize.set(metresPerUnit, geo)
+  }
+  return geo
+}
+
 /** Re-finish every mesh of a gun-pack model in place. `metresPerUnit` converts model units to viewmodel metres. */
 export function dressGun(root: THREE.Object3D, metresPerUnit: number): void {
   root.traverse((o) => {
     const mesh = o as THREE.Mesh
     if (!mesh.isMesh) return
     // round parts (barrels, cylinders) shade smooth, hard edges stay crisp
-    const geo = toCreasedNormals(mesh.geometry.clone(), Math.PI / 5)
-    boxUv(geo, 6 * metresPerUnit) // ~6 texture tiles per metre of gun
-    mesh.geometry = geo
+    mesh.geometry = finished(mesh.geometry, metresPerUnit)
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     const dressed = mats.map((m) => finish(m.name))
     mesh.material = Array.isArray(mesh.material) ? dressed : dressed[0]

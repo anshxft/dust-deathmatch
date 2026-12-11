@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useProgress } from '@react-three/drei'
 import { lobbyFrom, MODES } from '../game/lobbyConfig'
 import { useWorldReady } from '../game/worldReady'
+import { MAP, MAPS } from '../map/theme'
 
 /** All true: each line is something the game really does. */
 const TIPS = [
@@ -12,7 +13,6 @@ const TIPS = [
   'A crate’s roll stays encrypted until you open it.',
 ]
 const TIP_MS = 4500
-const MAP_NAME = 'Dust Town'
 
 /** What is being loaded right now, in words a player understands. */
 function stageOf(item: string | undefined, building: boolean): string {
@@ -24,9 +24,31 @@ function stageOf(item: string | undefined, building: boolean): string {
   return 'Loading'
 }
 
+/** Roughly how many files a map loads: files are discovered as it goes, so the loader's own total keeps growing. */
+const EXPECTED_FILES = 150
+/** How long a load typically takes (s), for the part of the bar that creeps on time alone. */
+const TYPICAL_SEC = 14
+const TICK_MS = 200
+
+/**
+ * One climb from 0 to 100. The loader's own percentage restarts with every new batch of files, so this takes the
+ * larger of files-so-far and time-so-far, never goes backwards, and reaches 100 only when the world is ready.
+ */
+function useSteadyPercent(done: boolean, files: number): number {
+  const [ticks, setTicks] = useState(0)
+  const best = useRef(0)
+  useEffect(() => {
+    const id = setInterval(() => setTicks((t) => t + 1), TICK_MS)
+    return () => clearInterval(id)
+  }, [])
+  const byTime = 1 - Math.exp((-ticks * TICK_MS) / 1000 / TYPICAL_SEC)
+  best.current = done ? 100 : Math.max(best.current, Math.floor(Math.min(0.99, Math.max(files * 0.8, byTime)) * 100))
+  return best.current
+}
+
 /** Full-screen loading screen: the town, map and mode, real asset progress, a rotating tip. Fades out once everything is ready. */
 export function Loader() {
-  const { active, progress, item } = useProgress()
+  const { active, progress, item, loaded, total } = useProgress()
   const worldReady = useWorldReady()
   const [gone, setGone] = useState(false)
   const [tip, setTip] = useState(() => Math.floor(Math.random() * TIPS.length))
@@ -41,12 +63,12 @@ export function Loader() {
     const id = setInterval(() => setTip((t) => (t + 1) % TIPS.length), TIP_MS)
     return () => clearInterval(id)
   }, [])
+  const pct = useSteadyPercent(done, loaded / Math.max(total, EXPECTED_FILES))
   if (gone) return null
-  const pct = done ? 100 : Math.min(99, Math.round(progress))
   const mode = MODES[lobbyFrom(window.location.search).mode]
   return (
     <div
-      className="absolute inset-0 z-50 overflow-hidden bg-[#1c140e] font-ui text-ink transition-opacity duration-700"
+      className="absolute inset-0 z-50 overflow-hidden bg-[#0b0d10] font-ui text-ink transition-opacity duration-700"
       style={{ opacity: done ? 0 : 1 }}
       role="progressbar"
       aria-valuenow={pct}
@@ -54,25 +76,26 @@ export function Loader() {
       aria-valuemax={100}
       aria-label="Loading"
     >
-      <img src="/loading-town.jpg" alt="" className="absolute inset-0 h-full w-full scale-105 object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/45" />
-      <div className="absolute left-6 top-6 sm:left-10 sm:top-8">
-        <div className="font-display text-xl text-[#f1d6a6] sm:text-2xl">Dust Deathmatch</div>
+      <img src={MAPS[MAP].image} alt="" className="absolute inset-0 h-full w-full animate-[load-zoom_14s_ease-out_both] object-cover" />
+      <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(6,7,9,0.95),rgba(6,7,9,0.25)_45%,rgba(6,7,9,0.55))]" />
+      <div className="absolute inset-y-0 left-0 w-2/3 bg-gradient-to-r from-black/70 to-transparent" />
+      <div className="absolute left-6 top-6 font-display text-2xl font-extrabold uppercase tracking-[0.12em] text-white sm:left-12 sm:top-9 sm:text-3xl">
+        Dust<span className="ml-2 text-accent">Deathmatch</span>
       </div>
-      <div className="absolute inset-x-0 bottom-0 grid gap-5 px-6 pb-8 sm:px-10 sm:pb-10 lg:grid-cols-[1fr_minmax(320px,520px)] lg:items-end">
-        <div>
-          <div className="text-base font-semibold uppercase tracking-[0.25em] text-accent">{mode.label}</div>
-          <h1 className="text-5xl font-bold uppercase leading-none tracking-wide sm:text-7xl">{MAP_NAME}</h1>
-          <p className="mt-3 min-h-[3.5rem] max-w-xl text-lg leading-snug text-ink/80 sm:text-xl">{TIPS[tip]}</p>
+      <div className="absolute inset-x-0 bottom-0 px-6 pb-7 sm:px-12 sm:pb-10">
+        <div className="flex items-center gap-3 text-base font-semibold uppercase tracking-[0.3em] text-accent">
+          <span className="h-[3px] w-10 bg-accent" />
+          {mode.label}
         </div>
-        <div>
-          <div className="mb-2 flex items-baseline justify-between text-base font-semibold uppercase tracking-wider">
-            <span className="text-ink/80">{stageOf(item, progress >= 100 && !worldReady)}</span>
-            <span className="tabular-nums text-accent">{pct}%</span>
-          </div>
-          <div className="h-2 overflow-hidden rounded bg-white/15">
-            <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${pct}%` }} />
-          </div>
+        <h1 className="mt-1 text-6xl font-extrabold uppercase leading-[0.9] tracking-wide text-white sm:text-8xl">{MAPS[MAP].name}</h1>
+        <p className="mt-2 text-lg uppercase tracking-[0.12em] text-ink/70">{MAPS[MAP].blurb}</p>
+        <p className="mt-5 min-h-[3.5rem] max-w-2xl border-l-2 border-white/25 pl-3 text-lg leading-snug text-ink/85 sm:text-xl">{TIPS[tip]}</p>
+        <div className="mt-4 flex items-baseline justify-between text-base font-semibold uppercase tracking-[0.2em]">
+          <span className="text-ink/70">{stageOf(item, progress >= 100 && !active && !worldReady)}</span>
+          <span className="text-2xl tabular-nums text-white">{pct}%</span>
+        </div>
+        <div className="mt-1.5 h-[3px] bg-white/15">
+          <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${pct}%` }} />
         </div>
       </div>
     </div>

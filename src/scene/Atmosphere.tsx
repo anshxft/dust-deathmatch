@@ -1,12 +1,12 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, SMAA, ToneMapping, Vignette, wrapEffect } from '@react-three/postprocessing'
+import { Bloom, BrightnessContrast, EffectComposer, HueSaturation, N8AO, Noise, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { Environment } from '@react-three/drei'
-import { BlendFunction, Effect, EffectAttribute, ToneMappingMode } from 'postprocessing'
+import { BlendFunction, ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { FX_LAYER } from '../weapons/hitscan'
 import { sfx } from '../audio/sfx'
-import { isWorldReady } from '../game/worldReady'
+import { gustLevel, isIndoors, weather, windUniforms } from './weather'
 import { TOWN_BOUNDS } from '../map/town'
 import { QUALITY, stormFogDensity, stormVisibility, wrapAround, type Quality } from './atmosphereConfig'
 import { GRADE, patchFogChunks, SKY_HAZE_GLSL, SUN_DIR } from './fogChunks'
@@ -15,11 +15,89 @@ import { renderBudget } from './renderBudget'
 // height fog + sun-tinted aerial perspective for every material, before anything compiles
 patchFogChunks()
 
-const WIND = new THREE.Vector3(3.2, 0.15, 1.1) // m/s, blowing east-south-east
-const HAZE = '#bfcedb'
+const WIND = new THREE.Vector3(3.2, -0.9, 1.1) // m/s, blowing east-south-east
+const HAZE = '#cfe0ef'
 /** Well inside the camera's 500 m far plane from any viewpoint, since the dome follows the camera. */
 const SKY_RADIUS = 400
-const DUST_HALF = 30
+
+/**
+ * The far country: a snowy mountain range with two ridges of pine forest in front, each paler the farther away. It is
+ * painted on the sky (the haze would swallow real geometry that far out), and baked once into a panorama: working it
+ * out for every sky pixel every frame cost several milliseconds on an integrated GPU.
+ * Panorama: x is the compass angle, y is the view direction's height from FAR_LOW to FAR_LOW + FAR_SPAN.
+ */
+const FAR_LOW = -0.05
+const FAR_SPAN = 0.5
+const farFragment = `
+uniform vec3 haze;
+varying vec2 vUv;
+${SKY_HAZE_GLSL}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float skyline(vec2 c, float scale, float seed) {
+  return vnoise(c * scale + seed) * 0.62 + vnoise(c * scale * 2.7 + seed) * 0.26 + vnoise(c * scale * 7.3 + seed) * 0.12;
+}
+vec4 farCountry(vec3 d, vec3 air) {
+  vec4 col = vec4(0.0); // premultiplied: alpha is how much of the sky is hidden
+  vec2 c = normalize(d.xz);
+  float az = atan(c.y, c.x);
+  float peak = 0.12 + pow(skyline(c, 3.1, 11.0), 2.0) * 0.4;
+  if (d.y < peak) {
+    // snow on the upper slopes, bare rock in gullies that run downhill
+    float gully = vnoise(vec2(az * 38.0 + vnoise(vec2(az * 11.0, d.y * 24.0)) * 3.0, d.y * 20.0));
+    float snow = smoothstep(0.3, 0.62, gully * 0.7 + (d.y / peak - 0.45));
+    float lit = 0.5 + 0.5 * smoothstep(0.35, 0.65, vnoise(vec2(az * 17.0 - d.y * 40.0, 3.0)));
+    vec3 rock = mix(vec3(0.17, 0.24, 0.36), vec3(0.28, 0.36, 0.48), lit);
+    vec3 mountain = mix(rock, mix(vec3(0.55, 0.66, 0.84), vec3(0.98, 0.98, 1.0), lit), snow);
+    float edge = smoothstep(peak, peak - 0.003, d.y);
+    col = vec4(mix(mountain, air, 0.14 + 0.62 * smoothstep(0.21, 0.08, d.y)), 1.0) * edge;
+  }
+  for (int k = 0; k < 2; k++) {
+    float near = float(k);
+    float trees = 150.0 - near * 55.0; // trees per radian round the horizon
+    float cell = floor(az * trees);
+    float spike = max(0.0, 1.0 - abs(fract(az * trees) - 0.5) * 2.2) * (0.35 + 0.65 * hash(vec2(cell, near)));
+    float top = 0.145 - near * 0.045 + skyline(c, 4.0 + near * 2.0, 30.0 + near * 17.0) * 0.075 + spike * (0.014 + near * 0.012);
+    if (d.y < top) {
+      vec3 pine = mix(vec3(0.17, 0.26, 0.35), vec3(0.07, 0.12, 0.15), near);
+      pine = mix(pine, vec3(0.62, 0.71, 0.83), step(0.72, vnoise(vec2(az * 260.0, d.y * 330.0))) * 0.6); // snow caught in the boughs
+      col = vec4(mix(pine, air, 0.32 - near * 0.16 + 0.45 * smoothstep(0.1, 0.02, d.y)), 1.0);
+    }
+  }
+  return col;
+}
+void main() {
+  float a = (vUv.x - 0.5) * 6.2831853;
+  float y = ${FAR_LOW.toFixed(3)} + vUv.y * ${FAR_SPAN.toFixed(3)};
+  float r = sqrt(1.0 - y * y);
+  vec3 d = vec3(cos(a) * r, y, sin(a) * r);
+  gl_FragColor = farCountry(d, hazeColor(d, haze));
+}`
+
+function bakeFarCountry(gl: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
+  const target = new THREE.WebGLRenderTarget(4096, 384, { type: THREE.HalfFloatType, depthBuffer: false })
+  target.texture.wrapS = THREE.RepeatWrapping
+  const material = new THREE.ShaderMaterial({
+    uniforms: { haze: { value: new THREE.Color(HAZE) } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: farFragment,
+    blending: THREE.NoBlending,
+  })
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material)
+  quad.frustumCulled = false
+  const before = gl.getRenderTarget()
+  gl.setRenderTarget(target)
+  gl.render(quad, new THREE.Camera())
+  gl.setRenderTarget(before)
+  quad.geometry.dispose()
+  material.dispose()
+  return target
+}
 
 const skyVertex = `
 varying vec3 vDir;
@@ -34,6 +112,7 @@ uniform vec3 zenith;
 uniform vec3 sunDir;
 uniform vec3 sunColor;
 uniform float time;
+uniform sampler2D far;
 varying vec3 vDir;
 ${SKY_HAZE_GLSL}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -63,13 +142,24 @@ void main() {
   if (d.y > 0.0) {
     vec2 uv = d.xz / (d.y + 0.12) * 0.7 + vec2(time * 0.004, time * 0.0015);
     float c = fbm(uv);
-    float cover = smoothstep(0.44, 0.66, c) * smoothstep(0.02, 0.16, d.y);
+    float cover = smoothstep(0.52, 0.78, c) * smoothstep(0.02, 0.16, d.y) * 0.8;
     float shade = smoothstep(0.45, 0.85, fbm(uv + sunDir.xz * 0.12));
-    vec3 cloud = mix(vec3(1.06, 1.05, 1.02), vec3(0.6, 0.65, 0.72), shade * 0.75);
+    vec3 cloud = mix(vec3(1.05, 1.04, 1.02), vec3(0.66, 0.72, 0.82), shade * 0.7);
     col = mix(col, cloud, cover);
   }
+  if (d.y > ${FAR_LOW.toFixed(3)} && d.y < ${(FAR_LOW + FAR_SPAN).toFixed(3)}) {
+    vec4 land = texture2D(far, vec2(atan(d.z, d.x) / 6.2831853 + 0.5, (d.y - ${FAR_LOW.toFixed(3)}) / ${FAR_SPAN.toFixed(3)}));
+    col = col * (1.0 - land.a) + land.rgb;
+  }
   float sun = max(dot(d, sunDir), 0.0);
-  col += sunColor * (pow(sun, 8.0) * 0.35 + pow(sun, 400.0) * 1.5);
+  // shafts of light fanning out from the sun, slowly shifting
+  if (sun > 0.6) {
+    vec3 right = normalize(cross(sunDir, vec3(0.0, 1.0, 0.0)));
+    float around = atan(dot(d, cross(right, sunDir)), dot(d, right));
+    float shaft = smoothstep(0.42, 0.9, vnoise(vec2(around * 7.0 + time * 0.05, 1.0)) * 0.65 + vnoise(vec2(around * 19.0 - time * 0.08, 5.0)) * 0.35);
+    col += sunColor * shaft * pow(sun, 7.0) * 0.38;
+  }
+  col += sunColor * (pow(sun, 3.0) * 0.12 + pow(sun, 12.0) * 0.5 + pow(sun, 90.0) * 0.7 + pow(sun, 700.0) * 0.8);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -77,16 +167,20 @@ void main() {
 
 /** Clear midday sky: pale blue horizon to deep blue zenith, white cumulus, a bright sun. */
 function SkyDome() {
+  const gl = useThree((s) => s.gl)
+  const far = useMemo(() => bakeFarCountry(gl), [gl])
+  useEffect(() => () => far.dispose(), [far])
   const uniforms = useMemo(
     () => ({
+      far: { value: far.texture },
       haze: { value: new THREE.Color(HAZE) },
-      mid: { value: new THREE.Color('#8fb7e0') },
-      zenith: { value: new THREE.Color('#3b70ba') },
+      mid: { value: new THREE.Color('#86b4e4') },
+      zenith: { value: new THREE.Color('#2b66b8') },
       sunDir: { value: SUN_DIR.clone() },
-      sunColor: { value: new THREE.Color('#ffe9c8') },
+      sunColor: { value: new THREE.Color('#fff0d2') },
       time: { value: 0 },
     }),
-    [],
+    [far],
   )
   // the dome rides with the camera: fixed at the town centre, its far side went past the 500 m far plane near the
   // map edge and was clipped, showing a flat polygon of fog colour where you aimed
@@ -104,13 +198,31 @@ function SkyDome() {
 }
 
 /** The town never moves, so the sun's shadow map is rendered once: until the world has loaded, plus 90 frames. */
+/** What the scene is lit and reflected by: steel-blue overhead, pale haze at the horizon, and a bright blue-white
+ * floor (the snow bouncing the sky back up), so shadows stay blue and never go black. */
+function SkyLight() {
+  return (
+    <mesh scale={50}>
+      <sphereGeometry args={[1, 32, 16]} />
+      <shaderMaterial
+        side={THREE.BackSide}
+        vertexShader="varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }"
+        fragmentShader="varying vec3 vP; void main(){ float h = vP.y; vec3 up = vec3(0.30,0.46,0.72); vec3 hor = vec3(0.80,0.87,0.94); vec3 down = vec3(0.62,0.72,0.86); vec3 c = h > 0.0 ? mix(hor, up, pow(h, 0.55)) : mix(hor, down, pow(-h, 0.5)); gl_FragColor = vec4(c * 1.4, 1.0); }"
+      />
+    </mesh>
+  )
+}
+
+const SHADOW_FRAMES = 10
+
 function StaticShadows() {
   const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
   const frames = useRef(0)
   useFrame(() => {
-    if (frames.current > 90) return
-    // counted from app start, a slow load froze the map before the town had mounted
-    if (isWorldReady()) frames.current += 1
+    if (frames.current > SHADOW_FRAMES) return
+    // counted once the town has mounted; this all happens behind the loading screen (WorldWarmup)
+    if (scene.getObjectByName('world')) frames.current += 1
     gl.shadowMap.autoUpdate = false
     gl.shadowMap.needsUpdate = true
   })
@@ -121,9 +233,10 @@ function Lights({ shadowMap }: { shadowMap: number }) {
   const sunPos = SUN_DIR.clone().multiplyScalar(170)
   return (
     <>
-      <hemisphereLight args={['#cfe2ff', '#7d6c58', 0.55]} />
-      <ambientLight intensity={0.2} color="#e4eeff" />
-      <directionalLight position={sunPos} intensity={4.6} color="#ffe8c6" castShadow shadow-mapSize={[shadowMap, shadowMap]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
+      {/* cold blue fill against a pale sun: shadows read blue-grey, and sunlit snow keeps its detail */}
+      <hemisphereLight args={['#98bdee', '#c3d3ea', 0.85]} />
+      <ambientLight intensity={0.12} color="#d3e2ff" />
+      <directionalLight position={sunPos} intensity={4.7} color="#fff1de" castShadow shadow-mapSize={[shadowMap, shadowMap]} shadow-bias={-0.0004} shadow-normalBias={0.03}>
         <orthographicCamera attach="shadow-camera" args={[-125, 125, 125, -125, 1, 360]} />
       </directionalLight>
     </>
@@ -144,12 +257,12 @@ function makeSoftDot(): THREE.Texture {
   return new THREE.CanvasTexture(c)
 }
 
-const CLOUDS = 12
+const CLOUDS = 22
 const CLOUD_HALF = 25
 
 /** Big, faint dust clouds rolling along the ground with the wind. */
 const GUST_PUFFS = 12
-const GUST_EVERY: [number, number] = [8, 14]
+const GUST_EVERY: [number, number] = [5, 9]
 const GUST_LIFE = 7
 const GUST_SPEED = 9
 
@@ -197,7 +310,7 @@ function DustGust() {
     <group ref={group} visible={false} onUpdate={(o) => o.traverse((c) => c.layers.set(FX_LAYER))}>
       {puffs.map((p, i) => (
         <sprite key={i} scale={[p.size * 1.6, p.size * 0.7, 1]}>
-          <spriteMaterial map={dot} color="#dcb07c" transparent opacity={0} depthWrite={false} />
+          <spriteMaterial map={dot} color="#f2f6fb" transparent opacity={0} depthWrite={false} />
         </sprite>
       ))}
     </group>
@@ -228,14 +341,23 @@ function DustClouds() {
     <group onUpdate={(o) => o.traverse((c) => c.layers.set(FX_LAYER))}>
       {seeds.map((c, i) => (
         <sprite key={i} ref={(s) => { sprites.current[i] = s }} scale={[c.size * 2.2, c.size * 0.45, 1]}>
-          <spriteMaterial map={dot} color="#e6c08e" transparent opacity={0.2} depthWrite={false} />
+          <spriteMaterial map={dot} color="#f2f6fb" transparent opacity={0.22} depthWrite={false} />
         </sprite>
       ))}
     </group>
   )
 }
 
-function Dust({ count }: { count: number }) {
+type Layer = { count: number; size: number; opacity: number; half: number; speed: number; fall: number }
+/** Three depths of snow: big soft flakes close to the camera, medium flakes, and fine drifting dust far off. */
+const LAYERS: Layer[] = [
+  { count: 70, size: 0.34, opacity: 0.55, half: 9, speed: 1.0, fall: 1.0 },
+  { count: 0, size: 0.14, opacity: 0.85, half: 30, speed: 1.0, fall: 1.0 }, // count comes from the quality level
+  { count: 260, size: 0.07, opacity: 0.6, half: 55, speed: 1.3, fall: 0.5 },
+]
+
+function Dust({ layer }: { layer: Layer }) {
+  const { count, half } = layer
   const dot = useMemo(makeSoftDot, [])
   const points = useRef<THREE.Points>(null)
   const camera = useThree((s) => s.camera)
@@ -243,29 +365,33 @@ function Dust({ count }: { count: number }) {
     const p = new Float32Array(count * 3)
     const s = new Float32Array(count)
     for (let i = 0; i < count; i += 1) {
-      p[i * 3] = (Math.random() - 0.5) * DUST_HALF * 2
+      p[i * 3] = (Math.random() - 0.5) * half * 2
       p[i * 3 + 1] = Math.random() * 12
-      p[i * 3 + 2] = (Math.random() - 0.5) * DUST_HALF * 2
+      p[i * 3 + 2] = (Math.random() - 0.5) * half * 2
       s[i] = 0.5 + Math.random()
     }
     return { positions: p, speeds: s }
-  }, [count])
+  }, [count, half])
 
   useFrame((state, rawDt) => {
     const pts = points.current
     if (!pts) return
     const dt = Math.min(rawDt, 1 / 20)
     const t = state.clock.elapsedTime
+    // a gust pushes the snow sideways in streaks and lifts it a little; the weather config sets how much falls
+    const gust = gustLevel(t)
+    const push = weather.wind * layer.speed * (1 + 2.6 * gust)
+    pts.geometry.setDrawRange(0, Math.round(count * Math.min(1, weather.snowfall)))
     const attr = pts.geometry.getAttribute('position') as THREE.BufferAttribute
     const arr = attr.array as Float32Array
     const cx = camera.position.x
     const cz = camera.position.z
     for (let i = 0; i < count; i += 1) {
       const k = speeds[i]
-      const gust = 1 + 0.6 * Math.sin(t * 0.7 + i * 0.13)
-      arr[i * 3] = wrapAround(arr[i * 3] + WIND.x * k * gust * dt, cx, DUST_HALF)
-      arr[i * 3 + 1] = wrapAround(arr[i * 3 + 1] + (WIND.y + Math.sin(t * 1.3 + i) * 0.25) * dt, 6, 6)
-      arr[i * 3 + 2] = wrapAround(arr[i * 3 + 2] + WIND.z * k * gust * dt, cz, DUST_HALF)
+      const sway = Math.sin(t * 0.7 + i * 0.13)
+      arr[i * 3] = wrapAround(arr[i * 3] + (WIND.x * k * push + sway * 0.4) * dt, cx, half)
+      arr[i * 3 + 1] = wrapAround(arr[i * 3 + 1] + (WIND.y * k * layer.fall * (0.7 + 0.5 * weather.snowfall) + Math.sin(t * 1.3 + i) * 0.25 + gust * 0.5) * dt, 6, 6)
+      arr[i * 3 + 2] = wrapAround(arr[i * 3 + 2] + WIND.z * k * push * dt, cz, half)
     }
     attr.needsUpdate = true
   })
@@ -275,53 +401,30 @@ function Dust({ count }: { count: number }) {
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
-      <pointsMaterial map={dot} alphaTest={0.01} size={0.1} color="#e9c995" transparent opacity={0.45} depthWrite={false} sizeAttenuation />
+      <pointsMaterial map={dot} alphaTest={0.01} size={layer.size} color="#ffffff" transparent opacity={layer.opacity} depthWrite={false} sizeAttenuation />
     </points>
   )
 }
 
-function Tumbleweeds({ count }: { count: number }) {
-  const group = useRef<THREE.Group>(null)
-  const seeds = useMemo(
-    () =>
-      Array.from({ length: count }, (_, i) => ({
-        x: TOWN_BOUNDS.minX + 5 + Math.random() * 60,
-        z: TOWN_BOUNDS.minZ + 20 + ((TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ - 40) / Math.max(1, count - 1)) * i,
-        speed: 2.5 + Math.random() * 2,
-        r: 0.35 + Math.random() * 0.25,
-        phase: Math.random() * 10,
-      })),
-    [count],
-  )
-  useFrame((state, rawDt) => {
-    const g = group.current
-    if (!g) return
-    const dt = Math.min(rawDt, 1 / 20)
-    const t = state.clock.elapsedTime
-    g.children.forEach((child, i) => {
-      const s = seeds[i]
-      s.x += WIND.x * 0.9 * s.speed * 0.3 * dt
-      s.z += WIND.z * 0.3 * dt
-      if (s.x > TOWN_BOUNDS.maxX - 3) s.x = TOWN_BOUNDS.minX + 3
-      if (s.z > TOWN_BOUNDS.maxZ - 3) s.z = TOWN_BOUNDS.minZ + 3
-      const hop = Math.abs(Math.sin(t * s.speed + s.phase)) * 0.45
-      child.position.set(s.x, s.r + hop, s.z)
-      child.rotation.z -= (s.speed * dt) / s.r
-      child.rotation.x += dt * 0.7
-    })
-  })
-  return (
-    <group ref={group} onUpdate={(o) => o.traverse((c) => c.layers.set(FX_LAYER))}>
-      {seeds.map((s, i) => (
-        <mesh key={i} scale={s.r}>
-          <icosahedronGeometry args={[1, 1]} />
-          <meshStandardMaterial color="#9b7b4f" wireframe />
-        </mesh>
-      ))}
-    </group>
-  )
-}
+/** Fog thickness factor: the weather's fog setting, thickening a little in each gust. */
+const windFog = (t: number) => weather.fog * (1 + 0.35 * gustLevel(t))
 
+/** Drives what the wind touches: shared clock and gust for swaying props, fog that thickens in a gust, the wind sound. */
+function WindDriver({ calm }: { calm: boolean }) {
+  const camera = useThree((s) => s.camera)
+  const scene = useThree((s) => s.scene)
+  useFrame((state) => {
+    const t = state.clock.elapsedTime
+    const gust = gustLevel(t)
+    windUniforms.uTime.value = t
+    windUniforms.uGust.value = gust * weather.wind
+    const fog = scene.fog as THREE.FogExp2 | null
+    if (calm && fog && 'density' in fog) fog.density = renderBudget.fog * windFog(t) // outside the lobby DustStorm sets it, with the same factor
+    const p = camera.position
+    sfx.setWind(Math.min(1, weather.wind * (0.3 + 0.7 * gust)) * (calm ? 0.45 : 1), isIndoors(p.x, p.y, p.z) ? 1 : 0)
+  })
+  return null
+}
 
 const stormVertex = `
 varying vec3 vWorld;
@@ -367,73 +470,6 @@ void main() {
   #include <colorspace_fragment>
 }`
 
-/** A few vultures riding the thermals high over town: dark silhouettes gliding in wide circles, a slow flap now and
- * then. Pure atmosphere; never shot, never in the way. */
-const VULTURES = 3
-function Vultures() {
-  const birds = useMemo(() => {
-    const mat = new THREE.MeshStandardMaterial({ color: '#1e1814', roughness: 0.9, side: THREE.DoubleSide })
-    // a wing: a long tapered blade with ragged primaries at the tip
-    const wing = new THREE.Shape([new THREE.Vector2(0, 0.12), new THREE.Vector2(1.0, 0.1), new THREE.Vector2(1.35, -0.05), new THREE.Vector2(1.2, -0.12), new THREE.Vector2(0, -0.2)])
-    const wingGeo = new THREE.ShapeGeometry(wing).rotateX(-Math.PI / 2)
-    const bodyGeo = new THREE.CapsuleGeometry(0.12, 0.7, 3, 6).rotateX(Math.PI / 2)
-    return Array.from({ length: VULTURES }, (_, i) => {
-      const bird = new THREE.Group()
-      const left = new THREE.Mesh(wingGeo, mat)
-      const right = new THREE.Mesh(wingGeo, mat)
-      right.scale.x = -1
-      bird.add(new THREE.Mesh(bodyGeo, mat), left, right)
-      bird.traverse((o) => {
-        ;(o as THREE.Mesh).raycast = () => {}
-        o.layers.set(FX_LAYER)
-      })
-      return { bird, left, right, r: 30 + i * 9, h: 48 + i * 6, speed: 0.11 - i * 0.015, phase: i * 2.1, cx: -10 + i * 14, cz: 6 - i * 10 }
-    })
-  }, [])
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    for (const b of birds) {
-      const a = t * b.speed + b.phase
-      b.bird.position.set(b.cx + Math.cos(a) * b.r, b.h + Math.sin(a * 0.7) * 2, b.cz + Math.sin(a) * b.r)
-      // face along the circle and bank into the turn
-      b.bird.rotation.set(0, -a, 0.28)
-      // mostly gliding; every so often a few slow, heavy flaps
-      const flap = Math.sin(t * 0.9 + b.phase) > 0.85 ? Math.sin(t * 7 + b.phase) * 0.45 : 0.06
-      b.left.rotation.z = flap
-      b.right.rotation.z = -flap
-    }
-  })
-  return (
-    <>
-      {birds.map((b, i) => (
-        <primitive key={i} object={b.bird} />
-      ))}
-    </>
-  )
-}
-
-/** Heat shimmer: far ground wobbles like air over hot sand; near things and the sky stay steady. */
-const heatFragment = `
-uniform float time;
-void mainUv(inout vec2 uv) {
-  float d = readDepth(uv);
-  if (d >= 0.9999) return;
-  float dist = -getViewZ(d);
-  float k = smoothstep(45.0, 160.0, dist);
-  uv.x += sin(uv.y * 260.0 + time * 7.0) * 0.0011 * k;
-  uv.y += sin(uv.x * 190.0 + time * 5.3) * 0.0005 * k;
-}`
-class HeatHazeImpl extends Effect {
-  constructor() {
-    super('HeatHaze', heatFragment, { attributes: EffectAttribute.DEPTH, uniforms: new Map([['time', new THREE.Uniform(0)]]) })
-  }
-  update(_r: THREE.WebGLRenderer, _i: THREE.WebGLRenderTarget, dt: number) {
-    const t = this.uniforms.get('time')
-    if (t) t.value += dt
-  }
-}
-const HeatHaze = wrapEffect(HeatHazeImpl)
-
 /** Layers of rolling dust just past the map edge; the outermost one is opaque so nothing beyond shows. */
 const STORM_LAYERS = [
   { out: 4, density: 0.25 },
@@ -454,8 +490,8 @@ function DustStorm() {
                 time: { value: 0 },
                 density: { value: l.density },
                 vis: { value: 0 },
-                color: { value: new THREE.Color('#e6b57c') },
-                dark: { value: new THREE.Color('#7a5638') },
+                color: { value: new THREE.Color('#e8eff6') },
+                dark: { value: new THREE.Color('#9eb0c4') },
               },
               vertexShader: stormVertex,
               fragmentShader: stormFragment,
@@ -487,7 +523,7 @@ function DustStorm() {
       if (mesh) mesh.visible = vis[k % 4] > 0.001
     })
     const edge = Math.min(...sideDist)
-    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = stormFogDensity(edge, renderBudget.fog)
+    if (scene.fog instanceof THREE.FogExp2) scene.fog.density = stormFogDensity(edge, renderBudget.fog * windFog(state.clock.elapsedTime))
   })
   const { minX, maxX, minZ, maxZ } = TOWN_BOUNDS
   const cx = (minX + maxX) / 2
@@ -528,7 +564,6 @@ function DustStorm() {
 function PostFx() {
   return (
     <EffectComposer multisampling={0}>
-      <HeatHaze />
       {/* contact shadows in corners and where walls meet the ground */}
       <N8AO aoRadius={1.6} distanceFalloff={1.2} intensity={2.2} color="#15181d" halfRes quality="performance" aoSamples={4} denoiseSamples={2} />
       {/* only the brightest things glow: lamp glass, sun glints on metal, muzzle flashes */}
@@ -552,18 +587,19 @@ export function Atmosphere({ quality, shadowQuality = quality, fx = true, calm =
   return (
     <>
       <color attach="background" args={[HAZE]} />
-      <fogExp2 attach="fog" args={[HAZE, 0.0075]} />
+      <fogExp2 attach="fog" args={[HAZE, 0.0058]} />
       <SkyDome />
       {/* real desert sky light for ambient + reflections (Poly Haven 'Goegap', CC0); not shown as background */}
-      <Environment files="/hdri/goegap_1k.hdr" environmentIntensity={0.45} />
+      <Environment resolution={64} environmentIntensity={0.55}>
+        <SkyLight />
+      </Environment>
       <Lights shadowMap={QUALITY[shadowQuality].shadowMap} />
       <StaticShadows />
       {!calm && <DustStorm />}
-      <Dust count={q.dust} />
+      {LAYERS.map((l, i) => (quality === 'low' && i !== 1 ? null : <Dust key={i} layer={i === 1 ? { ...l, count: q.dust } : l} />))}
+      <WindDriver calm={calm} />
       {!calm && <DustClouds />}
       {!calm && <DustGust />}
-      <Tumbleweeds count={q.tumbleweeds} />
-      <Vultures />
       {fx && q.postFx && <PostFx />}
     </>
   )

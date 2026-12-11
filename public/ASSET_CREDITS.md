@@ -53,3 +53,8 @@
 
 ## Bot soldier (public/models/soldier.glb)
 - "Soldier" by Grab3D, CC0 1.0, https://grab3d.com/models/characters/soldier/ (file soldier-rigged.glb). The source says it is AI-assisted (Meshy mesh and textures, cleaned up in Blender). Thinned to 16k triangles and re-bound onto the Quaternius skeleton by scripts/blender/soldier.py.
+
+## Winter town
+- snow, slush textures: generated from noise by scripts/world/snow_tex.py (no third-party images).
+- pines, frozen river: generated in code (src/map/Forest.tsx).
+- modern houses and bare oaks: modelled in Blender, scripts/blender/modern.py (no third-party assets).

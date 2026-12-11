@@ -7,7 +7,9 @@ import { Physics } from '@react-three/rapier'
 import { Player, type PlayerHandle } from './player/Player'
 import { Bots } from './bots/Bots'
 import { PlayerHitbox } from './player/PlayerHitbox'
-import { Atmosphere } from './scene/Atmosphere'
+import { Atmosphere as SnowAtmosphere } from './scene/Atmosphere'
+import { SandAtmosphere } from './scene/SandAtmosphere'
+import { MAP, MAPS, SNOW } from './map/theme'
 import { ScopePass } from './scene/ScopePass'
 import { detectQuality, gpuName, QUALITY, shortGpuName, STEP_DOWN, STEP_DOWN_BELOW, type Quality } from './scene/atmosphereConfig'
 import { setRenderBudget } from './scene/renderBudget'
@@ -28,16 +30,21 @@ import { ParticleLayer } from './weapons/ParticleLayer'
 import { Weapon } from './weapons/Weapon'
 import { Loader } from './ui/Loader'
 import { Countdown } from './ui/Countdown'
+import { DeployScreen } from './ui/DeployScreen'
 import { TouchControls } from './ui/TouchControls'
 import { WorldWarmup } from './game/WorldWarmup'
-import { isWorldReady } from './game/worldReady'
+import { isWorldReady, useWorldReady } from './game/worldReady'
 import { Grenades } from './weapons/Grenades'
 import { Bench } from './ui/Bench'
 import { hasStarted, useMatch } from './game/matchStore'
 
+const Atmosphere = SNOW ? SnowAtmosphere : SandAtmosphere
+const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")`
 const BENCH = new URLSearchParams(window.location.search).has('bench')
 const PLAYER_SPAWN_INDEX = 1
-const SPAWN = TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
+// dev only: ?at=x,z starts the player there, to review the edges of the map
+const DEV_AT = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('at')?.split(',').map(Number) : undefined
+const SPAWN = DEV_AT && DEV_AT.length === 2 && DEV_AT.every(Number.isFinite) ? ([DEV_AT[0], 1.2, DEV_AT[1]] as typeof TOWN_SPAWNS[number]['pos']) : TOWN_SPAWNS[PLAYER_SPAWN_INDEX].pos
 const SAVED_QUALITY = getSettings().quality
 const GPU = shortGpuName(gpuName())
 const QUALITY_LEVEL = SAVED_QUALITY === 'auto' ? detectQuality() : SAVED_QUALITY
@@ -98,17 +105,6 @@ function PerfProbe({ quality }: { quality: Quality }) {
   return null
 }
 
-/** Behind the lobby the town is only a blurred backdrop: draw it ten times a second instead of every frame. */
-const LOBBY_FRAME_MS = 100
-function LobbyTicker() {
-  const invalidate = useThree((s) => s.invalidate)
-  useEffect(() => {
-    const id = setInterval(invalidate, LOBBY_FRAME_MS)
-    return () => clearInterval(id)
-  }, [invalidate])
-  return null
-}
-
 /** dev only: expose the renderer and scene so frame cost and draw calls can be measured from the console */
 function DevProbe() {
   const gl = useThree((s) => s.gl)
@@ -125,17 +121,25 @@ export default function App() {
   const [level, setLevel] = useState<Quality>(QUALITY_LEVEL)
   const lower = STEP_DOWN[level]
   const inLobby = !useMatch(() => hasStarted())
+  // full speed while loading (the warm-up counts frames), then no 3D at all in the lobby: drawing the town there, even
+  // slowly, made the menu stutter on integrated GPUs, so a picture of the map stands in
+  const idle = useWorldReady() && inLobby && !BENCH
   setRenderBudget(level) // draw distance and haze for this level (a plain store, read by the frame loop)
   const [fx, setFx] = useState(true) // only the ?bench self-test ever turns effects off
   return (
     <div className="relative h-full w-full">
-    {/* in the lobby the town is a soft backdrop that drifts against the mouse (the soldier is drawn on its own canvas) */}
-    <div
-      className="absolute inset-0"
-      style={inLobby ? { filter: 'blur(3px) brightness(0.95) saturate(1.05)', transform: 'translate(calc(var(--mx, 0) * -14px), calc(var(--my, 0) * -8px)) scale(1.08)' } : undefined}
-    >
-    <Canvas shadows dpr={QUALITY[level].dpr} frameloop={inLobby && !BENCH ? 'demand' : 'always'} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.CustomToneMapping }}>
-      {inLobby && !BENCH && <LobbyTicker />}
+    {/* the lobby backdrop drifts against the mouse; moving a picture costs the GPU almost nothing */}
+    {idle && (
+      <img
+        src={MAPS[MAP].image}
+        alt=""
+        className="absolute inset-0 h-full w-full object-cover blur-[3px] will-change-transform"
+        style={{ transform: 'translate(calc(var(--mx, 0) * -14px), calc(var(--my, 0) * -8px)) scale(1.08)' }}
+      />
+    )}
+    <div className={`absolute inset-0 ${idle ? 'invisible' : ''}`}>
+    {/* offsetSize: measure the layout box, never a CSS-transformed one, or the gun sights sit off the crosshair */}
+    <Canvas resize={{ offsetSize: true }} shadows dpr={QUALITY[level].dpr} frameloop={idle ? 'never' : 'always'} camera={{ fov: 75, near: 0.05, far: 500 }} gl={{ toneMapping: THREE.CustomToneMapping }}>
       {/* on every setting but an explicit 'low': a choice of 'high' on a PC that can't hold it would just lag */}
       {BENCH && <Bench setFx={setFx} />}
       {!BENCH && SAVED_QUALITY !== 'low' && lower && (
@@ -162,14 +166,19 @@ export default function App() {
         <MatchClock />
         <SpatialAudio />
         <Crates player={player} />
-        {!inLobby && <Pickups player={player} />}
-        {!inLobby && <GroundGuns />}
+        {/* mounted behind the lobby, hidden, so building them does not stall the first second of the match */}
+        <group visible={!inLobby}>
+          <Pickups player={player} />
+          <GroundGuns />
+        </group>
         <WorldWarmup />
       </Suspense>
     </Canvas>
     </div>
     {/* the post chain's vignette, as a plain overlay when there is no post chain */}
     {!QUALITY[level].postFx && <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgba(0,0,0,0.1)_70%,rgba(0,0,0,0.38)_100%)]" />}
+    {/* and its film grain: one still noise tile, no shader pass (a pass halves the frame rate on integrated GPUs) */}
+    {SNOW && level === 'medium' && <div className="pointer-events-none absolute inset-0 opacity-[0.05]" style={{ backgroundImage: GRAIN }} />}
     {/* the match HUD waits behind the lobby (hidden, not unmounted) */}
     <div className={inLobby ? 'hidden' : 'contents'}>
     <Hud />
@@ -189,6 +198,7 @@ export default function App() {
     <StartMenu />
     <MatchOver />
     <Countdown />
+    <DeployScreen />
     <Loader />
     </div>
   )

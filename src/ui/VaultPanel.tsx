@@ -98,7 +98,7 @@ export function VaultPanel() {
       setReveal({
         title: mine ? `+${mine.lastDaily} coins` : 'Daily reward claimed',
         detail: `Day ${job.streak ?? '?'} streak · bonus drawn with FHE randomness · amount decrypted only in your browser`,
-        color: '#ffd27a',
+        color: '#ffb199',
         tx: job.tx,
       })
     } catch (e) {
@@ -132,19 +132,19 @@ export function VaultPanel() {
   const streak = state?.streak ?? 0
   const working = busy !== null && busy !== 'decrypt'
   return (
-    <div className="mb-3 rounded-lg border border-[#d4913f]/40 bg-[#140e09]/90 bg-[linear-gradient(160deg,rgba(212,145,63,0.16),transparent)] p-4">
+    <div className="mb-3 rounded-lg border border-[#ff6a3d]/40 bg-[#140e09]/90 bg-[linear-gradient(160deg,rgba(212,145,63,0.16),transparent)] p-4">
       <div className="flex items-baseline justify-between gap-3">
         <div className="text-sm uppercase tracking-[0.3em] text-[#c9b48f]">Vault · Zama FHE</div>
-        <div className="font-display text-2xl text-[#ffd27a]">
-          {coins ?? (busy === 'decrypt' ? '...' : <LockIcon size={20} className="inline" />)} <span className="font-ui text-sm text-[#f4ead8]/60">coins</span>
+        <div className="font-display text-2xl text-[#ffb199]">
+          {coins ?? (busy === 'decrypt' ? '...' : <LockIcon size={20} className="inline" />)} <span className="font-ui text-sm text-[#eef0f2]/60">coins</span>
         </div>
       </div>
 
       {player && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#f4ead8]/60">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#eef0f2]/60">
           <span>
             {player.kind === 'wallet' ? 'Wallet' : 'Guest key'}{' '}
-            <a href={addressUrl(player.address)} target="_blank" rel="noopener noreferrer" className="text-[#d4913f] underline">
+            <a href={addressUrl(player.address)} target="_blank" rel="noopener noreferrer" className="text-[#ff6a3d] underline">
               {short(player.address)}
             </a>
           </span>
@@ -162,7 +162,7 @@ export function VaultPanel() {
       )}
 
       {offline ? (
-        <div className="mt-3 text-sm text-[#f4ead8]/60">Vault offline. Rewards come back when the chain server is reachable.</div>
+        <div className="mt-3 text-sm text-[#eef0f2]/60">Vault offline. Rewards come back when the chain server is reachable.</div>
       ) : (
         <>
           {lowGas && (
@@ -172,10 +172,10 @@ export function VaultPanel() {
           )}
           <div className="mt-3 flex gap-1" aria-label={`Login streak ${streak} of ${STREAK_CAP}`}>
             {Array.from({ length: STREAK_CAP }, (_, i) => (
-              <div key={i} className={`h-2 flex-1 rounded-sm ${i < streak ? 'bg-[#d4913f]' : 'bg-white/10'}`} />
+              <div key={i} className={`h-2 flex-1 rounded-sm ${i < streak ? 'bg-[#ff6a3d]' : 'bg-white/10'}`} />
             ))}
           </div>
-          <div className="mt-1 text-sm text-[#f4ead8]/55">
+          <div className="mt-1 text-sm text-[#eef0f2]/55">
             Daily streak {streak}/{STREAK_CAP} · coins are encrypted on-chain and only your key can decrypt them
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -183,7 +183,7 @@ export function VaultPanel() {
               type="button"
               disabled={!state?.canClaim || working || lowGas}
               onClick={() => void claim()}
-              className="rounded bg-[#d4913f] py-2 text-base font-bold uppercase tracking-wider text-[#1b120a] transition-colors hover:bg-[#e6a453] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-[#f4ead8]/40"
+              className="rounded bg-[#ff6a3d] py-2 text-base font-bold uppercase tracking-wider text-[#0b0d10] transition-colors hover:bg-[#ff8a63] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-[#eef0f2]/40"
             >
               {busy === 'daily' ? 'Claiming…' : state?.canClaim ? 'Claim daily' : 'Claimed today'}
             </button>
@@ -191,7 +191,7 @@ export function VaultPanel() {
               type="button"
               disabled={!state?.exists || working || lowGas}
               onClick={() => void openCrate()}
-              className="rounded border border-[#d4913f]/60 py-2 text-base font-bold uppercase tracking-wider text-[#f1d6a6] transition-colors hover:bg-[#d4913f]/15 disabled:cursor-not-allowed disabled:border-white/10 disabled:text-[#f4ead8]/40"
+              className="rounded border border-[#ff6a3d]/60 py-2 text-base font-bold uppercase tracking-wider text-[#e8eaed] transition-colors hover:bg-[#ff6a3d]/15 disabled:cursor-not-allowed disabled:border-white/10 disabled:text-[#eef0f2]/40"
             >
               {busy === 'crate' ? 'Opening…' : `Open crate · ${CRATE_PRICE}`}
             </button>
@@ -200,13 +200,13 @@ export function VaultPanel() {
             <button
               type="button"
               onClick={() => void decrypt(player, state)}
-              className="mt-2 w-full rounded border border-white/15 py-1.5 text-sm font-semibold uppercase tracking-wider text-[#f1d6a6] hover:bg-white/10"
+              className="mt-2 w-full rounded border border-white/15 py-1.5 text-sm font-semibold uppercase tracking-wider text-[#e8eaed] hover:bg-white/10"
             >
               Reveal my coins (sign once)
             </button>
           )}
-          {working && <div className="mt-2 text-sm text-[#f4ead8]/55">Waiting for Sepolia and the Zama decryption (about 20–60 s)…</div>}
-          {busy === 'decrypt' && <div className="mt-2 text-sm text-[#f4ead8]/55">Decrypting your coins in this browser…</div>}
+          {working && <div className="mt-2 text-sm text-[#eef0f2]/55">Waiting for Sepolia and the Zama decryption (about 20–60 s)…</div>}
+          {busy === 'decrypt' && <div className="mt-2 text-sm text-[#eef0f2]/55">Decrypting your coins in this browser…</div>}
         </>
       )}
       {reveal && (
@@ -214,9 +214,9 @@ export function VaultPanel() {
           <div className="text-lg font-bold" style={{ color: reveal.color }}>
             {reveal.title}
           </div>
-          <div className="text-sm text-[#f4ead8]/75">{reveal.detail}</div>
+          <div className="text-sm text-[#eef0f2]/75">{reveal.detail}</div>
           {reveal.tx && (
-            <a href={txUrl(reveal.tx)} target="_blank" rel="noopener noreferrer" className="text-sm text-[#d4913f] underline">
+            <a href={txUrl(reveal.tx)} target="_blank" rel="noopener noreferrer" className="text-sm text-[#ff6a3d] underline">
               View transaction
             </a>
           )}
@@ -226,7 +226,7 @@ export function VaultPanel() {
         <div className="mt-3 text-sm">
           <span className="text-[#c9b48f]">Next match perk: </span>
           <span style={{ color: VAULT_PERKS[perk].color }}>{VAULT_PERKS[perk].name}</span>
-          <span className="text-[#f4ead8]/60"> · {VAULT_PERKS[perk].detail}</span>
+          <span className="text-[#eef0f2]/60"> · {VAULT_PERKS[perk].detail}</span>
         </div>
       )}
     </div>

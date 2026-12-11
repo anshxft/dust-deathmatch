@@ -16,6 +16,10 @@ const GAP_UPPER = 3.0
 const HEM = 0.6
 const FOLD_DEPTH = 0.55
 const FOLD_PITCH = 1.7
+/** Winter jacket: extra padding (cm), and the depth / length of each quilted baffle (cm). */
+const PUFF_GAP = 0.7
+const PUFF_DEPTH = 1.2
+const PUFF_PITCH = 6.5
 /** A triangle is sleeve if every corner rides less than this much on the hand bones. */
 export const GLOVE_CUT = 0.5
 
@@ -72,7 +76,7 @@ function smoothNormals(geo: THREE.BufferGeometry): void {
  * Sleeve geometry for a non-indexed arm mesh. `glove` is how much each vertex rides on hand bones (0..1), `cm` one
  * centimetre in geometry units, `arms` each forearm's wrist and elbow in geometry space (folds run round the arm).
  */
-export function buildSleeve(src: THREE.BufferGeometry, glove: Float32Array, cm: number, arms: ArmAxis[]): THREE.BufferGeometry {
+export function buildSleeve(src: THREE.BufferGeometry, glove: Float32Array, cm: number, arms: ArmAxis[], puffy = false): THREE.BufferGeometry {
   const pos = src.attributes.position as THREE.BufferAttribute
   const nor = src.attributes.normal as THREE.BufferAttribute
   const normals = averagedNormals(pos, nor)
@@ -109,6 +113,11 @@ export function buildSleeve(src: THREE.BufferGeometry, glove: Float32Array, cm: 
     const bunch = 0.35 + Math.exp(-Math.max(0, s - 2) / 7) + Math.exp(-(((s - fore) / 5) ** 2))
     const wobble = Math.sin((p.x / cm) * 0.9 + (p.z / cm) * 0.6) * 1.4 + Math.sin((p.y / cm) * 1.3) * 0.8
     let fold = FOLD_DEPTH * bunch * Math.sin(((s + wobble) / FOLD_PITCH) * Math.PI * 2)
+    // a down jacket instead: round quilted baffles with a stitched pinch between them
+    if (puffy) {
+      gap += PUFF_GAP
+      fold = PUFF_DEPTH * (Math.abs(Math.sin(((s + wobble * 0.3) / PUFF_PITCH) * Math.PI)) - 0.6)
+    }
     // the hem: a thick rolled edge at the cuff, no folds on it
     const hem = smooth(0.02, 0.15, g) * (1 - smooth(0.35, GLOVE_CUT, g))
     gap += HEM * hem

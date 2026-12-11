@@ -13,6 +13,11 @@ import { isBale } from './barn'
 import { isIronFence, isWoodFence } from './fences'
 import { DrawDistance } from './DrawDistance'
 import { isSandbagWall, Sandbags } from './Sandbags'
+import { Forest } from './Forest'
+import { SnowPiles } from './SnowPiles'
+import { dressSnow, snowTexture } from './snowGround'
+import { Modern } from './Modern'
+import { SNOW } from './theme'
 
 const GROUND_SIZE = 900
 const GROUND_SEGS = 150
@@ -40,7 +45,8 @@ export function ColorBatch({ color, solids, decor = false }: { color: string; so
       // per-piece shade so neighbouring houses don't read as one copy-pasted colour
       const h = Math.sin(Math.round(s.pos[0] / 11) * 12.9898 + Math.round(s.pos[2] / 11) * 78.233) * 43758.5453
       const v = 0.84 + (h - Math.floor(h)) * 0.24
-      m.setColorAt(i, new THREE.Color(v, v * (0.97 + (h * 7 - Math.floor(h * 7)) * 0.05), v * 0.95))
+      // cold light adds a touch of blue; the desert varies warm
+      m.setColorAt(i, SNOW ? new THREE.Color(v * 0.94, v * 0.98, v) : new THREE.Color(v, v * (0.97 + (h * 7 - Math.floor(h * 7)) * 0.05), v * 0.95))
     })
     if (m.instanceColor) m.instanceColor.needsUpdate = true
     m.instanceMatrix.needsUpdate = true
@@ -62,7 +68,7 @@ const ROAD_W = 16
 
 /** The ground's own sand texture (same world UVs, so the grain runs straight through) with a feathered alpha mask. */
 function useRoadMaterial(): THREE.MeshStandardMaterial {
-  const mat = useSurfaceMaterial('sand', '#b89670', 1)
+  const mat = useSurfaceMaterial(SNOW ? 'slush' : 'sand', SNOW ? '#d6d6d6' : '#b89670', 1)
   return useMemo(() => {
     const [w, h] = [64, 1024]
     const data = new Uint8Array(w * h * 4)
@@ -78,8 +84,14 @@ function useRoadMaterial(): THREE.MeshStandardMaterial {
 }
 
 export function TownMap() {
-  const sand = useSurfaceMaterial('sand', '#e8d2b0', 1)
+  const sand = useSurfaceMaterial(SNOW ? 'snow' : 'sand', SNOW ? '#ffffff' : '#e8d2b0', 1)
   const road = useRoadMaterial()
+  // snow map: drifts, paths, tracks, dirt and glitter on the ground and the street
+  useMemo(() => {
+    if (!SNOW) return
+    const tex = snowTexture()
+    for (const m of [sand, road]) dressSnow(m, tex)
+  }, [sand, road])
   const batches = useMemo(() => {
     const byColor = new Map<string, Solid[]>()
     // barrels, cacti and wagons render as models in TownDetail; their box colliders stay
@@ -130,6 +142,9 @@ export function TownMap() {
         <Sandbags key={s.pos.join()} solid={s} />
       ))}
       <TownDetail />
+      {SNOW && <Forest />}
+      {SNOW && <SnowPiles />}
+      {SNOW && <Modern />}
       <DrawDistance />
     </group>
   )

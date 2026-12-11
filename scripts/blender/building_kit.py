@@ -310,12 +310,11 @@ def join(objs, name):
 def post():
     reset()
     # foot: a capped plinth, origin at the boardwalk (z = 0)
-    foot = join([chamfered_box('plinth', 0.24, 0.24, 0.12, 0.012), chamfered_box('plinthcap', 0.2, 0.2, 0.03, 0.008, 0.12)], 'post_foot')
+    foot = join([chamfered_box('plinth', 0.17, 0.17, 0.05, 0.004)], 'post_foot')
     # shaft: 1 m chamfered post, origin at its foot; the game scales it to the height between foot and head
-    shaft = join([chamfered_box('shaft', 0.15, 0.15, 1.0, 0.018)], 'post_shaft')
+    shaft = join([chamfered_box('shaft', 0.12, 0.12, 1.0, 0.004)], 'post_shaft')
     # head: capital block, a neck and two knee braces along the beam (local +/-X); origin at the top of the post
-    head = join([chamfered_box('capital', 0.21, 0.21, 0.06, 0.01, -0.06), chamfered_box('neck', 0.18, 0.18, 0.03, 0.006, -0.09),
-                 knee_brace('braceR', 1), knee_brace('braceL', -1)], 'post_head')
+    head = join([chamfered_box('capital', 0.17, 0.17, 0.05, 0.004, -0.05)], 'post_head')
     for o in bpy.data.objects:
         o.select_set(o in (foot, shaft, head))
     path = os.path.join(GAME, 'public', 'models', 'kit', 'porch_post.glb')
@@ -380,55 +379,41 @@ SASH_Y = 0.15  # the sash sits this far into the wall from its outer face (glass
 
 
 def window_casing():
-    """Outer trim round a window opening; origin at the opening's bottom centre on the wall face."""
+    """Modern window surround: a slim dark reveal on four sides and a thin sill; origin at the opening's bottom centre."""
     hw = WIN_W / 2
-    t = 0.035
+    t = 0.05
     parts = [
-        box('wc_l', -hw - 0.1, -hw, -t, 0, -0.02, WIN_H + 0.02),
-        box('wc_r', hw, hw + 0.1, -t, 0, -0.02, WIN_H + 0.02),
-        box('wc_head', -hw - 0.12, hw + 0.12, -t, 0, WIN_H + 0.02, WIN_H + 0.16),
-        # drip cap: a sloped moulding that throws rain off the head
-        prism('wc_drip', [(0, WIN_H + 0.16), (-0.075, WIN_H + 0.16), (-0.075, WIN_H + 0.18), (0, WIN_H + 0.22)], -hw - 0.16, hw + 0.16),
-        # sill: a sloped nose standing proud, an apron under it and two small brackets
-        prism('wc_sill', [(0.0, 0.0), (0.0, -0.045), (-0.09, -0.045), (-0.09, -0.015)], -hw - 0.16, hw + 0.16),
-        box('wc_apron', -hw - 0.06, hw + 0.06, -0.03, 0, -0.17, -0.045),
-        box('wc_brk_l', -hw - 0.02, -hw + 0.03, -0.075, -0.03, -0.14, -0.045, 0.006),
-        box('wc_brk_r', hw - 0.03, hw + 0.02, -0.075, -0.03, -0.14, -0.045, 0.006),
+        box('wc_l', -hw - 0.06, -hw, -t, 0, -0.02, WIN_H + 0.02),
+        box('wc_r', hw, hw + 0.06, -t, 0, -0.02, WIN_H + 0.02),
+        box('wc_head', -hw - 0.06, hw + 0.06, -t, 0, WIN_H + 0.02, WIN_H + 0.08),
+        box('wc_sill', -hw - 0.08, hw + 0.08, -0.08, 0, -0.06, -0.02),
     ]
     return join(parts, 'win_casing')
 
 
 def window_sash():
-    """Six-over-six sash in the opening: frame, meeting rail and muntins round the glass."""
+    """Modern sash: slim dark frame and one vertical mullion round a single big pane."""
     hw = WIN_W / 2
     y0, y1 = SASH_Y - 0.03, SASH_Y + 0.02
-    f = 0.05
-    m = 0.022
+    f = 0.035
     parts = [
-        box('ws_l', -hw, -hw + f, y0, y1, 0, WIN_H, 0.003),
-        box('ws_r', hw - f, hw, y0, y1, 0, WIN_H, 0.003),
-        box('ws_b', -hw, hw, y0, y1, 0, 0.07, 0.003),
-        box('ws_t', -hw, hw, y0, y1, WIN_H - f, WIN_H, 0.003),
-        box('ws_meet', -hw, hw, y0 - 0.01, y1, WIN_H / 2 - 0.025, WIN_H / 2 + 0.025, 0.003),
+        box('ws_l', -hw, -hw + f, y0, y1, 0, WIN_H, 0.002),
+        box('ws_r', hw - f, hw, y0, y1, 0, WIN_H, 0.002),
+        box('ws_b', -hw, hw, y0, y1, 0, f, 0.002),
+        box('ws_t', -hw, hw, y0, y1, WIN_H - f, WIN_H, 0.002),
+        box('ws_mid', -0.015, 0.015, y0, y1, 0, WIN_H, 0.002),
     ]
-    for x in (-WIN_W / 6, WIN_W / 6):
-        parts.append(box(f'ws_v{x}', x - m / 2, x + m / 2, y0 + 0.01, y1 - 0.01, 0, WIN_H, 0.002))
-    for z in (WIN_H * 0.25, WIN_H * 0.75):
-        parts.append(box(f'ws_h{z}', -hw, hw, y0 + 0.01, y1 - 0.01, z - m / 2, z + m / 2, 0.002))
     return join(parts, 'win_sash')
 
 
 def door_casing():
-    """Door trim: side casings on plinth blocks, a head board and a drip cap. Origin at the threshold centre."""
+    """Modern door surround: slim reveal on three sides, no plinth blocks or drip cap. Origin at the threshold centre."""
     hw = DOOR_W / 2
-    t = 0.04
+    t = 0.05
     parts = [
-        box('dc_l', -hw - 0.13, -hw, -t, 0, 0.2, DOOR_H + 0.02),
-        box('dc_r', hw, hw + 0.13, -t, 0, 0.2, DOOR_H + 0.02),
-        box('dc_pl', -hw - 0.15, -hw + 0.01, -t - 0.012, 0, 0, 0.2),
-        box('dc_pr', hw - 0.01, hw + 0.15, -t - 0.012, 0, 0, 0.2),
-        box('dc_head', -hw - 0.16, hw + 0.16, -t, 0, DOOR_H + 0.02, DOOR_H + 0.2),
-        prism('dc_drip', [(0, DOOR_H + 0.2), (-0.085, DOOR_H + 0.2), (-0.085, DOOR_H + 0.225), (0, DOOR_H + 0.27)], -hw - 0.2, hw + 0.2),
+        box('dc_l', -hw - 0.07, -hw, -t, 0, 0, DOOR_H + 0.02),
+        box('dc_r', hw, hw + 0.07, -t, 0, 0, DOOR_H + 0.02),
+        box('dc_head', -hw - 0.07, hw + 0.07, -t, 0, DOOR_H + 0.02, DOOR_H + 0.1),
     ]
     return join(parts, 'door_casing')
 

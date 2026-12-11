@@ -11,6 +11,8 @@ import { listenerPose } from '../audio/spatial'
 import { ScopeOverlay } from './ScopeOverlay'
 
 const HIT_MARKER_MS = 150
+/** `?stats` adds what the renderer drew to the frame meter. */
+const SHOW_STATS = new URLSearchParams(window.location.search).has('stats')
 
 export function Crosshair({ spread }: { spread: number }) {
   const color = useSettings((s) => s.crosshairColor)
@@ -33,17 +35,19 @@ export function AimDot() {
   return <div className="pointer-events-none absolute left-1/2 top-1/2 h-[4px] w-[4px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff4a3a] shadow-[0_0_3px_#000]" />
 }
 
+/** Weapon slots, stacked in the bottom-right corner; the one in your hands is lit. */
 export function WeaponBar({ active, name, slots }: { active: number; name: string; slots: string[] }) {
   return (
-    <div data-hud="weaponbar" className="pointer-events-none absolute bottom-6 left-8 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
-      <div className="mb-1 text-2xl font-bold uppercase tracking-wider">{name}</div>
-      <div className="flex gap-2 text-xs">
-        {slots.map((label, i) => (
-          <span key={i} className={i === active ? 'rounded bg-[#c98a3e]/80 px-2 py-0.5 text-black' : 'rounded px-2 py-0.5 opacity-60'}>
-            {i + 1} {label}
-          </span>
-        ))}
-      </div>
+    <div data-hud="weaponbar" className="pointer-events-none absolute bottom-4 right-4 flex w-52 select-none flex-col gap-1 font-ui text-ink">
+      {slots.map((label, i) => {
+        const on = i === active
+        return (
+          <div key={i} className={`flex items-center gap-2.5 border-r-[3px] bg-gradient-to-l px-2.5 uppercase tracking-wider ${on ? 'border-accent from-black/80 to-black/35 py-1.5' : 'border-white/15 from-black/55 to-black/10 py-0.5 text-ink/60'}`}>
+            <span className={`grid h-4 w-4 place-items-center rounded-[2px] text-[11px] font-bold ${on ? 'bg-accent text-[#0b0d10]' : 'bg-white/15'}`}>{i + 1}</span>
+            <span className={`flex-1 truncate text-right font-semibold ${on ? 'text-xl leading-tight text-white' : 'text-sm'}`}>{on ? name || label : label}</span>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -74,12 +78,19 @@ export function HitMarker({ kind, at }: { kind: HitKind | null; at: number }) {
   )
 }
 
+/** Rounds in the gun, just above the health bar where the eye already is. */
 export function AmmoCounter({ ammo, mag, isReloading }: { ammo: number; mag: number; isReloading: boolean }) {
+  const low = !isReloading && ammo <= mag * 0.25
   return (
-    <div data-hud="ammo" className="pointer-events-none absolute bottom-6 right-8 select-none text-right font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
-      <span className="text-5xl font-bold">{isReloading ? '--' : ammo}</span>
-      <span className="ml-2 text-xl opacity-70">/ {mag}</span>
-      {isReloading && <div className="text-sm uppercase tracking-widest opacity-80">reloading</div>}
+    <div data-hud="ammo" className="pointer-events-none absolute bottom-12 left-1/2 flex -translate-x-1/2 select-none items-baseline gap-1.5 font-ui text-ink [text-shadow:0_1px_4px_#000]">
+      {isReloading ? (
+        <span className="animate-pulse text-2xl font-bold uppercase tracking-[0.3em] text-accent">Reloading</span>
+      ) : (
+        <>
+          <span className={`text-5xl font-extrabold tabular-nums leading-none ${low ? 'text-[#ff5a4a]' : 'text-white'}`}>{ammo}</span>
+          <span className="text-xl font-semibold tabular-nums text-ink/60">/ {mag}</span>
+        </>
+      )}
     </div>
   )
 }
@@ -94,11 +105,14 @@ const ITEM_KEYS: Array<[Consumable, string, string]> = [
 function BackpackBar() {
   const pack = useBackpack()
   return (
-    <div data-hud="backpack" className="pointer-events-none absolute bottom-40 left-8 flex gap-1.5 font-mono text-xs text-[#f4ead8]">
+    <div data-hud="backpack" className="pointer-events-none absolute bottom-4 left-4 flex gap-1 font-ui text-ink">
       {ITEM_KEYS.map(([item, key, name]) => (
-        <div key={item} className={`rounded border px-2 py-1 ${pack[item] ? 'border-white/25 bg-black/45' : 'border-white/10 bg-black/25 opacity-50'}`}>
-          <span className="mr-1 text-[#d4913f]">{key}</span>
-          {name} ×{pack[item]}
+        <div key={item} className={`w-[4.5rem] border-b-2 bg-black/55 px-1.5 pb-1 pt-0.5 text-center ${pack[item] ? 'border-white/45' : 'border-white/10 opacity-45'}`}>
+          <div className="flex items-baseline justify-between">
+            <span className="text-[11px] font-bold text-accent">{key}</span>
+            <span className="text-xl font-bold tabular-nums leading-tight">{pack[item]}</span>
+          </div>
+          <div className="text-[11px] uppercase tracking-wider text-ink/70">{name}</div>
         </div>
       ))}
     </div>
@@ -115,23 +129,24 @@ function PickupToast({ pickup }: { pickup: { label: string; at: number } | null 
   }, [pickup])
   if (!on || !pickup) return null
   return (
-    <div data-hud="toast" className="pointer-events-none absolute bottom-52 left-8 rounded-sm border-l-2 border-[#7fd17a] bg-black/55 px-3 py-1.5 font-mono text-sm text-[#f4ead8]">
+    <div data-hud="toast" className="pointer-events-none absolute bottom-20 left-4 border-l-[3px] border-[#7fd17a] bg-black/65 px-3 py-1 font-ui text-lg font-semibold uppercase tracking-wider text-ink">
       + {pickup.label}
     </div>
   )
 }
 
+/** A long bar at the bottom centre: white while healthy, so colour only appears when it matters. */
 function HealthBar({ hp, helmet }: { hp: number; helmet: boolean }) {
-  const color = hp > MAX_HP / 2 ? '#7fd17a' : hp > MAX_HP / 4 ? '#ffd34d' : '#ff5a4a'
+  const color = hp > MAX_HP ? '#6fb3ff' : hp > MAX_HP / 2 ? '#eef0f2' : hp > MAX_HP / 4 ? '#ffb02e' : '#ff4a3a'
   return (
-    <div data-hud="health" className="pointer-events-none absolute bottom-24 left-8 w-48 select-none font-mono text-[#f4ead8] [text-shadow:0_1px_3px_#000]">
-      <div className="mb-1 flex items-baseline gap-3 text-3xl font-bold">
-        {hp}
-        {hp > MAX_HP && <span className="text-xs font-normal tracking-widest text-[#6fb3ff]">ARMOR</span>}
-        {helmet && <span className="text-xs font-normal tracking-widest text-[#c9c9a8]">HELMET</span>}
-      </div>
-      <div className="h-2 w-full rounded bg-black/50">
-        <div className="h-2 rounded" style={{ width: Math.min(100, (hp / MAX_HP) * 100) + '%', background: hp > MAX_HP ? '#6fb3ff' : color }} />
+    <div data-hud="health" className="pointer-events-none absolute bottom-4 left-1/2 w-[min(22rem,40vw)] -translate-x-1/2 select-none font-ui text-ink">
+      <div className="relative h-5 overflow-hidden border border-white/25 bg-black/55">
+        <div className="h-full transition-[width] duration-200" style={{ width: Math.min(100, (hp / MAX_HP) * 100) + '%', background: color }} />
+        <span className="absolute inset-y-0 left-2 flex items-center text-sm font-extrabold tabular-nums text-white mix-blend-difference">{hp}</span>
+        <span className="absolute inset-y-0 right-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest [text-shadow:0_1px_3px_#000]">
+          {hp > MAX_HP && <span className="text-[#cfe6ff]">Armor</span>}
+          {helmet && <span className="text-[#e8e8c8]">Helmet</span>}
+        </span>
       </div>
     </div>
   )
@@ -183,8 +198,10 @@ function NearbyAlert() {
   if (!near) return null
   return (
     <>
-      <div data-hud="nearby" className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 whitespace-nowrap rounded-sm border border-red-500/60 bg-black/55 px-3 py-1 font-mono text-xs tracking-[0.2em] text-red-300 animate-pulse">
-        ENEMY NEARBY · {Math.round(near.dist)} M
+      <div data-hud="nearby" className="pointer-events-none absolute left-1/2 top-[6.5rem] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap bg-gradient-to-r from-transparent via-[#7a0f08]/85 to-transparent px-10 py-0.5 font-ui text-base font-bold uppercase tracking-[0.2em] text-white">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-[#ff4a3a]" />
+        Enemy nearby
+        <span className="tabular-nums text-[#ffb3a8]">{Math.round(near.dist)} m</span>
       </div>
       <div className="pointer-events-none absolute left-1/2 top-1/2 h-0 w-0" style={{ transform: `rotate(${near.dir}rad)` }}>
         <div
@@ -207,7 +224,7 @@ function ProtectionBadge({ until }: { until: number }) {
   const left = Math.ceil((until - now) / 1000)
   if (left <= 0) return null
   return (
-    <div data-hud="protect" className="pointer-events-none absolute left-1/2 top-[62%] -translate-x-1/2 whitespace-nowrap rounded bg-[#2b6fb3]/70 px-3 py-1 font-mono text-sm font-bold text-white">
+    <div data-hud="protect" className="pointer-events-none absolute left-1/2 top-[62%] -translate-x-1/2 whitespace-nowrap bg-gradient-to-r from-transparent via-[#1d5f9e]/85 to-transparent px-10 py-0.5 font-ui text-base font-bold uppercase tracking-[0.2em] text-white">
       Spawn protection {left}s
     </div>
   )
@@ -261,7 +278,7 @@ function KillcamCard({ k }: { k: Killcam }) {
 
 function DeathScreen({ respawnIn, killer, killcam }: { respawnIn: number; killer: string | null; killcam: Killcam | null }) {
   return (
-    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#3a0a05]/45 text-[#f4ead8] [text-shadow:0_2px_6px_#000]">
+    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#3a0a05]/45 text-[#eef0f2] [text-shadow:0_2px_6px_#000]">
       <div className="text-5xl font-bold uppercase tracking-widest">You died</div>
       {killer && <div className="mt-2 text-xl">{killer}</div>}
       {killcam && <KillcamCard k={killcam} />}
@@ -314,12 +331,9 @@ export function Hud() {
   )
 }
 
-/**
- * Always-on frame meter: frames per second, the slowest frame of the last second (that is what reads as lag even
- * when the average is fine), and what the renderer drew (draw calls, triangles) at which quality level.
- */
+/** Frame rate and the slowest frame of the last second, one quiet line in the corner as big games show it. */
 export function FpsMeter() {
-  const [s, setS] = useState({ fps: 0, worst: 0, calls: 0, tris: 0, quality: '', gpu: '' })
+  const [s, setS] = useState({ fps: 0, worst: 0, calls: 0, tris: 0, quality: '' })
   useEffect(() => {
     let frames = 0
     let worst = 0
@@ -331,7 +345,7 @@ export function FpsMeter() {
       worst = Math.max(worst, now - prev)
       prev = now
       if (now - last >= 1000) {
-        setS({ fps: Math.round((frames * 1000) / (now - last)), worst: Math.round(worst), calls: perfStats.calls, tris: perfStats.triangles, quality: perfStats.quality, gpu: perfStats.gpu })
+        setS({ fps: Math.round((frames * 1000) / (now - last)), worst: Math.round(worst), calls: perfStats.calls, tris: perfStats.triangles, quality: perfStats.quality })
         frames = 0
         worst = 0
         last = now
@@ -341,19 +355,17 @@ export function FpsMeter() {
     id = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(id)
   }, [])
-  const color = s.fps >= 55 ? '#7CFC8A' : s.fps >= 35 ? '#FFD34D' : '#FF5A4A'
+  const color = s.fps >= 55 ? '#7CFC8A' : s.fps >= 30 ? '#FFD34D' : '#FF5A4A'
   return (
-    // left, under the radar: clear of the leaderboard (top right), health and items (bottom left), ammo (bottom right)
-    <div className="pointer-events-none absolute left-3 top-44 z-50 rounded bg-black/60 px-2 py-1 font-mono text-xs leading-tight text-white/70">
-      <div className="text-sm font-bold" style={{ color }}>
-        {s.fps} FPS
-      </div>
-      <div>worst {s.worst} ms</div>
-      <div>
-        {s.calls} draws · {(s.tris / 1e6).toFixed(2)}M tris
-      </div>
-      <div>quality {s.quality}</div>
-      {s.gpu && <div className="text-white/50">{s.gpu}</div>}
+    <div data-hud="fps" className="pointer-events-none absolute left-3 top-1 z-30 flex gap-2.5 font-ui text-[13px] font-semibold uppercase tabular-nums tracking-wider text-white/65 [text-shadow:0_1px_2px_#000]">
+      <span style={{ color }}>{s.fps} fps</span>
+      <span>{s.worst} ms</span>
+      <span>{s.quality}</span>
+      {SHOW_STATS && (
+        <span>
+          {s.calls} draws {(s.tris / 1e6).toFixed(2)}M tris
+        </span>
+      )}
     </div>
   )
 }

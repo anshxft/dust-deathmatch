@@ -3,6 +3,9 @@ import { buildBuilding, frontage, overlaps, type BuildingDef, type Solid, type V
 import { buildDistricts } from './districts'
 import { landmarks } from './landmarks'
 import { inLandmarkZone } from './zones'
+import { laneCover } from './lanes'
+import { depotSolids, insideDepot } from './compound'
+import { SNOW } from './theme'
 import { WINDMILL_SOLIDS } from './windmill'
 import { BARN_BALES, BARN_HIDDEN } from './barn'
 import { vaultParts } from './vault'
@@ -17,21 +20,27 @@ const WOOD_DARK = '#7a6248'
 const ADOBE = '#c4a27a'
 const ROCK = '#8e7a64'
 const CRATE = '#8a6a44'
+// modern house walls: painted cladding in white, slate, charcoal and sand (materials.ts maps them to smooth plaster)
+// the sand map keeps the old timber and adobe
+const HOUSE_WHITE = SNOW ? '#e9edf0' : WOOD
+const HOUSE_SLATE = SNOW ? '#7d8a96' : ADOBE
+const HOUSE_DARK = SNOW ? '#454b52' : WOOD_DARK
+const HOUSE_SAND = SNOW ? '#d9cfbd' : ADOBE
 
 // West row faces the street through east-side doors; back doors open to the west alley.
 const westRow: BuildingDef[] = [
-  { x: -13, z: -30, w: 10, d: 14, floors: 2, color: WOOD, doors: [{ side: 'e', at: 0 }, { side: 'w', at: 3 }], windows: [{ side: 'e', at: -4, floor: 1 }, { side: 'e', at: 4, floor: 1 }, { side: 'e', at: 0, floor: 1, tall: true }, { side: 'n', at: 0, floor: 1 }] }, // saloon (upstairs door onto the balcony)
-  { x: -13, z: -12, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'e', at: 0 }, { side: 's', at: 2 }], windows: [{ side: 'e', at: 3, floor: 0 }] }, // general store
-  { x: -13, z: 4, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'e', at: 0 }, { side: 'w', at: -2 }], windows: [{ side: 'e', at: -3, floor: 0 }] }, // bank
-  { x: -13, z: 22, w: 10, d: 14, floors: 1, color: WOOD_DARK, doors: [{ side: 'e', at: 2 }, { side: 'e', at: -3 }, { side: 'w', at: 0 }] }, // stable
+  { x: -13, z: -30, w: 10, d: 14, floors: 2, color: HOUSE_WHITE, doors: [{ side: 'e', at: 0 }, { side: 'w', at: 3 }], windows: [{ side: 'e', at: -4, floor: 1 }, { side: 'e', at: 4, floor: 1 }, { side: 'e', at: 0, floor: 1, tall: true }, { side: 'n', at: 0, floor: 1 }] }, // saloon (upstairs door onto the balcony)
+  { x: -13, z: -12, w: 10, d: 10, floors: 1, color: HOUSE_SAND, doors: [{ side: 'e', at: 0 }, { side: 's', at: 2 }], windows: [{ side: 'e', at: 3, floor: 0 }] }, // general store
+  { x: -13, z: 4, w: 10, d: 10, floors: 1, color: HOUSE_SAND, doors: [{ side: 'e', at: 0 }, { side: 'w', at: -2 }], windows: [{ side: 'e', at: -3, floor: 0 }] }, // bank
+  { x: -13, z: 22, w: 10, d: 14, floors: 1, color: HOUSE_DARK, doors: [{ side: 'e', at: 2 }, { side: 'e', at: -3 }, { side: 'w', at: 0 }] }, // stable
 ]
 
 // East row faces the street through west-side doors; back doors open to the east alley.
 const eastRow: BuildingDef[] = [
-  { x: 13, z: -28, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'w', at: 0 }, { side: 'e', at: 2 }], windows: [{ side: 'w', at: 3, floor: 0 }] }, // sheriff office
+  { x: 13, z: -28, w: 10, d: 10, floors: 1, color: HOUSE_SLATE, doors: [{ side: 'w', at: 0 }, { side: 'e', at: 2 }], windows: [{ side: 'w', at: 3, floor: 0 }] }, // sheriff office
   // the Grand Hotel: three storeys, a switchback stair inside, a balcony on each upper floor over the boardwalk
   {
-    x: 14, z: -10, w: 12, d: 16, floors: 3, color: WOOD,
+    x: 14, z: -10, w: 12, d: 16, floors: 3, color: HOUSE_WHITE,
     doors: [{ side: 'w', at: 0 }, { side: 'e', at: -3 }],
     windows: [
       { side: 'w', at: -4.5, floor: 0 }, { side: 'w', at: 4.5, floor: 0 },
@@ -43,8 +52,8 @@ const eastRow: BuildingDef[] = [
       ]),
     ],
   },
-  { x: 13, z: 8, w: 8, d: 8, floors: 1, color: WOOD_DARK, doors: [{ side: 'w', at: 0 }], windows: [{ side: 's', at: 0, floor: 0 }] }, // barber
-  { x: 13, z: 24, w: 10, d: 10, floors: 1, color: ADOBE, doors: [{ side: 'w', at: -2 }, { side: 'n', at: 0 }], windows: [{ side: 'w', at: 2, floor: 0 }] }, // telegraph
+  { x: 13, z: 8, w: 8, d: 8, floors: 1, color: HOUSE_DARK, doors: [{ side: 'w', at: 0 }], windows: [{ side: 's', at: 0, floor: 0 }] }, // barber
+  { x: 13, z: 24, w: 10, d: 10, floors: 1, color: HOUSE_SAND, doors: [{ side: 'w', at: -2 }, { side: 'n', at: 0 }], windows: [{ side: 'w', at: 2, floor: 0 }] }, // telegraph
 ]
 
 function box(pos: Vec3, size: Vec3, color: string): Solid {
@@ -141,7 +150,7 @@ export const TOWN_SPAWNS: Array<{ pos: Vec3; yaw: number }> = [
 /** District props (barricades, fences, carts) never stand where a player spawns. */
 const clearOfSpawns = (s: Solid) => !TOWN_SPAWNS.some(({ pos }) => overlaps(s, { pos: [pos[0], 0.95, pos[2]], size: [1.2, 1.8, 1.2] }))
 
-const BASE_SOLIDS: Solid[] = [
+const RAW_SOLIDS: Solid[] = [
   ...westRow.flatMap(buildBuilding),
   ...eastRow.flatMap(buildBuilding),
   // boardwalks along every shop front, balconies on the two-storey ones
@@ -156,6 +165,13 @@ const BASE_SOLIDS: Solid[] = [
   ...streetCover(),
   ...DISTRICTS.solids.filter(clearOfSpawns),
 ]
+
+/** The Depot (compound.ts) replaces whatever props stood on its ground. */
+const BASE_SOLIDS_BEFORE_LANES: Solid[] = [...RAW_SOLIDS.filter((s) => !insideDepot(s)), ...depotSolids()]
+
+/** Cover along every lane (lanes.ts): skips anything that would touch a building, prop, spawn or crate. */
+const LANE_COVER = laneCover(BASE_SOLIDS_BEFORE_LANES, [...TOWN_SPAWNS.map((p) => p.pos), ...CRATE_SPOTS])
+const BASE_SOLIDS: Solid[] = [...BASE_SOLIDS_BEFORE_LANES, ...LANE_COVER]
 
 export const CACTUS = '#4f6b3a'
 const CACTUS_SIZE: Vec3 = [0.7, 3, 0.7]

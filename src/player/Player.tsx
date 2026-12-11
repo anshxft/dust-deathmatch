@@ -14,7 +14,7 @@ import { MOVE, nextVelocity } from './movement'
 import { getHud, setHud } from '../ui/hudStore'
 import { registerTarget } from '../weapons/targets'
 import { TAG_SEC, tagSpeedMult } from '../weapons/wallbang'
-import { markStarted } from '../game/matchStore'
+import { isMatchLive, markStarted } from '../game/matchStore'
 import { HELMET_HEAD_MULT, hasHelmet, heal, registerHeal, setDamageBuff, setHelmet, speedBoost, startBoost } from '../game/effects'
 import { resetBackpack, spendItem, type Consumable } from '../game/backpack'
 import { PICKUP_INFO, pickupEffect } from '../game/pickupRules'
@@ -122,7 +122,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     const onLock = () => {
       // every lock (re)starts the clock: harmless if already running, and recovers if the match store was reset
       if (isPlaying()) markStarted()
-      if (isPlaying() && protectedUntil.current === Infinity) {
+      // protection counts from when the deploy screen lifts; until then it is Infinity, so nothing can hurt you
+      if (isPlaying() && isMatchLive() && protectedUntil.current === Infinity) {
         protectedUntil.current = performance.now() + SPAWN_PROTECT_MS
         setHud({ protectedUntil: protectedUntil.current })
         markStarted()
@@ -139,6 +140,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       }
     }
     document.addEventListener('pointerlockchange', onLock)
+    window.addEventListener('deployed', onLock)
     const offTarget = registerTarget('player', (damage, isHead, attacker) => {
       if (deadFor.current >= 0 || performance.now() < protectedUntil.current) return 'ignored'
       hp.current = Math.max(0, hp.current - (isHead && hasHelmet() ? Math.round(damage * HELMET_HEAD_MULT) : damage))
@@ -172,6 +174,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     return () => {
       offHeal()
       document.removeEventListener('pointerlockchange', onLock)
+      window.removeEventListener('deployed', onLock)
       offTarget()
       offActor()
     }

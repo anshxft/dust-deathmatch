@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { hasStarted, holdClock, useMatch } from '../game/matchStore'
+import { holdClock, isMatchLive, useMatch } from '../game/matchStore'
 
 const STEPS = ['3', '2', '1', 'Go']
 const STEP_MS = 900
 
 /** 3-2-1-Go over the first view of the match. The match clock waits for it (spawn protection already covers the player). */
 export function Countdown() {
-  const started = useMatch(() => hasStarted())
+  const started = useMatch(() => isMatchLive()) // after the deploy screen lifts
   const [step, setStep] = useState(-1)
   useEffect(() => {
     if (!started) return
