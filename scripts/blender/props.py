@@ -455,10 +455,20 @@ def freight_box(x, y, z, w, tint=WOOD_GREY):
     return out
 
 
+def thin(ratio):
+    """Cut the joined wagon's triangles: several stand on screen at once."""
+    o = bpy.data.objects['wagon']
+    mod = o.modifiers.new('thin', 'DECIMATE')
+    mod.ratio = ratio
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.modifier_apply(modifier='thin')
+
+
 def wagons():
     floor = BED_Z + 0.025
     reset()
     join(chassis() + seat() + cover(), 'wagon')
+    thin(0.75)  # the cloth cover goes lumpy if cut further
     export('props/wagon_covered.glb', 'wagon_covered', ((4.6, -5.2, 2.6), (0, -0.1, 1.15)))
 
     reset()
@@ -468,6 +478,7 @@ def wagons():
     parts += barrel(0.0, 0.62, floor - 0.08, (0, math.pi / 2, 0.25))
     parts += [sack(-0.32, 1.25, floor, 1.1, 0.4), sack(0.28, 1.38, floor, 1.0, -0.5), sack(0.05, 1.15, floor + 0.3, 0.9, 1.4)]
     join(parts, 'wagon')
+    thin(0.5)
     export('props/wagon_a.glb', 'wagon_a', ((4.4, -5.0, 3.2), (0, -0.1, 1.0)))
 
     reset()
@@ -478,6 +489,7 @@ def wagons():
     # a coil of rope
     parts.append(tube([(0.3 + (0.2 - k * 0.0012) * math.cos(k / 3), -0.9 + (0.2 - k * 0.0012) * math.sin(k / 3), floor + 0.03 + k * 0.0016) for k in range(90)], 0.022, ROPE, 'canvas'))
     join(parts, 'wagon')
+    thin(0.5)
     export('props/wagon_b.glb', 'wagon_b', ((-4.4, -5.0, 3.2), (0, -0.1, 1.0)))
 
 

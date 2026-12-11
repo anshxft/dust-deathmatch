@@ -34,7 +34,8 @@ function injected(): Injected | null {
 /** A browser wallet is available (MetaMask, Rabby, Coinbase extension, a wallet app's in-app browser...). */
 export const hasWalletExtension = (): boolean => typeof window !== 'undefined' && injected() !== null
 
-function guest(): Player {
+/** The browser's own key, made on first use. In-match rewards go here so nothing interrupts the game. */
+export function guestPlayer(): Player {
   const store = storage()
   let key = store?.getItem(GUEST_KEY) ?? null
   if (!key || !/^0x[0-9a-fA-F]{64}$/.test(key)) {
@@ -46,7 +47,7 @@ function guest(): Player {
 }
 
 /** Ask the wallet for an account and switch it to Sepolia (it refuses to sign typed data for another chain). */
-async function connectWallet(): Promise<Player> {
+export async function connectWallet(): Promise<Player> {
   const eth = injected()
   if (!eth) throw new Error('No browser wallet found. Install MetaMask, or keep playing as a guest.')
   await eth.request({ method: 'eth_requestAccounts' })
@@ -76,7 +77,7 @@ export async function getPlayer(): Promise<Player> {
       // fall back to the guest key below
     }
   }
-  current = guest()
+  current = guestPlayer()
   return current
 }
 
@@ -87,7 +88,7 @@ export async function connectPlayerWallet(): Promise<Player> {
 }
 
 export function switchToGuest(): Player {
-  current = guest()
+  current = guestPlayer()
   storage()?.setItem(KIND_KEY, 'guest')
   return current
 }

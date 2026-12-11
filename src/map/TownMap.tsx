@@ -28,13 +28,13 @@ const unitBox = new THREE.BoxGeometry(1, 1, 1)
 /** Decoration batches cast shadows only if some piece is at least this big (m). */
 const SHADOW_MIN_M = 2.5
 
-export function ColorBatch({ color, solids, decor = false }: { color: string; solids: Solid[]; decor?: boolean }) {
+export function ColorBatch({ color, solids, decor = false, facade = false }: { color: string; solids: Solid[]; decor?: boolean; facade?: boolean }) {
   const mesh = useRef<THREE.InstancedMesh>(null)
   // lighten the grey-box colour so it tints the texture instead of darkening it
   // small decoration (bottles, rails, bars, furniture) never shows a shadow worth a second draw in the shadow map
   const castsShadow = useMemo(() => !decor || solids.some((s) => Math.max(...s.size) >= SHADOW_MIN_M), [decor, solids])
   const tint = useMemo(() => '#' + new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.55).getHexString(), [color])
-  const material = useSurfaceMaterial(surfaceFor(color), tint)
+  const material = useSurfaceMaterial(facade ? 'facade' : surfaceFor(color), tint)
   useLayoutEffect(() => {
     const m = mesh.current
     if (!m) return
@@ -66,6 +66,9 @@ export function ColorBatch({ color, solids, decor = false }: { color: string; so
 
 const ROAD_W = 16
 
+/** Snow map: thin plastered walls wear the apartment pack's terracotta plaster; cover blocks and trim keep their own. */
+const isFacadeWall = (s: Solid) => SNOW && surfaceFor(s.color) === 'plaster' && Math.min(s.size[0], s.size[2]) <= 0.5
+
 /** The ground's own sand texture (same world UVs, so the grain runs straight through) with a feathered alpha mask. */
 function useRoadMaterial(): THREE.MeshStandardMaterial {
   const mat = useSurfaceMaterial(SNOW ? 'slush' : 'sand', SNOW ? '#d6d6d6' : '#b89670', 1)
@@ -93,11 +96,15 @@ export function TownMap() {
     for (const m of [sand, road]) dressSnow(m, tex)
   }, [sand, road])
   const batches = useMemo(() => {
-    const byColor = new Map<string, Solid[]>()
+    const byLook = new Map<string, { color: string; facade: boolean; list: Solid[] }>()
     // barrels, cacti and wagons render as models in TownDetail; their box colliders stay
-    TOWN_SOLIDS.filter((s) => s.color !== HIDDEN && !isBale(s) && !isWoodFence(s) && !isIronFence(s) && s.color !== BARREL && s.color !== CACTUS && !isWagon(s) && !isCrate(s) && !isTrough(s) && !isWell(s) && !isSandbagWall(s)).forEach((s) => byColor.set(s.color, [...(byColor.get(s.color) ?? []), s]))
-    // one batch per colour: boxes are 12 triangles, so splitting them by map chunk would only add draw calls
-    return [...byColor.entries()].map(([color, list]) => [color, color, list] as const)
+    TOWN_SOLIDS.filter((s) => s.color !== HIDDEN && !isBale(s) && !isWoodFence(s) && !isIronFence(s) && s.color !== BARREL && s.color !== CACTUS && !isWagon(s) && !isCrate(s) && !isTrough(s) && !isWell(s) && !isSandbagWall(s)).forEach((s) => {
+      const facade = isFacadeWall(s)
+      const key = `${s.color}${facade ? ' wall' : ''}`
+      byLook.set(key, { color: s.color, facade, list: [...(byLook.get(key)?.list ?? []), s] })
+    })
+    // one batch per look: boxes are 12 triangles, so splitting them by map chunk would only add draw calls
+    return [...byLook.entries()]
   }, [])
   // ground runs well into the dust storm so its floor never ends in view
   const spanX = TOWN_BOUNDS.maxX - TOWN_BOUNDS.minX + 600
@@ -135,8 +142,8 @@ export function TownMap() {
         <planeGeometry args={[ROAD_W, TOWN_BOUNDS.maxZ - TOWN_BOUNDS.minZ]} />
         <primitive object={road} attach="material" />
       </mesh>
-      {batches.map(([key, color, solids]) => (
-        <ColorBatch key={key} color={color} solids={solids} />
+      {batches.map(([key, { color, facade, list }]) => (
+        <ColorBatch key={key} color={color} solids={list} facade={facade} />
       ))}
       {TOWN_SOLIDS.filter(isSandbagWall).map((s) => (
         <Sandbags key={s.pos.join()} solid={s} />

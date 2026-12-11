@@ -200,8 +200,8 @@ export function MatchOver() {
   const place = ranking(m).findIndex((r) => r.id === PLAYER_ID) + 1
   const winner = m.winner ? m.scores[m.winner]?.name : 'Nobody'
   return (
-    <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-black/70 py-3 font-ui text-ink backdrop-blur-sm">
-      <div className="glass w-96 p-6 text-center font-semibold [@media(max-height:520px)]:p-4">
+    <div className="absolute inset-0 flex justify-center overflow-y-auto bg-black/70 py-3 font-ui text-ink backdrop-blur-sm">
+      <div className="glass my-auto h-fit w-96 shrink-0 p-6 text-center font-semibold [@media(max-height:520px)]:p-4">
         <div className="text-sm font-bold uppercase tracking-[0.3em] text-ink/60">Match over</div>
         <div className="mt-1 text-5xl font-extrabold uppercase leading-none text-white">{winner} wins</div>
         <div className="mt-1 text-lg">You finished #{place}</div>

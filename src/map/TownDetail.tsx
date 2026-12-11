@@ -17,6 +17,7 @@ import { useSurfaceMaterial } from './materials'
 import { buildRoof } from './roofGeometry'
 import { chunked, chunkedIfHeavy } from './chunks'
 import { Icicles } from './Icicles'
+import { FacadeSet } from './Facade'
 
 export const BARREL = '#6b4a2e'
 /** Wagon bodies are 2 × 1.6 × 4 boxes (either orientation); wheels sit on their long sides. */
@@ -546,7 +547,7 @@ function StairSet({ boards }: { boards: Board[] }) {
 }
 
 export function TownDetail() {
-  const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts, pieces: buildingPieces, stairBoards } = useMemo(townDetail, [])
+  const { boxes, roofs, signs, grime, doors, leans, panes, lamps, posts, pieces: buildingPieces, stairBoards, facade } = useMemo(townDetail, [])
   const pieces = useMemo(() => [...buildingPieces, ...propPieces()], [buildingPieces])
   const doorWood = useSurfaceMaterial('planks', '#7d8f86')
   const grimeMap = useMemo(grimeTexture, [])
@@ -592,7 +593,7 @@ export function TownDetail() {
       <GrimeLayer items={grime} kind={0} map={grimeMap} />
       <GrimeLayer items={grime} kind={1} map={grimeMap} />
       {signs.map((s) => (
-        <SignBoard key={s.text} sign={s} />
+        <SignBoard key={`${s.text} ${s.pos.join()}`} sign={s} />
       ))}
       <PropSet url={BARREL_MODEL} at={barrelsAt} />
       <PostSet posts={posts} />
@@ -604,6 +605,7 @@ export function TownDetail() {
       {/* snow lying on the porch roofs, and icicles from their edges and the eaves */}
       {SNOW && <LeanSet leans={leans.map((l) => ({ ...l, pos: [l.pos[0], l.pos[1] + 0.09, l.pos[2]], len: l.len - 0.08, depth: l.depth - 0.12 }))} material={roofTin} />}
       {SNOW && <Icicles leans={leans} />}
+      {SNOW && <FacadeSet pieces={facade} />}
       <PaneSet panes={panes} />
       <LampSet lamps={lamps} />
       <GroundScatter />

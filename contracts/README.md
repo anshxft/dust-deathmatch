@@ -1,4 +1,33 @@
-# DustLoot contract
+# Contracts
+
+Sepolia addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
+
+| Contract | Job |
+|---|---|
+| `DustArena.sol` | Sealed loot crates, confidential match rewards, public kill leaderboard, claim to wallet |
+| `DustCoin.sol` | GULCH, the ERC-7984 confidential token that `DustArena` mints |
+| `DustLoot.sol` | Secret bounty, and publicly revealed crates as a fallback |
+| `DustVault.sol` | Daily login coins, player-signed and player-decrypted |
+
+## DustArena and DustCoin
+
+| Value | Visibility | Why |
+|---|---|---|
+| Crate roll | Encrypted, only the opener; public with a KMS proof after the match | Nobody should know your loot while you play, and anyone should be able to check it afterwards |
+| Crate coins, match reward, balance | Encrypted, only the player | A public balance tells everyone who is rich |
+| Kills, matches, which crates were opened | Public | The leaderboard |
+
+| Function | Who | What |
+|---|---|---|
+| `openCrate(player, matchId, index, signature)` | operator, with the player's signature | Draws roll and coins with FHE randomness, mints the coins |
+| `settleMatch(player, matchId, kills, headshots, signature)` | operator, with the player's signature | Updates the leaderboard, mints the encrypted reward, makes that match's crate rolls publicly decryptable |
+| `revealCrate(player, matchId, index, clearRoll, proof)` | anyone, after settlement | Checks the KMS proof and publishes the tier |
+| `claim(from, to, deadline, signature)` | anyone holding `from`'s signature | Moves all of `from`'s coins to `to`, still encrypted |
+| `setOperator(address)` | owner | Rotates the game server key |
+
+Deploy: `npx hardhat deploy --network sepolia --tags DustArena`. Tests: `test/DustArena.ts`.
+
+# DustLoot
 
 `contracts/DustLoot.sol` — confidential loot for Dust Deathmatch, built on Zama FHEVM (`@fhevm/solidity`).
 Sepolia address: see [DEPLOYMENTS.md](DEPLOYMENTS.md).

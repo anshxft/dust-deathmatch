@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { DEPOT, DEPOT_SPOTS } from '../map/compound'
 import { MAX_HP } from '../game/health'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
@@ -34,6 +35,9 @@ type Props = {
 }
 
 const RESPAWN_SEC = 5
+/** Every third bot holds the Depot: it patrols mostly in there and ignores gunfire far from it. */
+const holdsDepot = (id: string) => Number(id.split('-')[1]) % 3 === 0
+const HOLD_RADIUS = 25
 const EYE_H = 1.6
 const CROUCH_EYE_H = 1.15
 const RUN_SPEED = 4.6
@@ -177,6 +181,10 @@ export function Bot({ id, grid, difficulty, spawns, start, color, mask }: Props)
     path.current = m ?? (p ? smoothPath(grid, p) : [])
     pathIdx.current = 0
   }
+
+  /** Where to wander next. Some patrols head into the Depot, so there is always someone to fight in there. */
+  const patrolGoal = (): Point2 =>
+    Math.random() < (holdsDepot(id) ? 0.9 : 0.3) ? DEPOT_SPOTS[Math.floor(Math.random() * DEPOT_SPOTS.length)] : randomOpenPoint(grid, Math.random)
 
   /** Distance to the first static world collider along `dir`, or null. Uses Rapier's BVH (much faster than mesh raycasts). */
   const rayWorld = (from: THREE.Vector3, dir: THREE.Vector3, max: number): number | null => {
@@ -361,7 +369,8 @@ export function Bot({ id, grid, difficulty, spawns, start, color, mask }: Props)
       sense(eye)
     }
     const t = target.current?.actor.alive() ? target.current : null
-    const heard = recentShotNear(pos.current.toArray() as [number, number, number], id, nowSec, HEAR_RANGE)
+    const shot = recentShotNear(pos.current.toArray() as [number, number, number], id, nowSec, HEAR_RANGE)
+    const heard = shot && holdsDepot(id) && Math.hypot(shot[0] - DEPOT.x, shot[1] - DEPOT.z) > HOLD_RADIUS ? null : shot
 
     brain.current = decide(
       brain.current,
@@ -452,7 +461,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color, mask }: Props)
       if (!walk((careful ? WALK_SPEED : RUN_SPEED) * slow, dt)) {
         investigated.current = null
         if (brain.current.mode === 'investigate') brain.current = { ...brain.current, mode: 'roam' }
-        goTo(randomOpenPoint(grid, Math.random))
+        goTo(patrolGoal())
       }
     }
 
@@ -460,7 +469,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color, mask }: Props)
     if (path.current.length) {
       if (pos.current.distanceTo(stuck.current.from) > 0.5) stuck.current = { since: now, from: pos.current.clone() }
       else if (now - stuck.current.since > STUCK_SEC) {
-        goTo(randomOpenPoint(grid, Math.random))
+        goTo(patrolGoal())
         stuck.current = { since: now, from: pos.current.clone() }
       }
     }

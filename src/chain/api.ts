@@ -3,11 +3,21 @@
 export const CHAIN_API: string = ((import.meta.env.VITE_CHAIN_API as string | undefined) ?? 'http://127.0.0.1:8787').replace(/\/$/, '')
 export const EXPLORER = 'https://sepolia.etherscan.io'
 
-export type Health = { ok: boolean; network: string; contract: string; operator: string; balanceEth?: number | null }
+export type Health = {
+  ok: boolean
+  network: string
+  contract: string
+  operator: string
+  balanceEth?: number | null
+  chainId?: number
+  /** DustArena and its ERC-7984 coin; absent on a server that predates them */
+  arena?: string | null
+  coin?: string | null
+}
 export type CrateJob = { status: 'pending' | 'done' | 'error' | 'unknown'; roll?: string; tier?: number; openTx?: string; revealTx?: string; error?: string }
 export type EndJob = { status: 'pending' | 'done' | 'error' | 'unknown'; players?: number[]; endTx?: string; revealTx?: string; error?: string }
 
-async function call<T>(path: string, init?: RequestInit, timeoutMs = 15000): Promise<T> {
+export async function call<T>(path: string, init?: RequestInit, timeoutMs = 15000): Promise<T> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
@@ -24,7 +34,7 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 15000): Pro
   }
 }
 
-const post = <T>(path: string, body: unknown, timeoutMs?: number) => call<T>(path, { method: 'POST', body: JSON.stringify(body) }, timeoutMs)
+export const post = <T>(path: string, body: unknown, timeoutMs?: number) => call<T>(path, { method: 'POST', body: JSON.stringify(body) }, timeoutMs)
 
 export const api = {
   health: () => call<Health>('/health', undefined, 6000),

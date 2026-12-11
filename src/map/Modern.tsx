@@ -4,9 +4,10 @@ import * as THREE from 'three'
 import { CACTUS, TOWN_BOUNDS, TOWN_SOLIDS } from './town'
 import { terrainHeight } from './terrain'
 import { chunkedIfHeavy } from './chunks'
+import { FACADE_MODEL, facadeMaterial } from './Facade'
 
 /**
- * Modern suburban homes and bare oaks, modelled in Blender (scripts/blender/modern.py), standing in the ring
+ * Apartment blocks (scripts/blender/facade.py) and bare oaks (scripts/blender/modern.py), standing in the ring
  * around the town and on the old cactus spots. Decoration only: no colliders, no raycasts.
  */
 
@@ -22,7 +23,7 @@ const HOUSE_OFFSET = 15
 const HOUSE_GAP = 26
 export const HOUSE_CLEAR_M = 9
 
-const HOUSE_MODELS = ['/models/modern/house_a.glb', '/models/modern/house_b.glb', '/models/modern/house_c.glb']
+const HOUSE_NODES = ['apt_a', 'apt_b', 'apt_c']
 const TREE_MODELS = ['/models/modern/tree_bare_a.glb', '/models/modern/tree_bare_b.glb']
 
 /** Houses on all four sides, fronts turned toward the town. */
@@ -64,17 +65,17 @@ const BARE_SPOTS: Spot[] = (() => {
 })()
 
 /** Every mesh of a GLB drawn as one instanced mesh, at all the given spots (one draw per material). */
-function Placed({ url, spots, sink = 0.2 }: { url: string; spots: Spot[]; sink?: number }) {
+function Placed({ url, node, spots, sink = 0.2 }: { url: string; node?: string; spots: Spot[]; sink?: number }) {
   const { scene } = useGLTF(url)
   const parts = useMemo(() => {
     const out: Array<{ geo: THREE.BufferGeometry; mat: THREE.Material }> = []
     scene.updateMatrixWorld(true)
-    scene.traverse((o) => {
+    ;(node ? scene.getObjectByName(node) : scene)?.traverse((o) => {
       const m = o as THREE.Mesh
-      if (m.isMesh) out.push({ geo: m.geometry.clone().applyMatrix4(m.matrixWorld), mat: m.material as THREE.Material })
+      if (m.isMesh) out.push({ geo: m.geometry.clone().applyMatrix4(m.matrixWorld), mat: node ? facadeMaterial(m.material as THREE.Material) : (m.material as THREE.Material) })
     })
     return out
-  }, [scene])
+  }, [scene, node])
   // heavy models: one draw per map chunk, so chunks behind you or far off are skipped
   const draws = useMemo(() => {
     const q = new THREE.Quaternion()
@@ -110,8 +111,8 @@ function Placed({ url, spots, sink = 0.2 }: { url: string; spots: Spot[]; sink?:
 export function Modern() {
   return (
     <group name="modern">
-      {HOUSE_MODELS.map((url, m) => (
-        <Placed key={url} url={url} spots={HOUSE_SPOTS.filter((h) => h.model === m)} />
+      {HOUSE_NODES.map((node, m) => (
+        <Placed key={node} url={FACADE_MODEL} node={node} spots={HOUSE_SPOTS.filter((h) => h.model === m)} />
       ))}
       {TREE_MODELS.map((url, m) => (
         <Placed key={url} url={url} spots={BARE_SPOTS.filter((_, i) => i % 2 === m)} sink={0.1} />
@@ -120,4 +121,4 @@ export function Modern() {
   )
 }
 
-;[...HOUSE_MODELS, ...TREE_MODELS].forEach((u) => useGLTF.preload(u))
+TREE_MODELS.forEach((u) => useGLTF.preload(u))

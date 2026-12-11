@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { spillCrate } from '../game/crateLoot'
 import { CRATE_SPOTS } from '../game/crateSpots'
 import { api } from './api'
+import { openSealedCrate, SealedPending, settleMatch } from './arena'
+import { preloadFhe } from './fheDecrypt'
 import { BOUNTY_ROUNDS, LOOT, ROLL_RANGE, tierOf, type Tier } from './rules'
 
 export type CrateState = {
@@ -11,6 +13,10 @@ export type CrateState = {
   openTx?: string
   revealTx?: string
   verified: boolean
+  /** drawn by DustArena and decrypted by this browser alone */
+  sealed?: boolean
+  /** confidential coins found in a sealed crate */
+  coins?: number
   /** performance.now() when each reveal step began: 0 sealed, 1 opening on-chain, 2 decrypting, 3 verified/done */
   stepAt?: number[]
 }
@@ -33,6 +39,9 @@ export type ChainState = {
   startTx?: string
   crates: CrateState[]
   end: EndState
+  /** the server has DustArena: sealed crates and confidential match rewards */
+  arena: boolean
+  reward: { status: 'idle' | 'pending' | 'done' | 'error'; tx?: string }
   toast: { text: string; color: string; at: number } | null
   nearCrate: number | null
 }
@@ -41,7 +50,7 @@ const POLL_MS = 2000
 const POLL_MAX_MS = 120000
 const OFFLINE_OPEN_MS = 1200
 
-let state: ChainState = { mode: 'checking', crates: [], end: { status: 'idle', verified: false }, toast: null, nearCrate: null }
+let state: ChainState = { mode: 'checking', crates: [], end: { status: 'idle', verified: false }, arena: false, reward: { status: 'idle' }, toast: null, nearCrate: null }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<ChainState>) => {
   state = { ...state, ...patch }
@@ -78,7 +87,7 @@ export async function initChain(crateCount: number, players: number): Promise<vo
     const h = await api.health()
     // the sponsor pays every transaction: with almost no test ETH left, matches cannot be recorded
     const broke = typeof h.balanceEth === 'number' && h.balanceEth < MIN_SPONSOR_ETH
-    set({ mode: h.ok && !broke ? 'online' : 'offline', contract: h.contract, offlineReason: broke ? 'sponsor wallet needs Sepolia ETH' : undefined })
+    set({ mode: h.ok && !broke ? 'online' : 'offline', contract: h.contract, arena: !!h.arena, offlineReason: broke ? 'sponsor wallet needs Sepolia ETH' : undefined })
   } catch {
     set({ mode: 'offline', offlineReason: 'chain server not running' })
   }
@@ -87,6 +96,7 @@ export async function initChain(crateCount: number, players: number): Promise<vo
 /** Draw every crate and bounty roll on-chain (encrypted) as the match starts. */
 export function beginChainMatch(): void {
   if (state.mode !== 'online') return
+  if (state.arena) preloadFhe()
   matchIdPromise = api
     .startMatch(state.crates.length, playerCount, BOUNTY_ROUNDS)
     .then((r) => {
@@ -127,6 +137,15 @@ async function openOnChain(index: number): Promise<CrateState | null> {
   return { status: 'open', tier: job.tier as Tier, roll: Number(job.roll), openTx: job.openTx, revealTx: job.revealTx, verified: true, stepAt: state.crates[index]?.stepAt }
 }
 
+/** Contents are drawn on-chain with FHE randomness and decrypted here: nobody else sees them during the match. */
+async function openSealed(index: number): Promise<CrateState | null> {
+  const matchId = await matchIdPromise
+  if (!matchId) return null
+  markStep(index, 1)
+  const found = await openSealedCrate(matchId, index, (tx) => markStep(index, 2, { openTx: tx, sealed: true }))
+  return { status: 'open', sealed: true, verified: true, roll: found.roll, tier: tierOf(found.roll), coins: found.coins, openTx: found.tx, stepAt: state.crates[index]?.stepAt }
+}
+
 async function openOffline(): Promise<CrateState> {
   await sleep(OFFLINE_OPEN_MS)
   const roll = Math.floor(Math.random() * ROLL_RANGE)
@@ -137,10 +156,23 @@ async function openOffline(): Promise<CrateState> {
 export async function openCrate(index: number): Promise<void> {
   const c = state.crates[index]
   if (!c || c.status !== 'closed') return
-  setCrate(index, { status: 'opening', stepAt: [performance.now()] })
+  setCrate(index, { status: 'opening', sealed: state.mode === 'online' && state.arena, stepAt: [performance.now()] })
   toast(state.mode === 'online' ? 'Opening crate — sealed by Zama FHE…' : 'Opening crate…')
   let result: CrateState | null = null
-  if (state.mode === 'online') {
+  if (state.mode === 'online' && state.arena) {
+    try {
+      result = await openSealed(index)
+    } catch (e) {
+      if (e instanceof SealedPending) {
+        // the crate is already drawn on-chain for this player: close it again so F fetches the same one
+        setCrate(index, { status: 'closed', stepAt: undefined })
+        toast('Crate is sealed to you but could not be decrypted yet. Open it again.', '#ffb35a')
+        return
+      }
+      setCrate(index, { sealed: false }) // nothing was drawn: fall back to the public reveal below
+    }
+  }
+  if (!result && state.mode === 'online') {
     try {
       result = await openOnChain(index)
     } catch {
@@ -153,8 +185,34 @@ export async function openCrate(index: number): Promise<void> {
   markStep(index, 3)
   if (final.tier) {
     const l = LOOT[final.tier]
-    toast(`${l.label.toUpperCase()}! ${l.detail}${final.verified ? ' — verified on-chain ✓' : ''}`, l.color)
+    if (final.sealed) toast(`${l.label.toUpperCase()} + ${final.coins} coins — only you can see this`, l.color)
+    else toast(`${l.label.toUpperCase()}! ${l.detail}${final.verified ? ' — verified on-chain ✓' : ''}`, l.color)
     spillCrate(final.tier, CRATE_SPOTS[index])
+  }
+}
+
+let result: { kills: number; headshots: number } = { kills: 0, headshots: 0 }
+
+/** Pay the confidential match reward and put the kills on the public leaderboard. */
+export async function settleRewards(kills: number, headshots: number): Promise<void> {
+  if (!state.arena || state.mode !== 'online' || state.reward.status !== 'idle') return
+  result = { kills, headshots }
+  await sendResult()
+}
+
+/** The player asks again after a failed reward. */
+export async function retryReward(): Promise<void> {
+  if (state.reward.status === 'error') await sendResult()
+}
+
+async function sendResult(): Promise<void> {
+  set({ reward: { status: 'pending' } })
+  try {
+    const matchId = await matchIdPromise
+    if (!matchId) throw new Error('match was not recorded on-chain')
+    set({ reward: { status: 'done', tx: await settleMatch(matchId, result.kills, result.headshots) } })
+  } catch {
+    set({ reward: { status: 'error' } })
   }
 }
 

@@ -7,7 +7,15 @@ import { isMatchLive } from '../game/matchStore'
  * the fps and the CPU time (our JavaScript, per frame) for each, so a screenshot says where the frame goes.
  * Whichever step makes fps jump is the bottleneck; if even "nothing drawn" stays slow, it is not the rendering.
  */
-const STEPS = ['normal', 'half resolution', 'effects off', 'town hidden', 'bots hidden', 'nothing drawn'] as const
+const STEPS = ['normal', 'half resolution', 'effects off', 'town hidden', 'props hidden', 'far houses gone', 'trees hidden', 'bots hidden', 'nothing drawn'] as const
+/** Which part of the scene each step hides (object names). */
+const HIDES: Partial<Record<(typeof STEPS)[number], string>> = {
+  'town hidden': 'world',
+  'props hidden': 'decor',
+  'far houses gone': 'modern',
+  'trees hidden': 'forest',
+  'bots hidden': 'targets',
+}
 const SETTLE_SEC = 4 // switching effects recompiles shaders; don't count that
 const MEASURE_SEC = 3
 
@@ -41,10 +49,10 @@ export function Bench({ setFx }: { setFx: (on: boolean) => void }) {
   const apply = (name: (typeof STEPS)[number] | null) => {
     setDpr(name === 'half resolution' ? st.current.baseDpr / 2 : st.current.baseDpr)
     setFx(name !== 'effects off' && name !== 'nothing drawn')
-    const world = scene.getObjectByName('world')
-    const bots = scene.getObjectByName('targets')
-    if (world) world.visible = name !== 'town hidden'
-    if (bots) bots.visible = name !== 'bots hidden'
+    for (const [step, part] of Object.entries(HIDES)) {
+      const object = scene.getObjectByName(part)
+      if (object) object.visible = name !== step
+    }
     scene.visible = name !== 'nothing drawn'
   }
 

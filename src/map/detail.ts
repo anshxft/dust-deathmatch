@@ -1,4 +1,5 @@
 import { SNOW } from './theme'
+import { depotDressing, insideDepot } from './compound'
 import { dressFlight, type Board } from './stairLook'
 import { HIDDEN, BOARDWALK_H, DOOR_W, FLOOR_H, FRONTAGE_D, WALL_T, WIN_SILL, WIN_TOP, WIN_W, type BuildingDef, type Side, type Solid, type Vec3 } from './building'
 import { DISTRICT_BUILDINGS, DISTRICT_NAMED, LANDMARKS, TOWN_BUILDINGS, TOWN_SOLIDS } from './town'
@@ -261,7 +262,7 @@ function frames(def: BuildingDef): KitPiece[] {
   for (const w of def.windows ?? []) {
     const y = w.floor * FLOOR_H
     if (w.tall) out.push(piece('door', onSide(def, w.side, w.at, face, y), w.side))
-    else out.push(piece('window', onSide(def, w.side, w.at, face, y + WIN_SILL), w.side), piece('sash', onSide(def, w.side, w.at, face, y + WIN_SILL), w.side))
+    else if (!SNOW) out.push(piece('window', onSide(def, w.side, w.at, face, y + WIN_SILL), w.side), piece('sash', onSide(def, w.side, w.at, face, y + WIN_SILL), w.side))
   }
   for (const d of def.doors) out.push(piece('door', onSide(def, d.side, d.at, face, 0), d.side))
   return out
@@ -273,17 +274,16 @@ const STONE = SNOW ? '#454b52' : '#8e7a64'
 function trim(def: BuildingDef, pieces: KitPiece[]): Solid[] {
   const top = def.floors * FLOOR_H
   const out: Solid[] = []
-  if (!SNOW) {
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        out.push({ pos: [def.x + sx * (def.w / 2 + 0.02), top / 2, def.z + sz * (def.d / 2 + 0.02)], size: [0.3, top, 0.3], color: TRIM })
-      }
+  if (SNOW) return out // the snow map's trim is the facade kit (facadeTrim)
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      out.push({ pos: [def.x + sx * (def.w / 2 + 0.02), top / 2, def.z + sz * (def.d / 2 + 0.02)], size: [0.3, top, 0.3], color: TRIM })
     }
-    for (const w of def.windows ?? []) {
-      const y = w.floor * FLOOR_H + (WIN_SILL + WIN_TOP) / 2
-      for (const dir of [-1, 1]) {
-        pieces.push(piece('shutter', onSide(def, w.side, w.at + dir * (WIN_W / 2 + 0.38), WALL_T / 2, y), w.side, 0.55, WIN_TOP - WIN_SILL))
-      }
+  }
+  for (const w of def.windows ?? []) {
+    const y = w.floor * FLOOR_H + (WIN_SILL + WIN_TOP) / 2
+    for (const dir of [-1, 1]) {
+      pieces.push(piece('shutter', onSide(def, w.side, w.at + dir * (WIN_W / 2 + 0.38), WALL_T / 2, y), w.side, 0.55, WIN_TOP - WIN_SILL))
     }
   }
   const sides: Side[] = ['n', 's', 'e', 'w']
@@ -298,76 +298,46 @@ function trim(def: BuildingDef, pieces: KitPiece[]): Solid[] {
   return out
 }
 
-/** Plaster wall colours on the snow map, and the woods their lower boards come in. */
-const PLASTER = new Set(['#d9cfbd', '#e9edf0', '#7d8a96', '#454b52'])
-const BOARDS = ['#a88a64', '#7a6248', '#8c7a62']
-const WAINSCOT_H = 0.95
-const BATTEN_GAP = 2.4
+/** A piece of the apartment facade kit (public/models/kit/facade.glb), snow map only. */
+export type FacadePiece = { node: 'F_Window' | 'F_Crown' | 'F_Cornice' | 'F_Base'; pos: Vec3; yaw: number; sx: number; sy: number; sz: number }
+/** Length of one band piece in the kit (m), and the window piece's size. */
+const BAND_M = 3
+const KIT_WIN_W = 2.12
+const KIT_WIN_H = 2
 
 /**
- * Breaks up the big blank plaster walls: weathered boards along the bottom and timber battens up the face.
- * Follows the wall pieces themselves, so doorways and windows stay open. Visual only, a few cm proud of the wall.
+ * Stone base, floor cornices, roof crown and window frames on a building's outer faces. Visual only: walls, openings
+ * and colliders stay exactly as they were.
  */
-export function winterWalls(walls: Solid[]): Solid[] {
-  const out: Solid[] = []
-  for (const s of walls) {
-    const [w, h, d] = s.size
-    const runsX = w > d
-    const len = runsX ? w : d
-    const thick = runsX ? d : w
-    const base = s.pos[1] - h / 2
-    if (!PLASTER.has(s.color) || thick > 0.5 || len < 0.9 || base > 0.1 || h < 0.8) continue
-    const wood = BOARDS[Math.abs(Math.round(s.pos[0] / 7) + Math.round(s.pos[2] / 7) * 2) % BOARDS.length]
-    const size = (along: number, across: number, high: number): Vec3 => (runsX ? [along, high, across] : [across, high, along])
-    const boardH = Math.min(WAINSCOT_H, h)
-    out.push({ pos: [s.pos[0], base + boardH / 2, s.pos[2]], size: size(len + 0.02, thick + 0.34, boardH), color: wood })
-    out.push({ pos: [s.pos[0], base + boardH + 0.04, s.pos[2]], size: size(len + 0.04, thick + 0.38, 0.08), color: TRIM })
-    if (h < 2) continue
-    const n = Math.floor(len / BATTEN_GAP)
-    for (let i = 1; i <= n; i += 1) {
-      const a = -len / 2 + (i * len) / (n + 1)
-      out.push({ pos: [s.pos[0] + (runsX ? a : 0), s.pos[1], s.pos[2] + (runsX ? 0 : a)], size: size(0.14, thick + 0.1, h), color: wood })
+export function facadeTrim(def: BuildingDef): FacadePiece[] {
+  const out: FacadePiece[] = []
+  const face = WALL_T / 2
+  const top = def.floors * FLOOR_H
+  for (const side of ['n', 's', 'e', 'w'] as Side[]) {
+    const len = alongX(side) ? def.w : def.d
+    // the stretch [a, b] along this side, filled with whole pieces scaled to fit
+    const band = (node: FacadePiece['node'], a: number, b: number, y: number, sy = 1, sz = 1) => {
+      const n = Math.max(1, Math.round((b - a) / BAND_M))
+      const w = (b - a) / n
+      for (let i = 0; i < n; i += 1) out.push({ node, pos: onSide(def, side, a + (i + 0.5) * w, face, y), yaw: FACING[side], sx: w / BAND_M, sy, sz })
     }
+    for (const [a, b] of doorlessSpans(def, side, len + 0.3)) band('F_Base', a, b, 0, 0.7, 0.75)
+    for (let f = 1; f < def.floors; f += 1) band('F_Cornice', -len / 2 - 0.1, len / 2 + 0.1, f * FLOOR_H - 0.1, 1, 2)
+    band('F_Crown', -len / 2 - 0.3, len / 2 + 0.3, top - 0.2)
+  }
+  for (const w of def.windows ?? []) {
+    if (w.tall) continue
+    const y = w.floor * FLOOR_H + WIN_SILL - 0.15
+    out.push({ node: 'F_Window', pos: onSide(def, w.side, w.at, face, y), yaw: FACING[w.side], sx: (WIN_W + 0.3) / KIT_WIN_W, sy: (WIN_TOP - WIN_SILL + 0.3) / KIT_WIN_H, sz: 1 })
   }
   return out
 }
 
-const MODERN_WALLS = ['#e9edf0', '#7d8a96', '#454b52', '#d9cfbd', '#a88a64']
 const SNOW_CAP = '#f4f8ff'
-const SLAB = '#454b52'
 
-/**
- * Modern massing on top of a building: a flat roof slab under snow, and an upper volume that overhangs the front,
- * wrapped in a band of glass. Visual only (it stands above head height and has no collider), so the footprint,
- * doors, walls and paths stay exactly as they were. `i` varies the height, offset, finish and glazing per house.
- */
-function modernTop(def: BuildingDef, i: number): { boxes: Solid[]; panes: Pane[] } {
-  const top = def.floors * FLOOR_H + 0.3
-  const vh = (def.floors >= 3 ? 2.6 : 3.0) + (i % 3) * 0.4
-  const vw = def.w - 1.2 - (i % 2) * 1.4
-  const vd = def.d - 1.8
-  const dz = (i % 2 === 0 ? 1 : -1) * 0.5
-  const base = top + 0.4
-  const cx = def.x + ((i * 7) % 3 - 1) * 0.6
-  const cz = def.z + dz
-  const wall = MODERN_WALLS[(i * 5 + 1) % MODERN_WALLS.length]
-  const boxes: Solid[] = [
-    { pos: [def.x, top + 0.18, def.z], size: [def.w + 0.8, 0.36, def.d + 0.8], color: SLAB },
-    { pos: [def.x, top + 0.46, def.z], size: [def.w + 0.7, 0.2, def.d + 0.7], color: SNOW_CAP },
-    { pos: [cx, base + vh / 2, cz], size: [vw, vh, vd], color: wall },
-    { pos: [cx, base + vh + 0.15, cz], size: [vw + 0.8, 0.3, vd + 0.8], color: SLAB },
-    { pos: [cx, base + vh + 0.4, cz], size: [vw + 0.7, 0.2, vd + 0.7], color: SNOW_CAP },
-  ]
-  const bandY = base + vh * 0.55
-  const bandH = Math.min(1.5, vh - 1.0)
-  const panes: Pane[] = []
-  const front: Array<[Vec3, Vec3]> = [
-    [[cx, bandY, cz - vd / 2 - 0.02], [vw - 1.4, bandH, GLASS_T]],
-    [[cx, bandY, cz + vd / 2 + 0.02], [vw - 1.4, bandH, GLASS_T]],
-    [[cx + vw / 2 + 0.02, bandY, cz], [GLASS_T, bandH, vd - 1.4]],
-  ]
-  for (const [pos, size] of front) panes.push({ pos, size })
-  return { boxes, panes }
+/** Snow lying on the flat roof, inside the crown. */
+function snowRoof(def: BuildingDef): Solid {
+  return { pos: [def.x, def.floors * FLOOR_H + 0.4, def.z], size: [def.w + 0.5, 0.2, def.d + 0.5], color: SNOW_CAP }
 }
 
 /** Rail fences along the outer alleys, in 8 m runs with gaps for movement (visual only, as before). */
@@ -376,10 +346,10 @@ function alleyFences(): KitPiece[] {
   for (const x of [-30, 30]) {
     for (let z = -40; z < 40; z += 16) out.push(...fenceRun([x, 0, z + 4], 8, false, 'fence', 'fencepost'))
   }
-  return out
+  return out.filter((p) => !insideDepot({ pos: p.pos, size: [0, 0, 0] }))
 }
 
-export type TownDetailParts = { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[]; leans: Lean[]; panes: Pane[]; lamps: Vec3[]; posts: Post[]; pieces: KitPiece[]; solids: Solid[]; stairBoards: Board[] }
+export type TownDetailParts = { boxes: Solid[]; roofs: Roof[]; signs: Sign[]; grime: Grime[]; doors: DoorLeaf[]; leans: Lean[]; panes: Pane[]; lamps: Vec3[]; posts: Post[]; pieces: KitPiece[]; solids: Solid[]; stairBoards: Board[]; facade: FacadePiece[] }
 
 export function townDetail(): TownDetailParts {
   const boxes: Solid[] = []
@@ -409,11 +379,6 @@ export function townDetail(): TownDetailParts {
     const len = alongX(front) ? def.w : def.d
     signs.push({ pos: onSide(def, front, 0, 0.12, ff.signY), yaw: yawFor[front], text: name, w: Math.min(len - 1.2, 6.5) })
   }
-  const modern = (def: BuildingDef, i: number) => {
-    const mt = modernTop(def, i)
-    boxes.push(...mt.boxes)
-    panes.push(...mt.panes)
-  }
   const glaze = (def: BuildingDef) => {
     const g = glazing(def)
     panes.push(...g.panes)
@@ -436,7 +401,7 @@ export function townDetail(): TownDetailParts {
     } else solid(furniture(def))
     glaze(def)
     const rise = def.w * 0.22
-    if (SNOW) modern(def, i)
+    if (SNOW) boxes.push(snowRoof(def))
     // gable ridge runs along the street (z); the false front hides the street-side slope
     else roofs.push({ pos: [def.x, def.floors * FLOOR_H + 0.32, def.z], w: def.w + 0.6, d: def.d + 0.6, rise, alongX: false })
     shopFront(def, name, front, i, rise)
@@ -451,7 +416,7 @@ export function townDetail(): TownDetailParts {
     solid(furniture(def))
     glaze(def)
     if (SNOW) {
-      modern(def, i + TOWN_BUILDINGS.length)
+      boxes.push(snowRoof(def))
       return
     }
     // ridge runs along the longer side
@@ -468,7 +433,7 @@ export function townDetail(): TownDetailParts {
     doors.push(...doorLeaves(def))
     glaze(def)
   }
-  if (SNOW) boxes.push(...winterWalls(TOWN_SOLIDS))
+  const facade = SNOW ? [...TOWN_BUILDINGS.map((b) => b.def), ...DISTRICT_BUILDINGS, ...LANDMARKS.buildings].flatMap(facadeTrim) : []
   const street = streetProps()
   boxes.push(...street.boxes)
   lamps.push(...street.lamps)
@@ -486,5 +451,8 @@ export function townDetail(): TownDetailParts {
   roofs.push(...LANDMARKS.roofs)
   leans.push(...LANDMARKS.leans)
   signs.push(...LANDMARKS.signs)
-  return { boxes, roofs, signs, grime: grimes, doors, leans, panes, lamps, posts, pieces, solids, stairBoards }
+  const depot = depotDressing()
+  boxes.push(...depot.boxes)
+  signs.push(...depot.signs)
+  return { boxes, roofs, signs, grime: grimes, doors, leans, panes, lamps, posts, pieces, solids, stairBoards, facade }
 }

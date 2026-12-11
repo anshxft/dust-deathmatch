@@ -27,6 +27,8 @@ services:
         value: "0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219"
       - key: DUSTVAULT_ADDRESS
         value: "0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17"
+      - key: DUSTARENA_ADDRESS
+        value: "0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1"
       - key: PRIVATE_KEY
         sync: false
       - key: SEPOLIA_RPC_URL

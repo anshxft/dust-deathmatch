@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { depotDressing } from './compound'
 import { overlaps } from './building'
 import { townDetail } from './detail'
 import { LOFT_Y, stockyard } from './stockyard'
@@ -8,7 +9,7 @@ import { CRATE_SPOTS } from '../game/crateSpots'
 
 describe('town detail', () => {
   const { boxes, signs } = townDetail()
-  it('modern houses carry no shop signs; only landmarks keep theirs', () => expect(signs.length).toBe(LANDMARKS.signs.length))
+  it('modern houses carry no shop signs; only landmarks and the Depot sites have boards', () => expect(signs.length).toBe(LANDMARKS.signs.length + depotDressing().signs.length))
   it('names at least 8 district buildings', () => expect(DISTRICT_NAMED.length).toBeGreaterThanOrEqual(8))
   it('main street has a water trough by every other lamp, on both sides', () => {
     const troughs = streetProps().pieces.filter((p) => p.kind === 'trough')

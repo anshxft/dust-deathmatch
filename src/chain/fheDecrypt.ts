@@ -28,9 +28,11 @@ function sdk(): Promise<FhevmInstance> {
   return instance
 }
 
+const permitSlot = (address: string, contract: string) => `${PERMIT_KEY}:${contract}:${address}`
+
 function loadPermit(address: string, contract: string): Permit | null {
   try {
-    const p = JSON.parse(window.localStorage.getItem(PERMIT_KEY) ?? 'null') as Permit | null
+    const p = JSON.parse(window.localStorage.getItem(permitSlot(address, contract)) ?? 'null') as Permit | null
     const fresh = p && p.address === address && p.contract === contract && Date.now() / 1000 < p.start + p.days * 86400 - 600
     return fresh ? p : null
   } catch {
@@ -40,7 +42,7 @@ function loadPermit(address: string, contract: string): Permit | null {
 
 function savePermit(p: Permit) {
   try {
-    window.localStorage.setItem(PERMIT_KEY, JSON.stringify(p))
+    window.localStorage.setItem(permitSlot(p.address, p.contract), JSON.stringify(p))
   } catch {
     // storage blocked: the permit still works for this page
   }
@@ -58,6 +60,11 @@ async function permitFor(fhe: FhevmInstance, player: Player, contract: string): 
   const permit: Permit = { address: player.address, contract, publicKey, privateKey, signature, start, days: PERMIT_DAYS }
   savePermit(permit)
   return permit
+}
+
+/** Start downloading the Zama SDK early, so the first crate does not wait for it. */
+export function preloadFhe(): void {
+  void sdk().catch(() => undefined)
 }
 
 const ZERO = /^0x0+$/

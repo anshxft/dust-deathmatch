@@ -57,4 +57,6 @@
 ## Winter town
 - snow, slush textures: generated from noise by scripts/world/snow_tex.py (no third-party images).
 - pines, frozen river: generated in code (src/map/Forest.tsx).
-- modern houses and bare oaks: modelled in Blender, scripts/blender/modern.py (no third-party assets).
+- bare oaks: modelled in Blender, scripts/blender/modern.py (no third-party assets).
+- snow-map buildings (models/kit/facade.glb, textures/facade_wall_*): made from "Modular Urban Apartments Facade", Poly Haven, CC0, https://polyhaven.com/a/modular_urban_apartments_facade (thinned and assembled by scripts/blender/facade.py).
+- fir trees (textures/fir_atlas.webp, fir_bark.jpg): rendered from "Fir Sapling Medium", Poly Haven, CC0, https://polyhaven.com/a/fir_sapling_medium

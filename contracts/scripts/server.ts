@@ -37,6 +37,8 @@ import http from "node:http";
 import path from "node:path";
 import { deployments, ethers, fhevm, network } from "hardhat";
 
+import { createArena } from "./arena";
+
 const env = process.env;
 const PORT = Number(env.PORT ?? env.CHAIN_SERVER_PORT ?? 8787);
 const HOST = env.HOST ?? "127.0.0.1";
@@ -204,6 +206,10 @@ async function main() {
   // the lobby vault is optional: without a deployment the /vault endpoints answer 503
   const vaultAddress = env.DUSTVAULT_ADDRESS?.trim() || (await deployments.getOrNull("DustVault"))?.address || null;
   const vault = vaultAddress ? await ethers.getContractAt("DustVault", vaultAddress) : null;
+  // sealed crates and match rewards are optional too: without a deployment the /arena endpoints answer 503
+  const arenaAddress = env.DUSTARENA_ADDRESS?.trim() || (await deployments.getOrNull("DustArena"))?.address || null;
+  const arenaContract = arenaAddress ? await ethers.getContractAt("DustArena", arenaAddress) : null;
+  const coinAddress = arenaContract ? await arenaContract.coin() : null;
   const sponsorEth = async () => Number(ethers.formatEther(await ethers.provider.getBalance(signer.address)));
   /** Refuse new work while the sponsor wallet is nearly empty (cached: one RPC call per 30 s). */
   let gasCheck = { at: 0, eth: Infinity };
@@ -361,6 +367,8 @@ async function main() {
           contract: d.address,
           vault: vaultAddress,
           vaultVersion: 2,
+          arena: arenaAddress,
+          coin: coinAddress,
           operator: signer.address,
           balanceEth,
           lowBalance: balanceEth !== null && balanceEth < MIN_SPONSOR_ETH,
@@ -419,6 +427,24 @@ async function main() {
 
       if (req.method === "GET" && parts[0] === "match" && parts[2] === "result") {
         return send(200, matchJobs.get(parts[1]) ?? { status: "unknown" });
+      }
+
+      if (parts[0] === "arena") {
+        if (!arenaContract) return send(503, { error: "arena contract not deployed" });
+        const arena = createArena({
+          arena: arenaContract,
+          matches: ownMatches,
+          serial,
+          publicDecrypt: publicDecryptWithRetry,
+          readBody: () => readBody(req),
+          intIn,
+          address: playerAddress,
+          signature: signatureOf,
+          deadline: deadlineOf,
+          errorText,
+        });
+        const reply = await arena(req.method ?? "GET", parts);
+        return send(reply.code, reply.body);
       }
 
       if (parts[0] === "vault") {

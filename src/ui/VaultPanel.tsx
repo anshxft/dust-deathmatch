@@ -1,20 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { addressUrl, txUrl } from '../chain/api'
 import { LockIcon } from './icons'
+import { vaultError } from './vaultError'
 import { connectPlayerWallet, hasWalletExtension, switchToGuest, type Player } from '../chain/identity'
 import { CRATE_PRICE, pendingPerk, savePerk, STREAK_CAP, vault, VAULT_PERKS, type VaultState } from '../chain/vault'
 
 type Busy = null | 'daily' | 'crate' | 'decrypt' | 'connect'
 type Reveal = { title: string; detail: string; color: string; tx?: string }
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
-/** What the player reads when a vault call fails: short plain sentences only, never a stack or a raw provider error. */
-const errText = (e: unknown) => {
-  const m = String((e as Error)?.message ?? e)
-  if (/fetch|network|timeout|econn|failed to load/i.test(m)) return 'The chain server could not be reached. Try again in a moment.'
-  if (/reject|denied|cancel/i.test(m)) return 'The request was cancelled.'
-  const plain = m.length <= 90 && !/0x|error|exception|[{}\n]/i.test(m)
-  return plain ? m : 'Something went wrong. Please try again.'
-}
 
 /**
  * Lobby vault on the DustVault contract: daily login streak, encrypted coins and vault crates.
@@ -31,7 +24,7 @@ export function VaultPanel() {
   const [reveal, setReveal] = useState<Reveal | null>(null)
   const [perk, setPerk] = useState<number | null>(() => pendingPerk())
 
-  /** Decrypt the balance in this browser. Guests do it silently; a wallet asks for one permit signature a day. */
+  /** Decrypt the balance in this browser, only when the player asks. A wallet asks for one permit signature a day. */
   const decrypt = useCallback(async (p: Player, s: VaultState) => {
     if (!s.exists) {
       setCoins(0)
@@ -43,7 +36,7 @@ export function VaultPanel() {
       setCoins(mine.coins)
       return mine
     } catch (e) {
-      setReveal({ title: 'Could not decrypt your coins', detail: errText(e), color: '#ff8a6a' })
+      setReveal({ title: 'Could not decrypt your coins', detail: vaultError(e), color: '#ff8a6a' })
       return null
     } finally {
       setBusy((b) => (b === 'decrypt' ? null : b))
@@ -59,7 +52,7 @@ export function VaultPanel() {
         setLowGas(await vault.sponsorLow().catch(() => false))
         return decryptNow ? await decrypt(p, s) : null
       } catch (e) {
-        setOffline(errText(e))
+        setOffline(vaultError(e))
         return null
       }
     },
@@ -69,7 +62,7 @@ export function VaultPanel() {
   useEffect(() => {
     void vault.player().then((p) => {
       setPlayer(p)
-      void refresh(p, p.kind === 'guest')
+      void refresh(p, false) // coins stay locked until the player decrypts them
     })
   }, [refresh])
 
@@ -81,9 +74,9 @@ export function VaultPanel() {
       const p = to === 'wallet' ? await connectPlayerWallet() : switchToGuest()
       setPlayer(p)
       setBusy(null)
-      await refresh(p, p.kind === 'guest')
+      await refresh(p, false)
     } catch (e) {
-      setReveal({ title: 'Wallet not connected', detail: errText(e), color: '#ff8a6a' })
+      setReveal({ title: 'Wallet not connected', detail: vaultError(e), color: '#ff8a6a' })
       setBusy(null)
     }
   }
@@ -102,7 +95,7 @@ export function VaultPanel() {
         tx: job.tx,
       })
     } catch (e) {
-      setReveal({ title: 'Claim failed', detail: errText(e), color: '#ff8a6a' })
+      setReveal({ title: 'Claim failed', detail: vaultError(e), color: '#ff8a6a' })
     } finally {
       setBusy(null)
     }
@@ -121,9 +114,9 @@ export function VaultPanel() {
         setPerk(pendingPerk())
       }
       setReveal({ title: info.name, detail: info.detail, color: info.color, tx: job.revealTx })
-      await refresh(player, coins !== null || player.kind === 'guest')
+      await refresh(player, coins !== null)
     } catch (e) {
-      setReveal({ title: 'Crate failed', detail: errText(e), color: '#ff8a6a' })
+      setReveal({ title: 'Crate failed', detail: vaultError(e), color: '#ff8a6a' })
     } finally {
       setBusy(null)
     }
@@ -134,7 +127,7 @@ export function VaultPanel() {
   return (
     <div className="mb-3 rounded-lg border border-[#ff6a3d]/40 bg-[#140e09]/90 bg-[linear-gradient(160deg,rgba(212,145,63,0.16),transparent)] p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <div className="text-sm uppercase tracking-[0.3em] text-[#c9b48f]">Vault · Zama FHE</div>
+        <div className="text-sm uppercase tracking-[0.3em] text-[#c9b48f]">Daily vault</div>
         <div className="font-display text-2xl text-[#ffb199]">
           {coins ?? (busy === 'decrypt' ? '...' : <LockIcon size={20} className="inline" />)} <span className="font-ui text-sm text-[#eef0f2]/60">coins</span>
         </div>
@@ -196,13 +189,13 @@ export function VaultPanel() {
               {busy === 'crate' ? 'Opening…' : `Open crate · ${CRATE_PRICE}`}
             </button>
           </div>
-          {state?.exists && coins === null && player?.kind === 'wallet' && busy === null && (
+          {state?.exists && coins === null && player && busy === null && (
             <button
               type="button"
               onClick={() => void decrypt(player, state)}
               className="mt-2 w-full rounded border border-white/15 py-1.5 text-sm font-semibold uppercase tracking-wider text-[#e8eaed] hover:bg-white/10"
             >
-              Reveal my coins (sign once)
+              Decrypt daily coins
             </button>
           )}
           {working && <div className="mt-2 text-sm text-[#eef0f2]/55">Waiting for Sepolia and the Zama decryption (about 20–60 s)…</div>}

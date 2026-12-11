@@ -81,7 +81,7 @@ export function Loader() {
       <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(6,7,9,0.95),rgba(6,7,9,0.25)_45%,rgba(6,7,9,0.55))]" />
       <div className="absolute inset-y-0 left-0 w-2/3 bg-gradient-to-r from-black/70 to-transparent" />
       <div className="absolute left-6 top-6 font-display text-2xl font-extrabold uppercase tracking-[0.12em] text-white sm:left-12 sm:top-9 sm:text-3xl">
-        Dust<span className="ml-2 text-accent">Deathmatch</span>
+        <img src="/logo.svg" alt="" className="mr-3 inline-block h-[1.5em] w-[1.5em] align-middle" />Cipher<span className="ml-2 text-accent">Gulch</span>
       </div>
       <div className="absolute inset-x-0 bottom-0 px-6 pb-7 sm:px-12 sm:pb-10">
         <div className="flex items-center gap-3 text-base font-semibold uppercase tracking-[0.3em] text-accent">

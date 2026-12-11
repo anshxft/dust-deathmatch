@@ -36,7 +36,8 @@ import { WorldWarmup } from './game/WorldWarmup'
 import { isWorldReady, useWorldReady } from './game/worldReady'
 import { Grenades } from './weapons/Grenades'
 import { Bench } from './ui/Bench'
-import { hasStarted, useMatch } from './game/matchStore'
+import { hasStarted, isMatchLive, useMatch } from './game/matchStore'
+import { deployGate } from './game/deployGate'
 
 const Atmosphere = SNOW ? SnowAtmosphere : SandAtmosphere
 const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")`
@@ -55,27 +56,41 @@ const HITCH_SEC = 1 / 30
 const HITCH_SHARE = 0.06
 const WARMUP_SEC = 6
 const WINDOW_SEC = 3
+/** Behind the deploy screen: shorter, so measuring and stepping down fit before it lifts. */
+const DEPLOY_WARMUP_SEC = 1.5
+const DEPLOY_WINDOW_SEC = 2
 
 /**
  * Calls onSlow once if, over a few seconds (after loading settles), the average frame rate is below minFps or
- * (with `hitches`) too many frames hitch. Keep measuring window after window until then: a heavy fight later in the match counts.
+ * (with `hitches`) too many frames hitch. It judges the level first behind the deploy screen, which waits for the
+ * verdict, then keeps measuring window after window: a heavy fight later in the match counts.
  */
 function FrameRateGuard({ onSlow, minFps, hitches }: { onSlow: () => void; minFps: number; hitches: boolean }) {
-  const t = useRef({ age: 0, frames: 0, hitches: 0, time: 0, fired: false })
+  const t = useRef({ age: 0, frames: 0, hitches: 0, time: 0, fired: false, live: false })
+  // a freshly mounted guard (each quality level gets one) has not accepted its level yet
+  useEffect(() => {
+    deployGate.probing = true
+    return () => {
+      deployGate.probing = false
+    }
+  }, [])
   useFrame((_, dt) => {
     const s = t.current
     if (s.fired || !isWorldReady() || !hasStarted()) return // the lobby's frame rate says nothing about a match
-    s.age += dt
+    const live = isMatchLive()
+    if (live !== s.live) Object.assign(s, { live, age: 0, frames: 0, hitches: 0, time: 0 })
+    if (!live && !deployGate.probing) return // this level already passed
+    s.age += Math.min(dt, 0.2)
     // skip loading hitches and backgrounded tabs; a raised scope draws two views, which says nothing about the hip view
-    if (s.age < WARMUP_SEC || dt > 0.5 || isGlass(getHud().scoped)) return
+    if (s.age < (live ? WARMUP_SEC : DEPLOY_WARMUP_SEC) || dt > 0.5 || isGlass(getHud().scoped)) return
     s.frames += 1
     s.time += dt
     if (dt > HITCH_SEC) s.hitches += 1
-    if (s.time < WINDOW_SEC) return
+    if (s.time < (live ? WINDOW_SEC : DEPLOY_WINDOW_SEC)) return
     if (s.frames / s.time < minFps || (hitches && s.hitches / s.frames > HITCH_SHARE)) {
       s.fired = true
       onSlow()
-    }
+    } else if (!live) deployGate.probing = false
     s.frames = 0
     s.hitches = 0
     s.time = 0

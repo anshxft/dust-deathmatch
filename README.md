@@ -1,68 +1,107 @@
-# Dust Deathmatch
+# Cipher Gulch
 
-A browser first-person shooter set in a dusty western town. You play deathmatch against bots; first to 30 kills or 10 minutes wins. No wallet or signup needed to play.
+Western FPS deathmatch game where loot and rewards stay sealed until revealed, powered by the Zama Protocol.
 
-Built for the Zama Developer Program, Season 5 (Confidential Gaming). Mystery crates and a secret bounty run on Zama FHEVM on Ethereum Sepolia.
+Built for the Zama Developer Program, Season 5 (Confidential Gaming). Runs on Ethereum Sepolia. No wallet or signup is needed to play.
 
-## Why it needs FHE
+**Live demo:** https://dust-deathmatch.vercel.app
 
-Two things in a match must stay hidden while it is played:
+## Why FHE matters
 
-- **Mystery crates.** Each crate's contents are drawn when the match starts. If they were public, everyone would run only to the Legendary crates and ignore the rest of the map.
-- **Secret bounty.** Each round one player is secretly the bounty target. If that were public, every bot and player would hunt them and the round would be over in seconds.
+A game on a public blockchain has no secrets: every value is readable by everyone. Take the encryption away and this game breaks.
 
-So the rolls are drawn with FHE randomness on-chain (`FHE.randEuint8`) and stored encrypted. Nobody can read them: not players, not the game server, not the operator wallet. A crate's roll becomes decryptable only when it is opened; bounty rolls only after the match ends. The decrypted value is checked on-chain against a Zama KMS proof, so the server can't lie about it.
+| If the state were public | With Zama FHE |
+|---|---|
+| Anyone could read a crate before opening it, so players would run only to the Legendary ones. | The loot is drawn as a ciphertext. Only the player who opened it can decrypt it during the match. |
+| The secret bounty target would be known, and everyone would hunt that one player at once. | The target is an encrypted random number, revealed after the match ends. |
+| Anyone could read your coin balance. | Balances are an ERC-7984 confidential token. Only you can decrypt yours. |
+| Whoever runs the server could pick the outcomes. | Randomness is generated on-chain (`FHE.randEuint8`). The server cannot choose or preview it. |
 
-Fairness: the operator chooses **when** to reveal, never **what**. All rolls are fixed before play starts.
+## Features
 
-## Published odds
+- **Sealed loot crates.** Open a crate in a match and the contract draws its contents with encrypted randomness: a loot tier (guns, sight, ammo, armor vest, damage tonic) plus a hidden number of coins. Your browser decrypts it; nobody else can.
+- **Confidential rewards vault.** Crates and finished matches mint GULCH, an ERC-7984 token. The vault shows it locked until you press **Decrypt Vault**. The public leaderboard holds addresses and kills, never amounts.
+- **Play first, connect later.** A key made in your browser holds your rewards, so there is no popup mid-game. When you want them in your wallet, press **Claim to my wallet**; they move over still encrypted.
+- **Multiple game modes.** Quick Draw (5 minutes, first to 15 kills), Deathmatch (10 minutes, first to 30), High Noon (15 minutes, first to 50).
+- **On-chain fairness.** After a match, each opened crate's roll is published with a Zama KMS proof that the contract checks on-chain.
 
-Crate roll r is uniform in [0, 128):
+## How it works
 
-| Roll | Tier | Chance |
+**Opening a crate**
+
+1. You press F at a crate. Your browser key signs "open crate N in match M".
+2. The game server relays it and pays the gas. `DustArena.openCrate` draws the roll and the coins as ciphertexts, allows only you to decrypt them, and mints the coins to you.
+3. Your browser asks the Zama relayer to user-decrypt the two values, and the loot drops. On Sepolia this took about 25 seconds in testing.
+
+**Finishing a match**
+
+1. Your key signs the result. `DustArena.settleMatch` adds your kills to the public leaderboard and mints an encrypted reward: 5 per kill, 3 per headshot, plus a hidden random bonus of 0 to 63.
+2. The match's crate rolls become publicly decryptable, and the server submits each one with its proof (`revealCrate`).
+3. You decrypt the reward from the result screen, or later from the vault.
+
+```
+Browser (game)  ──signed request──▶  Game server (relays, pays gas)  ──tx──▶  DustArena / DustCoin on Sepolia
+      │                                                                              │
+      └──────────────── user decryption (only your key) ──▶  Zama relayer + KMS  ◀───┘
+```
+
+### Published odds
+
+The crate roll is uniform in [0, 128):
+
+| Roll | Tier | Chance | Coins (plus a hidden 0 to 15) |
+|---|---|---|---|
+| 0–63 | Common | 50.00 % | 10 |
+| 64–95 | Armor | 25.00 % | 20 |
+| 96–119 | Rare | 18.75 % | 40 |
+| 120–127 | Legendary | 6.25 % | 100 |
+
+The secret bounty of each round is `roll % playerCount`, with the roll uniform in [0, 256).
+
+## Contracts
+
+Network: **Sepolia** (chain id 11155111)
+
+| Contract | Address | What is encrypted |
 |---|---|---|
-| 0–63 | Common | 50.00 % |
-| 64–95 | Armor | 25.00 % |
-| 96–119 | Rare | 18.75 % |
-| 120–127 | Legendary | 6.25 % |
+| `DustArena` | [`0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1`](https://sepolia.etherscan.io/address/0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1) | Crate rolls, crate coins, match rewards |
+| `DustCoin` (ERC-7984) | [`0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103`](https://sepolia.etherscan.io/address/0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103) | Balances, transfer amounts, total supply |
+| `DustLoot` | [`0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219`](https://sepolia.etherscan.io/address/0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219) | Secret bounty rolls (and crate rolls if `DustArena` is unreachable) |
+| `DustVault` | [`0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17`](https://sepolia.etherscan.io/address/0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17) | Daily login coins and their balance |
 
-Bounty player for a round = roll % playerCount, roll uniform in [0, 256).
+Source: [contracts/contracts](contracts/contracts). Function reference: [contracts/README.md](contracts/README.md). Deployment history: [contracts/DEPLOYMENTS.md](contracts/DEPLOYMENTS.md).
 
-## Architecture
+### What is public, and what you have to trust
 
-```
- Browser (Vite + React Three Fiber)        Chain server (Node, contracts/scripts/server.ts)
- ┌───────────────────────────┐   HTTP    ┌──────────────────────────────────┐
- │ game, bots, HUD,          │ ───────▶  │ holds operator key (env only)     │
- │ verify screen w/ tx links │ ◀───────  │ queues txs, rate limits           │
- └───────────────────────────┘           └───────────────┬──────────────────┘
-                                                         │ txs (ethers)
-                                                         ▼
-                                     ┌──────────────────────────────────┐
-                                     │ DustLoot.sol on Sepolia (FHEVM)   │
-                                     │ encrypted rolls, checkSignatures  │
-                                     └───────────────┬──────────────────┘
-                                                     │ public decrypt request / proof
-                                                     ▼
-                                     ┌──────────────────────────────────┐
-                                     │ Zama relayer + KMS               │
-                                     └──────────────────────────────────┘
-```
+- Kills, matches played, and the fact that a crate was opened are public on purpose.
+- Once a match is settled its crate tiers are public, so an observer can estimate roughly what you earned. The exact amounts stay hidden behind the random bonuses.
+- Kill and headshot counts come from the game client. A chain cannot watch a browser, so the contract only caps them at 50 and accepts each match once. They are visible in the transaction data.
+- The server pays gas and decides which requests to relay. It cannot act for you (every crate, result and claim needs your signature) and cannot decrypt your values.
+- If the chain or relayer is unavailable, the game keeps working and labels those results as not verified.
 
-Flow: match start → `startMatch` (all rolls drawn, encrypted). Crate opened → `openCrate` → relayer `publicDecrypt` → `revealCrate(clear, proof)`. Match end → `endMatch` → decrypt → `revealBounties`. Contract details: [contracts/README.md](contracts/README.md).
+## How to run and demo
 
-## Deployed
+### Play
 
-DustLoot on Sepolia: [`0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219`](https://sepolia.etherscan.io/address/0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219). DustVault v2 (lobby rewards: daily login streak, encrypted coins, vault crates; every action signed by the player's own key, coins decryptable only by the player) on Sepolia: [`0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17`](https://sepolia.etherscan.io/address/0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17). History and a recorded end-to-end run: [contracts/DEPLOYMENTS.md](contracts/DEPLOYMENTS.md).
+1. Open the demo and press **Start match**. WASD to move, mouse to aim and shoot, F to open a crate. Touch controls appear on phones.
+2. Walk up to a glowing crate and press F. The panel on the right shows each step: sealed, drawn, decrypted for you.
+3. Finish the match and press **Decrypt my reward**.
 
-## Verify a match on Etherscan
+### Decrypt your vault
 
-1. At match end the verify screen lists the match id and every transaction hash, linked to Sepolia Etherscan.
-2. Open the contract's **Events** tab. For your match id you should see `MatchStarted` before any crate was opened, then one `CrateOpened` + `CrateRevealed` per crate, then `MatchEnded` + `BountiesRevealed`.
-3. `CrateRevealed` shows `roll` and `tier`; check the tier against the odds table above (or call `tierOf(roll)` under **Read Contract**).
-4. `revealCrate` / `revealBounties` succeeded only because `FHE.checkSignatures` accepted the KMS proof for that exact encrypted handle; a forged value would have reverted.
+1. In the lobby, open **Zama vault**.
+2. Under **Everyone can see** are your rank, kills and matches. Under **Only you can see** the balance is locked.
+3. Press **Decrypt Vault**. The value is decrypted in your browser through the Zama relayer.
+4. Optional: press **Claim to my wallet** (MetaMask or similar) to move the coins to your own address.
 
-## Run locally
+### Check fairness
+
+1. The match result screen links your crate and reward transactions on Sepolia Etherscan.
+2. Opening a crate emits `SealedCrateOpened`, which carries only ciphertext handles.
+3. After the match the server calls `revealCrate` for each opened crate, which emits `CrateRevealed` with the roll and tier. Compare them with the odds table above, or call `tierOf(roll)` on the contract.
+4. `revealCrate` succeeds only because `FHE.checkSignatures` accepted the KMS proof for that exact ciphertext. A made-up value reverts ([test](contracts/test/DustArena.ts)).
+
+### Run locally
 
 Requires Node 20+.
 
@@ -71,12 +110,14 @@ npm install
 npm --prefix contracts install
 ```
 
-Create `.env` in the repo root (gitignored):
+Create `.env` in the repo root (it is gitignored):
 
 ```
-PRIVATE_KEY=0x...            # Sepolia test wallet with some test ETH
+PRIVATE_KEY=0x...            # Sepolia test wallet with a little test ETH
 SEPOLIA_RPC_URL=https://...  # optional, defaults to a public node
 ```
+
+The chain server only works with the contracts' operator key. With your own wallet, deploy your own contracts first (below).
 
 Then in two terminals:
 
@@ -88,18 +129,68 @@ npm run chain   # chain server on http://127.0.0.1:8787
 npm run dev     # game on http://localhost:5173
 ```
 
-The game is playable without the chain server; the on-chain crate/bounty part then does not run. Point the game at another server with `VITE_CHAIN_API`.
+The game is playable without the chain server. Point it at another server with `VITE_CHAIN_API`.
 
-Hosting steps: [docs/DEPLOY.md](docs/DEPLOY.md).
-
-## Tests
+### Deploy to Sepolia
 
 ```bash
-npx vitest run                         # game logic
-npm run build                          # type check + production build
-cd contracts && npx hardhat test       # contract tests on the FHEVM mock
+cd contracts
+npx hardhat test          # contract tests on the FHEVM mock
+npm run deploy:sepolia    # DustLoot, DustVault and DustArena (which creates DustCoin)
 ```
+
+Set `DUSTLOOT_ADDRESS`, `DUSTVAULT_ADDRESS` and `DUSTARENA_ADDRESS` on the chain server's host (see [docs/DEPLOY.md](docs/DEPLOY.md)). The deployer becomes the owner and the operator; the owner can move the operator role to a new key with `setOperator`.
+
+### Tests
+
+```bash
+npx vitest run                     # game logic
+npm run build                      # type check and production build
+cd contracts && npx hardhat test   # contracts
+```
+
+## Frontend interaction example
+
+The pattern the game uses (full code in [src/chain/arena.ts](src/chain/arena.ts) and [src/chain/fheDecrypt.ts](src/chain/fheDecrypt.ts)):
+
+```ts
+import { AbiCoder, getBytes, id, keccak256 } from 'ethers'
+
+// 1. The player signs the exact action
+const coder = AbiCoder.defaultAbiCoder()
+const params = keccak256(coder.encode(['uint256', 'uint256'], [matchId, crateIndex]))
+const digest = keccak256(coder.encode(
+  ['bytes32', 'address', 'uint256', 'address', 'bytes32'],
+  [id('DustArena.openCrate'), ARENA, 11155111, player.address, params],
+))
+const signature = await player.signMessage(getBytes(digest))
+
+// 2. The operator (game server) sends it
+await (await arena.openCrate(player.address, matchId, crateIndex, signature)).wait()
+const { roll, coins } = await arena.getCrate(player.address, matchId, crateIndex)
+
+// 3. Only the player can decrypt, with the Zama relayer SDK
+const { publicKey, privateKey } = fhe.generateKeypair()
+const start = Math.floor(Date.now() / 1000)
+const eip712 = fhe.createEIP712(publicKey, [ARENA], start, 1)
+const permit = await player.signTypedData(
+  eip712.domain,
+  { UserDecryptRequestVerification: [...eip712.types.UserDecryptRequestVerification] },
+  eip712.message,
+)
+const clear = await fhe.userDecrypt(
+  [{ handle: roll, contractAddress: ARENA }, { handle: coins, contractAddress: ARENA }],
+  privateKey, publicKey, permit.replace(/^0x/, ''), [ARENA], player.address, start, 1,
+)
+```
+
+## Tech stack
+
+- **Contracts:** Solidity 0.8.27, Zama Protocol (`@fhevm/solidity` 0.11.1), OpenZeppelin Confidential Contracts 0.5.3 (ERC-7984), Hardhat
+- **Frontend:** React 19, TypeScript, Vite, Three.js with React Three Fiber, Rapier physics, Tailwind CSS
+- **Decryption:** `@zama-fhe/relayer-sdk` in the browser
+- **Hosting:** Vercel (game), Render (chain server)
 
 ## Credits
 
-All 3D models and textures are CC0 (Quaternius, Poly Haven). Full list: [public/ASSET_CREDITS.md](public/ASSET_CREDITS.md).
+All 3D models and textures are free-licence assets. Full list: [public/ASSET_CREDITS.md](public/ASSET_CREDITS.md).

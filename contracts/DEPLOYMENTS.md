@@ -4,11 +4,23 @@
 
 | Contract | Address | Deployed |
 |---|---|---|
+| DustArena (sealed crates, match rewards) | [`0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1`](https://sepolia.etherscan.io/address/0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1) | 2026-12-11, tx `0x097dd7b68e9886f6ee50429fd8960f32d735b4430f2559e6c6209b8ae2a4aab9` |
+| DustCoin (ERC-7984, created by DustArena) | [`0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103`](https://sepolia.etherscan.io/address/0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103) | same tx |
 | DustLoot | [`0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219`](https://sepolia.etherscan.io/address/0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219) | 2026-11-18, tx `0xefdea68dea3c412ce6c021136a336f84c438bb2b3f4206e67c6495e5f35071f2` |
 | DustVault v2 (player-signed, player-decrypted coins) | [`0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17`](https://sepolia.etherscan.io/address/0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17) | 2026-11-22, tx `0x5b6861053e15d1e8c31e5040486ab2ac034b6878015f0d6fefc37e6cd608d067` |
 | DustVault v1 (retired: operator-held ids) | [`0x5eb0C83Ad703da94885B7875f0AE2DaAbCAbB1a4`](https://sepolia.etherscan.io/address/0x5eb0C83Ad703da94885B7875f0AE2DaAbCAbB1a4) | superseded by v2 |
 
 Operator (game server test wallet): `0x57f31C0eF081eF30d8958540aC43dE3047e2EB2F`
+
+### DustArena end-to-end check (2026-12-11, in the browser, chain server run locally)
+
+Guest key `0x1D12AE221e66615DA16F3C35a5F7d8CEc9eF4Df2`, match 43.
+
+1. Sealed crate opened and user-decrypted in the page: roll 37 (Common), 13 coins, about 24 s. tx `0x0551b9c71100540552f0e6ad5fcb5d05e0c7345a71be54be6cd7b917780b8fed`
+2. Match settled with 30 kills; reward decrypted in the page: 226 coins. tx `0xa4980f1aa742ce21195e7c0be16e7f9daa414d16dfbc91537037df4d771a6739`
+3. Vault decrypted the balance: 239 coins (13 + 226). Leaderboard showed rank 1, 30 kills.
+4. After settlement the crate's roll was revealed on-chain with its KMS proof (tier 1).
+5. Claim moved the balance to a fresh wallet key, which alone decrypted 239. tx `0x31005a52e22b7ce5cf89af6e26e15c1a171105f0fae00063eb1efce0cb950e60`
 
 ### End-to-end check (scripts/smoke.ts)
 

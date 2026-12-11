@@ -4,6 +4,7 @@ import { ChevronIcon, ExitFullscreenIcon, FullscreenIcon, HomeIcon, SettingsIcon
 import { LeftCards, NameCard } from './LobbyCards'
 import { ControlsPanel, LoadoutPanel, PlayPanel, ZamaPanel } from './LobbyPanels'
 import { uiSound } from './uiSound'
+import { RewardsVault } from './RewardsVault'
 import { VaultPanel } from './VaultPanel'
 
 type Tab = 'loadout' | 'play' | 'zama' | 'controls'
@@ -70,7 +71,7 @@ function TopBar({ tab, onTab, onSettings }: { tab: Tab | null; onTab: (t: Tab | 
         )}
       </nav>
       <div className="flex items-center justify-end pr-5 font-display text-2xl font-extrabold uppercase tracking-[0.12em] text-white max-lg:hidden">
-        Dust<span className="ml-2 text-accent">Deathmatch</span>
+        <img src="/logo.svg" alt="" className="mr-3 h-9 w-9" />Cipher<span className="ml-2 text-accent">Gulch</span>
       </div>
     </header>
   )
@@ -88,6 +89,7 @@ function VaultCard() {
       </button>
       {open && (
         <div className="max-h-[48vh] overflow-y-auto px-2 pb-2">
+          <RewardsVault />
           <VaultPanel />
         </div>
       )}

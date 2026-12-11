@@ -39,6 +39,8 @@ const CRATE_ODDS: Array<[string, string]> = [
 const CONTRACTS: Array<[string, string]> = [
   ['DustLoot (match crates, bounty)', '0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219'],
   ['DustVault v2 (coins, vault crates)', '0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17'],
+  ['DustArena (sealed crates, rewards)', '0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1'],
+  ['DustCoin (ERC-7984 reward coin)', '0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103'],
 ]
 
 function Heading({ children }: { children: ReactNode }) {
@@ -123,7 +125,7 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
       </div>
       <Segment label="Bot skill" options={BOT_LEVELS} value={lobby.level} onPick={(v) => setLobby({ level: v })} />
       <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setLobby({ bots: v })} />
-      <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 border-t border-white/10 bg-[#0b0d10]/95 p-3">
+      <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 border-t border-white/10 bg-[#0b0d10] p-3 shadow-[0_-10px_16px_-6px_rgba(0,0,0,0.7)]">
         <button type="button" onClick={() => loadPickedMap() || onStart()} disabled={!worldReady} className="btn-primary w-full py-3 text-2xl tracking-[0.2em]">
           {!worldReady ? 'Loading' : picked !== MAP ? `Load ${MAPS[picked].name}` : 'Start match'}
         </button>
@@ -136,7 +138,7 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
       </div>
       {isIosBrowserTab() && (
         <div className="rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm text-[#e8eaed]">
-          <b>iPhone full screen:</b> tap <b>Share</b>, then <b>Add to Home Screen</b>, and open Dust Deathmatch from the new icon.
+          <b>iPhone full screen:</b> tap <b>Share</b>, then <b>Add to Home Screen</b>, and open Cipher Gulch from the new icon.
         </div>
       )}
     </div>
@@ -232,13 +234,16 @@ function Fold({ title, children, open = false }: { title: string; children: Reac
 export function ZamaPanel() {
   return (
     <div className="text-base">
-      <p className="text-ink/80">Rolls and the bounty are sealed with Zama FHE on Sepolia. Nobody can read them, not even the server.</p>
+      <p className="text-lg font-bold text-ink">Why is everything locked?</p>
+      <ul className="mt-1 space-y-1 text-ink/80">
+        <li>Without encryption, every player could see what is inside a crate before opening it.</li>
+        <li>Without encryption, everyone would know who the bounty is and hunt them at once.</li>
+        <li>Without encryption, anyone could read how many coins you have.</li>
+      </ul>
       <div className="mt-2">
-        <Fold title="Crates" open>
-          A crate's roll can be decrypted only once it is opened.
-        </Fold>
+        <Fold title="Crates">Drawn with Zama's on-chain randomness. Only you can open the result during the match, and anyone can verify it afterwards.</Fold>
         <Fold title="Bounty">One player is marked each round, revealed after the match.</Fold>
-        <Fold title="Vault coins">Only your own key can decrypt your balance.</Fold>
+        <Fold title="Coins">Only your own key can decrypt your balance. The leaderboard shows kills, never coins.</Fold>
         <Fold title="Odds">
           <dl className="grid grid-cols-[1fr_auto] gap-y-0.5 tabular-nums">
             {CRATE_ODDS.map(([tier, chance]) => (

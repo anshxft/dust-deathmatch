@@ -1,16 +1,15 @@
 import { useEffect, useState } from 'react'
+import { DEPLOY_MIN_MS, deployGate, shouldLift } from '../game/deployGate'
 import { endDeploy, hasStarted, isMatchLive, useMatch } from '../game/matchStore'
 import { MAP, MAPS } from '../map/theme'
 
-const MIN_MS = 4000
-const MAX_MS = 12000
-/** Lifts once this many frames in a row were quick enough to feel playable. */
-const SMOOTH_FRAMES = 30
+/** A frame quicker than this counts as smooth. */
 const SMOOTH_MS = 55
 
 /**
  * Covers the first seconds of a match, when the GPU is still uploading what the player is about to see and the frame
- * rate stutters. The game renders behind it; bots and the clock wait until it lifts.
+ * rate stutters, and the auto graphics quality finds its level. The game renders behind it; bots and the clock wait
+ * until it lifts.
  */
 export function DeployScreen() {
   const waiting = useMatch((m) => hasStarted() && !isMatchLive() && !m.over)
@@ -25,12 +24,13 @@ export function DeployScreen() {
       smooth = now - prev < SMOOTH_MS ? smooth + 1 : 0
       prev = now
       const elapsed = now - from
-      if (elapsed >= MAX_MS || (elapsed >= MIN_MS && smooth >= SMOOTH_FRAMES)) {
+      if (shouldLift({ elapsedMs: elapsed, smoothFrames: smooth, probing: deployGate.probing })) {
         endDeploy()
         window.dispatchEvent(new Event('deployed'))
         return
       }
-      setProgress(Math.min(0.95, elapsed / MIN_MS))
+      // eases towards full without reaching it: how long it takes depends on the PC
+      setProgress(Math.min(0.95, 1 - Math.exp(-elapsed / DEPLOY_MIN_MS)))
       id = requestAnimationFrame(loop)
     }
     id = requestAnimationFrame(loop)

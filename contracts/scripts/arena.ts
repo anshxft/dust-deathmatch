@@ -1,0 +1,221 @@
+/**
+ * Chain-server routes for DustArena (sealed crates, match rewards, claim to wallet, leaderboard).
+ * The server only relays what the player signed and pays the gas: crate contents and coin amounts are
+ * encrypted to the player, so the server never learns them.
+ *
+ *   GET  /arena/player/:address                       -> public stats + the player's encrypted handles
+ *   GET  /arena/leaderboard                           -> { entries: [{ address, kills }] }  (top 10)
+ *   POST /arena/crate  {player,matchId,index,signature}       then GET /arena/crate/:player/:matchId/:index
+ *   POST /arena/settle {player,matchId,kills,headshots,signature}  then GET /arena/settle/:player/:matchId
+ *   POST /arena/claim  {player,to,deadline,signature}         then GET /arena/claim/:player
+ */
+import { ethers } from "hardhat";
+
+import type { DustArena } from "../types";
+
+type Job = { status: "pending" | "done" | "error"; [k: string]: unknown };
+type Reply = { code: number; body: unknown };
+
+export type ArenaDeps = {
+  arena: DustArena;
+  /** matchId -> crate count, for the matches this server started */
+  matches: Map<number, number>;
+  serial: <T>(fn: () => Promise<T>) => Promise<T>;
+  publicDecrypt: (handles: string[]) => Promise<{ abiEncodedClearValues: string; decryptionProof: string }>;
+  readBody: () => Promise<Record<string, unknown>>;
+  intIn: (v: unknown, min: number, max: number, name: string) => number;
+  address: (v: unknown) => string;
+  signature: (v: unknown) => string;
+  deadline: (v: unknown) => number;
+  errorText: (e: unknown) => string;
+};
+
+const LEADERBOARD_PAGE = 200;
+const LEADERBOARD_SIZE = 10;
+const LEADERBOARD_CACHE_MS = 20_000;
+/** A claim needs no match, so it gets its own spend cap: it could otherwise be repeated to drain the gas wallet. */
+const MAX_CLAIMS_PER_HOUR = 20;
+let claimTimes: number[] = [];
+
+const crateJobs = new Map<string, Job>();
+const settleJobs = new Map<string, Job>();
+const claimJobs = new Map<string, Job>();
+/** One player per match, so a single match id cannot be farmed with many throw-away keys. */
+const matchPlayer = new Map<number, string>();
+let board: { at: number; entries: { address: string; kills: number }[] } = { at: 0, entries: [] };
+
+const ok = (body: unknown): Reply => ({ code: 200, body });
+const fail = (code: number, error: string): Reply => ({ code, body: { error } });
+const coder = ethers.AbiCoder.defaultAbiCoder();
+
+export function createArena(d: ArenaDeps) {
+  const { arena } = d;
+
+  /** Off-chain copy of the contract's signature check, so a bad request is refused before it costs gas. */
+  const checkSigned = async (action: string, player: string, types: string[], values: unknown[], signature: string) => {
+    const digest = await arena.actionDigest(action, player, ethers.keccak256(coder.encode(types, values)));
+    if (ethers.verifyMessage(ethers.getBytes(digest), signature) !== player) throw new Error("signature does not match player");
+  };
+
+  /** Runs `work` in the background and records how it ended on `job`. A failed job can be requested again. */
+  const start = (jobs: Map<string, Job>, key: string, work: (job: Job) => Promise<void>): Reply => {
+    const job: Job = { status: "pending" };
+    jobs.set(key, job);
+    void work(job).catch((e) => {
+      job.status = "error";
+      job.error = d.errorText(e);
+    });
+    return ok(job);
+  };
+
+  const claimMatch = (matchId: number, player: string) => {
+    const owner = matchPlayer.get(matchId);
+    if (owner && owner !== player) return false;
+    matchPlayer.set(matchId, player);
+    return true;
+  };
+
+  const openCrate = async (b: Record<string, unknown>): Promise<Reply> => {
+    const player = d.address(b.player);
+    const matchId = d.intIn(b.matchId, 1, 1e9, "matchId");
+    const crates = d.matches.get(matchId);
+    if (crates === undefined) return fail(404, "unknown match");
+    const index = d.intIn(b.index, 0, crates - 1, "index");
+    const signature = d.signature(b.signature);
+    const key = `${player}/${matchId}/${index}`;
+    const existing = crateJobs.get(key);
+    if (existing && existing.status !== "error") return ok(existing);
+    await checkSigned(await arena.ACTION_CRATE(), player, ["uint256", "uint256"], [matchId, index], signature);
+    if (!claimMatch(matchId, player)) return fail(403, "this match belongs to another player");
+    return start(crateJobs, key, async (job) => {
+      job.tx = await d.serial(async () => {
+        const tx = await arena.openCrate(player, matchId, index, signature);
+        await tx.wait();
+        return tx.hash;
+      });
+      const crate = await arena.getCrate(player, matchId, index);
+      job.rollHandle = crate.roll;
+      job.coinsHandle = crate.coins;
+      job.status = "done";
+    });
+  };
+
+  /** After settlement the crate rolls are public: publish each with its KMS proof so anyone can check it. */
+  const revealCrates = async (player: string, matchId: number, job: Job) => {
+    const opened = Number(await arena.openedCrates(player, matchId));
+    const reveals: string[] = [];
+    for (let i = 0; i < 16; i++) {
+      if (!(opened & (1 << i))) continue;
+      const handle = (await arena.getCrate(player, matchId, i)).roll;
+      const dec = await d.publicDecrypt([handle]);
+      reveals.push(
+        await d.serial(async () => {
+          const tx = await arena.revealCrate(player, matchId, i, dec.abiEncodedClearValues, dec.decryptionProof);
+          await tx.wait();
+          return tx.hash;
+        }),
+      );
+      job.reveals = [...reveals];
+    }
+  };
+
+  const settle = async (b: Record<string, unknown>): Promise<Reply> => {
+    const player = d.address(b.player);
+    const matchId = d.intIn(b.matchId, 1, 1e9, "matchId");
+    if (!d.matches.has(matchId)) return fail(404, "unknown match");
+    const kills = d.intIn(b.kills, 0, 50, "kills");
+    const headshots = d.intIn(b.headshots, 0, kills, "headshots");
+    const signature = d.signature(b.signature);
+    const key = `${player}/${matchId}`;
+    const existing = settleJobs.get(key);
+    if (existing && existing.status !== "error") return ok(existing);
+    await checkSigned(await arena.ACTION_SETTLE(), player, ["uint256", "uint8", "uint8"], [matchId, kills, headshots], signature);
+    if (!claimMatch(matchId, player)) return fail(403, "this match belongs to another player");
+    return start(settleJobs, key, async (job) => {
+      job.tx = await d.serial(async () => {
+        const tx = await arena.settleMatch(player, matchId, kills, headshots, signature);
+        await tx.wait();
+        return tx.hash;
+      });
+      board = { ...board, at: 0 };
+      job.status = "done";
+      // the reward is paid; publishing the proofs is a bonus and must not turn a paid match into an error
+      await revealCrates(player, matchId, job).catch((e) => console.warn(`crate reveal for match ${matchId}: ${d.errorText(e)}`));
+    });
+  };
+
+  const claim = async (b: Record<string, unknown>): Promise<Reply> => {
+    const player = d.address(b.player);
+    const to = d.address(b.to);
+    const deadline = d.deadline(b.deadline);
+    const signature = d.signature(b.signature);
+    if (claimJobs.get(player)?.status === "pending") return ok(claimJobs.get(player));
+    const nonce = await arena.claimNonces(player);
+    await checkSigned(await arena.ACTION_CLAIM(), player, ["address", "uint256", "uint256"], [to, nonce, deadline], signature);
+    if ((await arena.stats(player)).matches === 0n) return fail(400, "finish a match before claiming");
+    claimTimes = claimTimes.filter((t) => Date.now() - t < 3_600_000);
+    if (claimTimes.length >= MAX_CLAIMS_PER_HOUR) return fail(429, "claim limit reached for this hour, try later");
+    claimTimes.push(Date.now());
+    return start(claimJobs, player, async (job) => {
+      job.tx = await d.serial(async () => {
+        const tx = await arena.claim(player, to, deadline, signature);
+        await tx.wait();
+        return tx.hash;
+      });
+      job.status = "done";
+    });
+  };
+
+  const leaderboard = async () => {
+    if (Date.now() - board.at < LEADERBOARD_CACHE_MS) return board.entries;
+    const entries: { address: string; kills: number }[] = [];
+    const total = Number(await arena.playerCount());
+    for (let offset = 0; offset < total; offset += LEADERBOARD_PAGE) {
+      const [players, kills] = await arena.getLeaderboard(offset, LEADERBOARD_PAGE);
+      players.forEach((address, i) => entries.push({ address, kills: Number(kills[i]) }));
+    }
+    entries.sort((a, b) => b.kills - a.kills);
+    board = { at: Date.now(), entries };
+    return entries;
+  };
+
+  const playerInfo = async (player: string): Promise<Reply> => {
+    const coin = await ethers.getContractAt("DustCoin", await arena.coin());
+    const [stats, claimNonce, balanceHandle, lastRewardHandle, entries] = await Promise.all([
+      arena.stats(player),
+      arena.claimNonces(player),
+      coin.confidentialBalanceOf(player),
+      arena.getLastReward(player),
+      leaderboard(),
+    ]);
+    const place = entries.findIndex((e) => e.address === player);
+    return ok({
+      kills: Number(stats.kills),
+      matches: Number(stats.matches),
+      best: Number(stats.bestKills),
+      rank: place < 0 ? null : place + 1,
+      players: entries.length,
+      claimNonce: claimNonce.toString(),
+      balanceHandle,
+      lastRewardHandle,
+    });
+  };
+
+  /** Handles every path under /arena. */
+  return async (method: string, parts: string[]): Promise<Reply> => {
+    const [, what, a, b, c] = parts;
+    if (method === "POST") {
+      if (what === "crate") return openCrate(await d.readBody());
+      if (what === "settle") return settle(await d.readBody());
+      if (what === "claim") return claim(await d.readBody());
+    }
+    if (method === "GET") {
+      if (what === "leaderboard") return ok({ entries: (await leaderboard()).slice(0, LEADERBOARD_SIZE) });
+      if (what === "player" && a) return playerInfo(d.address(a));
+      if (what === "crate" && c) return ok(crateJobs.get(`${d.address(a)}/${Number(b)}/${Number(c)}`) ?? { status: "unknown" });
+      if (what === "settle" && b) return ok(settleJobs.get(`${d.address(a)}/${Number(b)}`) ?? { status: "unknown" });
+      if (what === "claim" && a) return ok(claimJobs.get(d.address(a)) ?? { status: "unknown" });
+    }
+    return fail(404, "not found");
+  };
+}

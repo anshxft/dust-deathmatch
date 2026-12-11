@@ -2,7 +2,7 @@ export type MatchPlayer = { id: string; name: string }
 export type Score = { name: string; kills: number; deaths: number }
 export type FeedEntry = { killer: string; victim: string; headshot: boolean; at: number }
 /** Every kill, with seconds since the match started (used for bounty rounds). */
-export type KillLog = { killer: string; victim: string; t: number }
+export type KillLog = { killer: string; victim: string; t: number; headshot?: boolean }
 
 export type MatchState = {
   durationSec: number
@@ -39,7 +39,7 @@ export function recordKill(m: MatchState, killer: string, victim: string, headsh
   if (scores[victim]) scores[victim] = { ...scores[victim], deaths: scores[victim].deaths + 1 }
   if (scores[killer] && killer !== victim) scores[killer] = { ...scores[killer], kills: scores[killer].kills + 1 }
   const feed = [{ killer, victim, headshot, at }, ...m.feed].slice(0, FEED_MAX)
-  const log = [...m.log, { killer, victim, t: m.durationSec - m.timeLeft }]
+  const log = [...m.log, { killer, victim, t: m.durationSec - m.timeLeft, ...(headshot ? { headshot } : {}) }]
   const reached = !!scores[killer] && scores[killer].kills >= m.killLimit
   return { ...m, scores, feed, log, over: reached, winner: reached ? killer : null }
 }

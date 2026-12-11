@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
+import { useTexture } from '@react-three/drei'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CACTUS, TOWN_BOUNDS, TOWN_SOLIDS } from './town'
 import { terrainHeight } from './terrain'
-import { windUniforms } from '../scene/weather'
+import { FIR_TEXTURES, makePine } from './pine'
 import { HOUSE_CLEAR_M, HOUSE_SPOTS, isBareSpot } from './Modern'
 import { clearAt } from './scatter'
 import { chunked } from './chunks'
@@ -17,7 +18,6 @@ import { CRATE_SPOTS } from '../game/crateSpots'
 
 const noRay = () => {}
 const SNOW = new THREE.Color('#eef4fa')
-const NEEDLES = new THREE.Color('#1d3a2e')
 /** Ring of forest outside the play area: from this many metres past the edge to this many (the storm wall hides what is further). */
 const FOREST_FROM = 9
 const FOREST_TO = 27
@@ -40,84 +40,31 @@ function rng(seed: number) {
   return () => (s = (s * 16807) % 2147483647) / 2147483647
 }
 
-/** A pine: four stacked cones, needles dark green under a heavy coat of snow (vertex colours), and a trunk. About 7 m tall. */
-function pineGeometry() {
-  const tiers = [
-    { r: 2.0, h: 2.6, y: 1.6 },
-    { r: 1.6, h: 2.3, y: 2.9 },
-    { r: 1.2, h: 2.1, y: 4.1 },
-    { r: 0.8, h: 1.9, y: 5.2 },
-  ]
-  const cones = tiers.map((t, i) => {
-    const g = new THREE.ConeGeometry(t.r, t.h, 9, 1, true).translate(0, t.y + t.h / 2, 0)
-    g.computeVertexNormals()
-    const pos = g.attributes.position
-    const nor = g.attributes.normal
-    const col = new Float32Array(pos.count * 3)
-    const c = new THREE.Color()
-    for (let k = 0; k < pos.count; k += 1) {
-      // snow on the upper faces of each tier, needles showing in streaks and along the lower rim
-      const streak = 0.5 + 0.5 * Math.sin(Math.atan2(pos.getX(k), pos.getZ(k)) * 5 + i * 1.7)
-      const rim = 1 - Math.min(1, (pos.getY(k) - t.y) / t.h)
-      const snow = THREE.MathUtils.clamp(0.35 + 0.5 * streak - 0.45 * rim * rim + nor.getY(k) * 0.3, 0, 0.92)
-      c.copy(NEEDLES).lerp(SNOW, snow)
-      col.set([c.r, c.g, c.b], k * 3)
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-    return g.toNonIndexed()
-  })
-  const leaves = mergeGeometries(cones)
-  const trunk = new THREE.CylinderGeometry(0.16, 0.26, 1.9, 7).translate(0, 0.95, 0)
-  return { leaves, trunk }
-}
-
-/** Pine boughs move with the wind: a slow sway all the time, and a quick shiver in each gust (more the higher up). */
-function swayMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = windUniforms.uTime
-    sh.uniforms.uGust = windUniforms.uGust
-    sh.vertexShader = `uniform float uTime;
-uniform float uGust;
-` + sh.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-      float sway_h = max(transformed.y - 1.5, 0.0);
-      float sway_p = instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.17;
-      float sway = sin(uTime * 1.6 + sway_p) * 0.03 + uGust * 0.09 * sin(uTime * 5.0 + sway_p);
-      transformed.x += sway * sway_h;
-      transformed.z += sway * 0.5 * sway_h;`,
-    )
-  }
-  return m
-}
-
 function Pines({ trees }: { trees: Tree[] }) {
-  const { leaves, trunk, leafMat, trunkMat, matrices } = useMemo(() => {
-    const { leaves, trunk } = pineGeometry()
+  const [atlas, bark] = useTexture(FIR_TEXTURES)
+  // in map chunks, so the trees behind you are not drawn at all
+  const meshes = useMemo(() => {
+    const { leaves, leafMat, trunk, trunkMat } = makePine(atlas, bark)
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const up = new THREE.Vector3(0, 1, 0)
-    const matrices = trees.map((t) => m.clone().compose(new THREE.Vector3(t.x, terrainHeight(t.x, t.z) - 0.1, t.z), q.clone().setFromAxisAngle(up, t.yaw), new THREE.Vector3(t.scale, t.scale * (0.9 + (t.yaw % 0.3)), t.scale)))
-    return {
-      leaves,
-      trunk,
-      leafMat: swayMaterial(),
-      trunkMat: new THREE.MeshStandardMaterial({ color: '#4a3828', roughness: 1 }),
-      matrices,
-    }
-  }, [trees])
-  const fill = (im: THREE.InstancedMesh | null) => {
-    if (!im) return
-    matrices.forEach((mat, i) => im.setMatrixAt(i, mat))
-    im.instanceMatrix.needsUpdate = true
-    im.computeBoundingSphere()
-    im.raycast = noRay
-  }
+    return chunked(trees, (t) => [t.x, t.z]).flatMap((group) =>
+      [[leaves, leafMat] as const, [trunk, trunkMat] as const].map(([geo, mat]) => {
+        const im = new THREE.InstancedMesh(geo, mat, group.length)
+        group.forEach((t, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(t.x, terrainHeight(t.x, t.z) - 0.1, t.z), q.setFromAxisAngle(up, t.yaw), new THREE.Vector3(t.scale, t.scale * (0.9 + (t.yaw % 0.3)), t.scale))))
+        im.castShadow = true
+        im.receiveShadow = geo === trunk // shadow lookups on every needle pixel cost too much on weak GPUs
+        im.raycast = noRay
+        im.computeBoundingSphere()
+        return im
+      }),
+    )
+  }, [trees, atlas, bark])
   return (
     <>
-      <instancedMesh ref={fill} args={[leaves, leafMat, trees.length]} castShadow receiveShadow frustumCulled />
-      <instancedMesh ref={fill} args={[trunk, trunkMat, trees.length]} castShadow receiveShadow frustumCulled />
+      {meshes.map((im, i) => (
+        <primitive key={i} object={im} />
+      ))}
     </>
   )
 }

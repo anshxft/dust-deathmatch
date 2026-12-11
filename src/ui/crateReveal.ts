@@ -3,6 +3,8 @@ import type { CrateState } from '../chain/chainStore'
 export type RevealRow = { label: string; state: 'done' | 'active' | 'todo' | 'skipped'; ms?: number; tx?: string }
 
 export const REVEAL_LABELS = ['Encrypted 🔒', 'Opening on-chain', 'Decrypting (Zama relayer)', 'Verified ✓'] as const
+/** A sealed crate is decrypted by the player's browser alone; its proof is published after the match. */
+export const SEALED_LABELS = ['Sealed', 'Encrypted random draw', 'Decrypting for your eyes only', 'Only you can see it'] as const
 
 /** Turns a crate's step timestamps into the four-row reveal sequence. Offline crates skip the chain steps. */
 export function revealRows(c: CrateState, now: number): RevealRow[] {
@@ -10,7 +12,8 @@ export function revealRows(c: CrateState, now: number): RevealRow[] {
   const finished = c.status === 'open'
   const offline = finished && !c.verified
   const txs = [undefined, c.openTx, c.revealTx, c.revealTx]
-  return REVEAL_LABELS.map((label, n) => {
+  const labels: readonly string[] = c.sealed ? SEALED_LABELS : REVEAL_LABELS
+  return labels.map((label, n) => {
     if (offline && n > 0) return { label: n === 3 ? 'Opened offline (not verified)' : label, state: n === 3 ? 'done' : 'skipped' }
     const start = at[n]
     if (start === undefined) return { label, state: 'todo' }

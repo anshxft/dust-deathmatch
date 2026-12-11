@@ -1,11 +1,13 @@
 import { useHud } from './hudStore'
 import { useEffect, useState } from 'react'
 import { addressUrl, txUrl } from '../chain/api'
-import { endChainMatch, useChain } from '../chain/chainStore'
+import { decryptLastReward } from '../chain/arena'
+import { endChainMatch, retryReward, settleRewards, useChain } from '../chain/chainStore'
 import { BOUNTY_ROUNDS, bountyRound, bountySummary, LOOT } from '../chain/rules'
 import { buffSecondsLeft } from '../game/effects'
 import { useMatch } from '../game/matchStore'
 import { revealRows } from './crateReveal'
+import { vaultError } from './vaultError'
 import { isTouchDevice } from '../input/touch'
 
 const TOAST_MS = 3500
@@ -54,6 +56,7 @@ export function Toast() {
 
 export function CratePrompt() {
   const near = useChain((s) => s.nearCrate)
+  const sealed = useChain((s) => s.arena && s.mode === 'online')
   const use = useHud((s) => s.useText)
   const hint = useHud((s) => s.useHint)
   if (near === null) {
@@ -69,12 +72,13 @@ export function CratePrompt() {
     )
   }
   return (
-    <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 plate-sm px-3 py-1 font-ui text-base font-semibold text-ink">
+    <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 w-max max-w-[92vw] plate-sm px-3 py-1 text-center font-ui text-base font-semibold text-ink">
       {isTouchDevice() ? 'Tap the glowing hand to open the mystery crate' : (
         <>
           Press <span className="rounded-sm bg-accent px-1.5 font-bold text-[#0b0d10]">F</span> to open mystery crate
         </>
       )}
+      {sealed && <div className="text-sm font-medium text-ink/70">Sealed: only you will see what is inside</div>}
     </div>
   )
 }
@@ -106,6 +110,57 @@ function ExtLink({ href, children }: { href: string; children: React.ReactNode }
   )
 }
 
+/** The match reward is minted encrypted; the player decrypts it here with one tap. */
+function MatchReward() {
+  const reward = useChain((s) => s.reward)
+  const [coins, setCoins] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const decrypt = async () => {
+    setBusy(true)
+    setProblem(null)
+    try {
+      setCoins(await decryptLastReward())
+    } catch (e) {
+      setProblem(vaultError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (reward.status === 'idle') return null
+  return (
+    <div className="mt-4 rounded border border-accent/40 bg-black/40 p-3 text-sm" aria-live="polite">
+      <div className="font-bold uppercase tracking-widest text-accent">Your match reward</div>
+      {reward.status === 'pending' && <div className="mt-1 text-ink/70">Sealing it on-chain… about 30 s. You can leave, it will still be paid.</div>}
+      {reward.status === 'error' && (
+        <>
+          <div className="mt-1 text-ink/70">The reward is not recorded yet. The chain server did not answer.</div>
+          <button type="button" className="btn-primary mt-2 px-4 py-1.5 text-sm" onClick={() => void retryReward()}>
+            Try again
+          </button>
+        </>
+      )}
+      {reward.status === 'done' &&
+        (coins === null ? (
+          <>
+            <div className="mt-1 text-ink/70">Paid, and encrypted. The leaderboard shows only your kills.</div>
+            <button type="button" className="btn-primary mt-2 px-4 py-1.5 text-sm" disabled={busy} onClick={() => void decrypt()}>
+              {busy ? 'Decrypting…' : 'Decrypt my reward'}
+            </button>
+          </>
+        ) : (
+          <div className="mt-1 text-2xl font-extrabold">+{coins} GULCH</div>
+        ))}
+      {problem && <div className="mt-1 text-[#ff9a86]">{problem}</div>}
+      {reward.tx && (
+        <div className="mt-1">
+          <ExtLink href={txUrl(reward.tx)}>View transaction</ExtLink>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** End-of-match proof: crates opened, bounty reveal, explorer links. */
 export function ChainResult() {
   const over = useMatch((m) => m.over)
@@ -115,8 +170,12 @@ export function ChainResult() {
   const chain = useChain((s) => s)
 
   useEffect(() => {
-    if (over) void endChainMatch()
-  }, [over])
+    if (!over) return
+    void endChainMatch()
+    // the log is final once the match is over
+    const headshots = log.filter((k) => k.killer === PLAYER_ID && k.victim !== PLAYER_ID && k.headshot).length
+    void settleRewards(scores[PLAYER_ID]?.kills ?? 0, headshots)
+  }, [over, log, scores])
   if (!over) return null
 
   const ids = Object.keys(scores)
@@ -126,6 +185,8 @@ export function ChainResult() {
   const myHunts = rounds.reduce((n, r) => n + (r.hunters[PLAYER_ID] ?? 0), 0)
 
   return (
+    <>
+    <MatchReward />
     <div className="mt-4 rounded bg-black/40 p-3 text-left text-xs">
       <div className="mb-1 font-bold uppercase tracking-widest opacity-80">Fairness proof</div>
       {chain.mode === 'online' && chain.contract ? (
@@ -145,9 +206,15 @@ export function ChainResult() {
       {opened.map((c) => (
         <div key={c.i}>
           #{c.i + 1}: <span style={{ color: c.tier ? LOOT[c.tier].color : undefined }}>{c.tier ? LOOT[c.tier].label : '?'}</span> (roll {c.roll})
+          {c.sealed && ` + ${c.coins} coins, sealed to you`}
           {c.revealTx && (
             <>
               {' '}· <ExtLink href={txUrl(c.revealTx)}>verified ✓</ExtLink>
+            </>
+          )}
+          {c.sealed && c.openTx && (
+            <>
+              {' '}· <ExtLink href={txUrl(c.openTx)}>on-chain</ExtLink>
             </>
           )}
         </div>
@@ -178,6 +245,7 @@ export function ChainResult() {
         </div>
       )}
     </div>
+    </>
   )
 }
 
