@@ -59,20 +59,20 @@ export function CratePrompt() {
   if (near === null) {
     if (!use && !hint) return null
     return (
-      <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 w-max max-w-[64vw] text-center rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#eef0f2]">
+      <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 w-max max-w-[64vw] text-center plate-sm px-3 py-1 font-ui text-base font-semibold text-ink">
         {!use ? hint : isTouchDevice() ? `Tap the glowing hand to ${use}` : (
           <>
-            Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">F</span> to {use}
+            Press <span className="rounded-sm bg-accent px-1.5 font-bold text-[#0b0d10]">F</span> to {use}
           </>
         )}
       </div>
     )
   }
   return (
-    <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 rounded bg-black/55 px-3 py-1 font-mono text-sm text-[#eef0f2]">
+    <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 plate-sm px-3 py-1 font-ui text-base font-semibold text-ink">
       {isTouchDevice() ? 'Tap the glowing hand to open the mystery crate' : (
         <>
-          Press <span className="rounded bg-[#c98a3e] px-1.5 text-black">F</span> to open mystery crate
+          Press <span className="rounded-sm bg-accent px-1.5 font-bold text-[#0b0d10]">F</span> to open mystery crate
         </>
       )}
     </div>

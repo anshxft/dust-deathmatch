@@ -42,7 +42,7 @@ export function WeaponBar({ active, name, slots }: { active: number; name: strin
       {slots.map((label, i) => {
         const on = i === active
         return (
-          <div key={i} className={`flex items-center gap-2.5 border-r-[3px] bg-gradient-to-l px-2.5 uppercase tracking-wider ${on ? 'border-accent from-black/80 to-black/35 py-1.5' : 'border-white/15 from-black/55 to-black/10 py-0.5 text-ink/60'}`}>
+          <div key={i} className={`plate-sm flex items-center gap-2.5 border-r-[3px] px-2.5 uppercase tracking-wider ${on ? 'border-accent py-1.5' : 'border-white/15 py-0.5 text-ink/60 opacity-80'}`}>
             <span className={`grid h-4 w-4 place-items-center rounded-[2px] text-[11px] font-bold ${on ? 'bg-accent text-[#0b0d10]' : 'bg-white/15'}`}>{i + 1}</span>
             <span className={`flex-1 truncate text-right font-semibold ${on ? 'text-xl leading-tight text-white' : 'text-sm'}`}>{on ? name || label : label}</span>
           </div>
@@ -82,7 +82,7 @@ export function HitMarker({ kind, at }: { kind: HitKind | null; at: number }) {
 export function AmmoCounter({ ammo, mag, isReloading }: { ammo: number; mag: number; isReloading: boolean }) {
   const low = !isReloading && ammo <= mag * 0.25
   return (
-    <div data-hud="ammo" className="pointer-events-none absolute bottom-12 left-1/2 flex -translate-x-1/2 select-none items-baseline gap-1.5 font-ui text-ink [text-shadow:0_1px_4px_#000]">
+    <div data-hud="ammo" className="pointer-events-none absolute bottom-12 left-1/2 flex -translate-x-1/2 select-none items-baseline gap-1.5 font-ui text-ink [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">
       {isReloading ? (
         <span className="animate-pulse text-2xl font-bold uppercase tracking-[0.3em] text-accent">Reloading</span>
       ) : (
@@ -107,7 +107,7 @@ function BackpackBar() {
   return (
     <div data-hud="backpack" className="pointer-events-none absolute bottom-4 left-4 flex gap-1 font-ui text-ink">
       {ITEM_KEYS.map(([item, key, name]) => (
-        <div key={item} className={`w-[4.5rem] border-b-2 bg-black/55 px-1.5 pb-1 pt-0.5 text-center ${pack[item] ? 'border-white/45' : 'border-white/10 opacity-45'}`}>
+        <div key={item} className={`plate-sm w-[4.5rem] border-b-2 px-1.5 pb-1 pt-0.5 text-center ${pack[item] ? 'border-white/45' : 'border-white/10 opacity-45'}`}>
           <div className="flex items-baseline justify-between">
             <span className="text-[11px] font-bold text-accent">{key}</span>
             <span className="text-xl font-bold tabular-nums leading-tight">{pack[item]}</span>
@@ -129,18 +129,18 @@ function PickupToast({ pickup }: { pickup: { label: string; at: number } | null 
   }, [pickup])
   if (!on || !pickup) return null
   return (
-    <div data-hud="toast" className="pointer-events-none absolute bottom-20 left-4 border-l-[3px] border-[#7fd17a] bg-black/65 px-3 py-1 font-ui text-lg font-semibold uppercase tracking-wider text-ink">
-      + {pickup.label}
+    <div data-hud="toast" className="plate-sm pointer-events-none absolute bottom-20 left-4 flex items-center gap-2 border-l-[3px] border-[#7fd17a] px-3 py-1 font-ui text-lg font-bold uppercase tracking-wider text-ink">
+      <span className="text-[#7fd17a]">+</span> {pickup.label}
     </div>
   )
 }
 
 /** A long bar at the bottom centre: white while healthy, so colour only appears when it matters. */
 function HealthBar({ hp, helmet }: { hp: number; helmet: boolean }) {
-  const color = hp > MAX_HP ? '#6fb3ff' : hp > MAX_HP / 2 ? '#eef0f2' : hp > MAX_HP / 4 ? '#ffb02e' : '#ff4a3a'
+  const color = hpColor(hp)
   return (
     <div data-hud="health" className="pointer-events-none absolute bottom-4 left-1/2 w-[min(22rem,40vw)] -translate-x-1/2 select-none font-ui text-ink">
-      <div className="relative h-5 overflow-hidden border border-white/25 bg-black/55">
+      <div className="plate-sm relative h-5 overflow-hidden">
         <div className="h-full transition-[width] duration-200" style={{ width: Math.min(100, (hp / MAX_HP) * 100) + '%', background: color }} />
         <span className="absolute inset-y-0 left-2 flex items-center text-sm font-extrabold tabular-nums text-white mix-blend-difference">{hp}</span>
         <span className="absolute inset-y-0 right-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest [text-shadow:0_1px_3px_#000]">
@@ -148,6 +148,59 @@ function HealthBar({ hp, helmet }: { hp: number; helmet: boolean }) {
           {helmet && <span className="text-[#e8e8c8]">Helmet</span>}
         </span>
       </div>
+    </div>
+  )
+}
+
+const hpColor = (hp: number) => (hp > MAX_HP ? '#6fb3ff' : hp > MAX_HP / 2 ? '#eef0f2' : hp > MAX_HP / 4 ? '#ffb02e' : '#ff4a3a')
+
+const CROSS = (
+  <svg viewBox="0 0 12 12" className="h-3 w-3 shrink-0" fill="currentColor" aria-hidden>
+    <path d="M4.5 0h3v4.5H12v3H7.5V12h-3V7.5H0v-3h4.5z" />
+  </svg>
+)
+const HELMET = (
+  <svg viewBox="0 0 16 12" className="h-3 w-4 shrink-0" fill="currentColor" aria-hidden>
+    <path d="M8 0C3.6 0 1 3.4 1 7.5V9h14V7.5C15 3.4 12.4 0 8 0zM0 10h16v2H0z" />
+  </svg>
+)
+
+/**
+ * Phones: health and ammo on one plate just above the weapon slots, where both thumbs' eyes meet.
+ * Health on the left (segmented, colour only when it matters), rounds on the right.
+ */
+export function VitalsStrip() {
+  const hp = useHud((s) => s.hp)
+  const helmet = useHud((s) => s.helmet)
+  const ammo = useHud((s) => s.ammo)
+  const mag = useHud((s) => s.mag)
+  const reloading = useHud((s) => s.reloading)
+  const color = hpColor(hp)
+  const low = !reloading && mag > 0 && ammo <= mag * 0.25
+  return (
+    <div data-hud="vitals" className="plate pointer-events-none flex h-[30px] select-none items-center gap-2 px-2.5 font-ui text-ink">
+      <span className="flex items-center gap-1" style={{ color }}>
+        {CROSS}
+        <span className="w-7 text-lg font-extrabold tabular-nums leading-none">{hp}</span>
+      </span>
+      <div className="relative h-2 flex-1 overflow-hidden bg-white/12">
+        <div className="h-full transition-[width] duration-200" style={{ width: Math.min(100, (hp / MAX_HP) * 100) + '%', background: color }} />
+        {/* quarter ticks, so "three quarters" reads at a glance */}
+        <div className="absolute inset-0 grid grid-cols-4 divide-x divide-black/60" />
+      </div>
+      {helmet && <span className="text-[#e8e8c8]" title="Helmet">{HELMET}</span>}
+      {mag > 0 && (
+        <span className="flex min-w-[58px] items-baseline justify-end gap-0.5 border-l border-white/15 pl-2">
+          {reloading ? (
+            <span className="animate-pulse text-sm font-bold uppercase tracking-widest text-accent-hi">Reload</span>
+          ) : (
+            <>
+              <span className={`text-xl font-extrabold tabular-nums leading-none ${low ? 'text-[#ff5a4a]' : 'text-white'}`}>{ammo}</span>
+              <span className="text-xs font-semibold tabular-nums text-ink/55">/{mag}</span>
+            </>
+          )}
+        </span>
+      )}
     </div>
   )
 }
@@ -261,28 +314,61 @@ function HurtFlash({ at }: { at: number }) {
   return <div className="pointer-events-none absolute inset-0" style={{ boxShadow: 'inset 0 0 160px 40px rgba(200,20,10,0.55)' }} />
 }
 
-function KillcamCard({ k }: { k: Killcam }) {
+function Stat({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
   return (
-    <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-0.5 rounded bg-black/50 px-4 py-2 font-mono text-sm">
-      <span className="opacity-70">Weapon</span>
-      <span className="text-right">{k.weapon}</span>
-      <span className="opacity-70">Distance</span>
-      <span className="text-right">{k.distance === null ? '?' : `${Math.round(k.distance)} m`}</span>
-      <span className="opacity-70">Damage dealt</span>
-      <span className="text-right text-[#7fd17a]">{k.dealt}</span>
-      <span className="opacity-70">Damage taken</span>
-      <span className="text-right text-[#ff7a6a]">{k.taken}</span>
+    <div className="flex min-w-[4.5rem] flex-col items-center px-3 py-1.5 touch:min-w-[3.75rem] touch:px-2 touch:py-1">
+      <span className="text-2xl font-extrabold tabular-nums leading-none touch:text-xl" style={{ color: tone }}>{value}</span>
+      <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-ink/55 touch:text-[10px]">{label}</span>
     </div>
   )
 }
 
-function DeathScreen({ respawnIn, killer, killcam }: { respawnIn: number; killer: string | null; killcam: Killcam | null }) {
+/** Respawn countdown: the number, and a bar that drains over the whole wait (keyed to the death, so it starts full). */
+function RespawnTimer({ respawnIn }: { respawnIn: number }) {
+  const [total] = useState(() => Math.max(1, respawnIn))
   return (
-    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#3a0a05]/45 text-[#eef0f2] [text-shadow:0_2px_6px_#000]">
-      <div className="text-5xl font-bold uppercase tracking-widest">You died</div>
-      {killer && <div className="mt-2 text-xl">{killer}</div>}
-      {killcam && <KillcamCard k={killcam} />}
-      <div className="mt-3 font-mono text-lg">Respawn in {respawnIn}</div>
+    <div className="mt-4 w-64 touch:mt-2.5 touch:w-52">
+      <div className="flex items-baseline justify-between text-sm font-bold uppercase tracking-[0.2em] text-ink/80 touch:text-xs">
+        <span>Respawning</span>
+        <span className="text-xl tabular-nums text-white touch:text-lg">{respawnIn}</span>
+      </div>
+      <div className="mt-1 h-1 overflow-hidden bg-white/15">
+        <div className="h-full origin-left bg-accent" style={{ animation: `respawn-drain ${total}s linear forwards` }} />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Death screen: the world goes grey and dark at the edges, and one card says who got you and how the fight went.
+ * On phones the controls step aside while it shows, so it never sits on a button.
+ */
+function DeathScreen({ respawnIn, killer, headshot, killcam }: { respawnIn: number; killer: string | null; headshot: boolean; killcam: Killcam | null }) {
+  return (
+    <div data-hud="death" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center font-ui text-ink [backdrop-filter:grayscale(0.7)_brightness(0.8)]">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(20,4,2,0.15)_30%,rgba(60,6,2,0.7)_100%)]" />
+      <div className="relative flex flex-col items-center" style={{ animation: 'death-in 0.35s ease-out both' }}>
+        {killer ? (
+          <>
+            <div className="text-sm font-bold uppercase tracking-[0.35em] text-ink/70 touch:text-xs">Eliminated by</div>
+            <div className="mt-1 flex items-center gap-3">
+              <span className="text-6xl font-extrabold uppercase leading-none tracking-wide text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.6)] touch:text-5xl">{killer}</span>
+              {headshot && <span className="px-2 py-1 text-xs font-extrabold uppercase tracking-[0.2em] text-white [clip-path:polygon(4px_0,100%_0,100%_calc(100%-4px),calc(100%-4px)_100%,0_100%,0_4px)]" style={{ background: '#d8321e' }}>Headshot</span>}
+            </div>
+          </>
+        ) : (
+          <div className="text-6xl font-extrabold uppercase leading-none tracking-wide text-white touch:text-5xl">You died</div>
+        )}
+        {killcam && (
+          <div className="plate mt-4 flex divide-x divide-white/10 px-1 touch:mt-2.5">
+            <Stat label="Weapon" value={killcam.weapon} />
+            <Stat label="Distance" value={killcam.distance === null ? '?' : `${Math.round(killcam.distance)} m`} />
+            <Stat label="You dealt" value={killcam.dealt} tone="#7fd17a" />
+            <Stat label="You took" value={killcam.taken} tone="#ff7a6a" />
+          </div>
+        )}
+        <RespawnTimer respawnIn={respawnIn} />
+      </div>
     </div>
   )
 }
@@ -304,7 +390,6 @@ export function Hud() {
   const protectedUntil = useHud((s) => s.protectedUntil)
   const killedBy = useHud((s) => s.killedBy)
   const killerName = useMatch((m) => (killedBy ? (m.scores[killedBy.id]?.name ?? killedBy.id) : null))
-  const killerText = killerName ? `Killed by ${killerName}${killedBy?.headshot ? ' (headshot)' : ''}` : null
   const killcam = useHud((s) => s.killcam)
   const scoped = useHud((s) => s.scoped)
   const gunName = useHud((s) => s.gunName)
@@ -314,9 +399,9 @@ export function Hud() {
   const flashMs = useHud((s) => s.flashMs)
   return (
     <>
-      {scoped ? <ScopeOverlay optic={scoped} /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
-      <WeaponBar active={slot} name={gunName} slots={slotNames} />
-      <HealthBar hp={hp} helmet={helmet} />
+      {dead ? null : scoped ? <ScopeOverlay optic={scoped} /> : aiming ? <AimDot /> : <Crosshair spread={spread} />}
+      {!dead && <WeaponBar active={slot} name={gunName} slots={slotNames} />}
+      {!dead && <HealthBar hp={hp} helmet={helmet} />}
       <PickupToast pickup={pickup} />
       {!dead && <BackpackBar />}
       <HurtFlash at={hurtAt} />
@@ -324,9 +409,9 @@ export function Hud() {
       <DamageArrow at={hurtAt} dir={hurtDir} />
       <ProtectionBadge until={protectedUntil} />
       {!dead && <NearbyAlert />}
-      {dead && <DeathScreen respawnIn={respawnIn} killer={killerText} killcam={killcam} />}
+      {dead && <DeathScreen respawnIn={respawnIn} killer={killerName} headshot={killedBy?.headshot ?? false} killcam={killcam} />}
       <HitMarker kind={hit?.kind ?? null} at={hit?.at ?? 0} />
-      {mag > 0 && <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />}
+      {!dead && mag > 0 && <AmmoCounter ammo={ammo} mag={mag} isReloading={reloading} />}
     </>
   )
 }

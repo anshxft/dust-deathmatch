@@ -12,7 +12,7 @@ import { MAP, MAPS } from '../map/theme'
 
 const PLAYER_ID = 'player'
 const FEED_SHOW_MS = 6000
-const panel = 'pointer-events-none select-none font-mono text-[#eef0f2] [text-shadow:0_1px_3px_#000]'
+const panel = 'pointer-events-none select-none font-ui text-ink'
 
 /** Runs the match clock from inside the Canvas. */
 export function MatchClock() {
@@ -22,27 +22,43 @@ export function MatchClock() {
 
 const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
 
-function Stat({ label, value, hot = false }: { label: string; value: string | number; hot?: boolean }) {
+function Count({ label, value, hot = false }: { label: string; value: number; hot?: boolean }) {
   return (
-    <div className="flex items-baseline gap-1.5 px-3">
-      <span className={`text-xl font-extrabold tabular-nums leading-tight ${hot ? 'text-accent' : 'text-white'}`}>{value}</span>
-      <span className="text-[11px] font-semibold uppercase tracking-widest text-ink/60">{label}</span>
+    <div className="flex w-14 flex-col items-center leading-none touch:w-11">
+      <span className={`text-2xl font-extrabold tabular-nums touch:text-xl ${hot ? 'text-accent-hi' : 'text-white'}`}>{value}</span>
+      <span className="mt-0.5 text-[10px] font-bold uppercase tracking-[0.2em] text-ink/55 touch:text-[9px]">{label}</span>
     </div>
   )
 }
 
+/**
+ * Top centre: your kills and deaths either side of the clock, and under them a race bar to the kill limit
+ * (orange: you, white tick: the leader), so "am I winning" reads without a number.
+ */
 export function TopBar() {
   const timeLeft = useMatch((m) => Math.ceil(m.timeLeft))
   const kills = useMatch((m) => m.scores[PLAYER_ID]?.kills ?? 0)
   const deaths = useMatch((m) => m.scores[PLAYER_ID]?.deaths ?? 0)
   const leaderKills = useMatch((m) => ranking(m)[0]?.kills ?? 0)
   const limit = useMatch((m) => m.killLimit)
+  const pct = (n: number) => Math.min(100, (n / Math.max(1, limit)) * 100) + '%'
+  const late = timeLeft <= 30
   return (
-    <div data-hud="topbar" className="pointer-events-none absolute left-1/2 top-10 flex -translate-x-1/2 select-none items-center divide-x divide-white/15 bg-black/55 py-0.5 font-ui text-ink">
-      <Stat label="left" value={fmt(timeLeft)} hot={timeLeft <= 30} />
-      <Stat label="kills" value={kills} hot />
-      <Stat label="deaths" value={deaths} />
-      <Stat label={`lead of ${limit}`} value={leaderKills} />
+    <div data-hud="topbar" className="pointer-events-none absolute left-1/2 top-10 flex -translate-x-1/2 select-none flex-col items-center font-ui text-ink">
+      <div className="plate flex items-center gap-1 px-2 py-1 touch:py-0.5">
+        <Count label="Kills" value={kills} hot />
+        <div className={`border-x border-white/12 px-3 text-[28px] font-extrabold tabular-nums leading-none touch:px-2.5 touch:text-[22px] ${late ? 'text-[#ff5a4a]' : 'text-white'}`}>{fmt(timeLeft)}</div>
+        <Count label="Deaths" value={deaths} />
+      </div>
+      <div className="mt-1 flex w-full items-center gap-1.5 px-0.5">
+        <div className="relative h-[3px] flex-1 bg-black/45">
+          <div className="absolute inset-y-0 left-0 bg-accent" style={{ width: pct(kills) }} />
+          <div className="absolute -top-[2px] h-[7px] w-[2px] -translate-x-1/2 bg-white" style={{ left: pct(leaderKills) }} />
+        </div>
+        <span className="text-[10px] font-bold uppercase tracking-wider tabular-nums text-ink/75 [text-shadow:0_1px_2px_#000]">
+          {leaderKills}/{limit}
+        </span>
+      </div>
     </div>
   )
 }
@@ -55,15 +71,15 @@ export function LiveBoard() {
   const meIndex = rows.findIndex((r) => r.id === PLAYER_ID)
   const shown = meIndex >= 5 ? [...top, rows[meIndex]] : top
   return (
-    <div data-hud="board" className="pointer-events-none absolute right-3 top-3 flex w-48 select-none flex-col gap-px font-ui text-ink">
+    <div data-hud="board" className="plate pointer-events-none absolute right-3 top-3 flex w-48 select-none flex-col py-1 font-ui text-ink touch:w-[9.5rem]">
       {shown.map((r) => {
         const rank = rows.indexOf(r) + 1
         const me = r.id === PLAYER_ID
         return (
-          <div key={r.id} className={`flex items-center gap-2 bg-gradient-to-l py-0.5 pr-2 text-[15px] font-semibold ${me ? 'from-accent/85 to-accent/35 text-white' : 'from-black/65 to-black/25'} ${rank > 5 ? 'mt-1' : ''}`}>
-            <span className={`grid h-5 w-6 place-items-center text-xs font-extrabold ${rank === 1 ? 'bg-[#ffd34d] text-[#0b0d10]' : 'bg-black/45 text-ink/80'}`}>{rank}</span>
+          <div key={r.id} className={`flex items-center gap-2 border-l-[3px] py-[3px] pl-1.5 pr-2.5 text-[15px] font-semibold leading-none touch:py-[2px] touch:text-[13px] ${me ? 'border-accent bg-accent/30 text-white' : 'border-transparent'} ${rank > 5 ? 'mt-1 border-t border-t-white/10' : ''}`}>
+            <span className={`w-4 text-center text-xs font-extrabold tabular-nums touch:text-[11px] ${rank === 1 ? 'text-[#ffd34d]' : 'text-ink/50'}`}>{rank}</span>
             <span className="flex-1 truncate uppercase tracking-wide">{r.name}</span>
-            <span className="text-base font-extrabold tabular-nums">{r.kills}</span>
+            <span className="font-extrabold tabular-nums">{r.kills}</span>
           </div>
         )
       })}
@@ -71,6 +87,20 @@ export function LiveBoard() {
   )
 }
 
+const SKULL = (
+  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="currentColor" aria-hidden>
+    <path d="M8 1C4.1 1 1.5 3.6 1.5 7c0 2 .9 3.4 2.3 4.2V14h2v-1.5h1.2V14h2v-1.5h1.2V14h2v-2.8C13.6 10.4 14.5 9 14.5 7 14.5 3.6 11.9 1 8 1zM5.3 9.6a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2zm5.4 0a1.6 1.6 0 1 1 0-3.2 1.6 1.6 0 0 1 0 3.2z" />
+  </svg>
+)
+const HEADSHOT = (
+  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+    <circle cx="8" cy="8" r="5.5" />
+    <circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none" />
+    <path d="M8 0v3M8 13v3M0 8h3M13 8h3" />
+  </svg>
+)
+
+/** Under the standings (phones: top left, beside the minimap, clear of the jump button): killer, an icon (skull, or a red target for a headshot), victim. Your own lines are edged in orange. */
 export function KillFeed() {
   const feed = useMatch((m) => m.feed)
   const scores = useMatch((m) => m.scores)
@@ -81,16 +111,17 @@ export function KillFeed() {
   }, [])
   const name = (id: string) => scores[id]?.name ?? id
   return (
-    <div data-hud="feed" className="pointer-events-none absolute right-3 top-44 flex select-none flex-col items-end gap-0.5 font-ui text-sm font-semibold uppercase tracking-wide text-ink">
+    <div data-hud="feed" className="pointer-events-none absolute right-3 top-[11.5rem] flex select-none flex-col items-end gap-0.5 font-ui text-sm font-bold uppercase tracking-wide text-ink touch:text-xs">
       {feed
         .filter((f) => Math.max(now, f.at) - f.at < FEED_SHOW_MS)
-        .map((f) => {
+        .slice(isTouchDevice() ? -3 : -5)
+        .map((f, i) => {
           const mine = f.killer === PLAYER_ID || f.victim === PLAYER_ID
           return (
-            <div key={`${f.at}-${f.victim}`} className={`flex items-center gap-2 px-2 py-0.5 ${mine ? 'border-r-[3px] border-accent bg-black/75' : 'bg-black/45'}`}>
-              <span className={f.killer === PLAYER_ID ? 'text-accent' : ''}>{name(f.killer)}</span>
-              <span className={f.headshot ? 'text-[#ff5a4a]' : 'text-ink/50'}>{f.headshot ? 'headshot' : 'killed'}</span>
-              <span className={f.victim === PLAYER_ID ? 'text-accent' : ''}>{name(f.victim)}</span>
+            <div key={`${f.at}-${f.killer}-${f.victim}-${i}`} className={`plate-sm flex items-center gap-1.5 py-[3px] pl-2 pr-2 leading-none ${mine ? 'border-r-[3px] border-accent' : ''}`}>
+              <span className={f.killer === PLAYER_ID ? 'text-accent-hi' : ''}>{name(f.killer)}</span>
+              <span className={f.headshot ? 'text-[#ff5a4a]' : 'text-ink/55'}>{f.headshot ? HEADSHOT : SKULL}</span>
+              <span className={f.victim === PLAYER_ID ? 'text-accent-hi' : 'text-ink/85'}>{name(f.victim)}</span>
             </div>
           )
         })}
@@ -101,7 +132,7 @@ export function KillFeed() {
 function Table({ m }: { m: MatchState }) {
   return (
     <table className="w-full text-left text-sm">
-      <thead className="opacity-70">
+      <thead className="text-xs uppercase tracking-[0.18em] text-ink/55">
         <tr>
           <th className="py-1">#</th>
           <th>Name</th>
@@ -111,7 +142,7 @@ function Table({ m }: { m: MatchState }) {
       </thead>
       <tbody>
         {ranking(m).map((r, i) => (
-          <tr key={r.id} className={r.id === PLAYER_ID ? 'text-[#ffcf7a]' : ''}>
+          <tr key={r.id} className={`tabular-nums ${r.id === PLAYER_ID ? 'text-accent-hi' : ''}`}>
             <td className="py-0.5">{i + 1}</td>
             <td>{r.name}</td>
             <td className="text-right">{r.kills}</td>
@@ -145,8 +176,8 @@ export function Scoreboard() {
   }, [])
   if (!isOpen) return null
   return (
-    <div className={`${panel} absolute left-1/2 top-1/2 w-80 -translate-x-1/2 -translate-y-1/2 rounded-lg bg-[#1d140c]/85 p-4`}>
-      <div className="mb-2 text-center text-lg font-bold uppercase tracking-widest">Scoreboard</div>
+    <div className={`${panel} glass absolute left-1/2 top-1/2 w-80 -translate-x-1/2 -translate-y-1/2 p-4 text-base font-semibold`}>
+      <div className="mb-2 text-center text-xl font-extrabold uppercase tracking-widest">Scoreboard</div>
       <Table m={m} />
     </div>
   )
@@ -169,10 +200,10 @@ export function MatchOver() {
   const place = ranking(m).findIndex((r) => r.id === PLAYER_ID) + 1
   const winner = m.winner ? m.scores[m.winner]?.name : 'Nobody'
   return (
-    <div className="absolute inset-0 flex items-center justify-center bg-[#140c06]/75 font-mono text-[#eef0f2] [text-shadow:0_2px_6px_#000]">
-      <div className="w-96 rounded-lg bg-[#2a1d12]/90 p-6 text-center">
-        <div className="text-sm uppercase tracking-[0.3em] opacity-70">Match over</div>
-        <div className="mt-2 text-4xl font-bold">{winner} wins</div>
+    <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-black/70 py-3 font-ui text-ink backdrop-blur-sm">
+      <div className="glass w-96 p-6 text-center font-semibold [@media(max-height:520px)]:p-4">
+        <div className="text-sm font-bold uppercase tracking-[0.3em] text-ink/60">Match over</div>
+        <div className="mt-1 text-5xl font-extrabold uppercase leading-none text-white">{winner} wins</div>
         <div className="mt-1 text-lg">You finished #{place}</div>
         <div className="mt-4">
           <Table m={m} />
@@ -180,7 +211,7 @@ export function MatchOver() {
         <ChainResult />
         <button
           type="button"
-          className="mt-5 rounded bg-[#c98a3e] px-5 py-2 font-bold uppercase tracking-wider text-black hover:bg-[#e0a052]"
+          className="btn-primary mt-5 px-6 py-2.5 text-lg"
           onClick={() => window.location.reload()}
         >
           Play again

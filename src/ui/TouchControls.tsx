@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
 import { addTouchLook, isTouchDevice, isTouchPlaying, setTouchButtons, setTouchPlaying, type TouchButtons } from '../input/touch'
-import { placeControl, resetLayout, setEditingLayout, SIZE_RANGE, useTouchLayout, type ControlId } from '../input/touchLayout'
+import { CONTROL_PX, placeControl, resetLayout, setEditingLayout, SIZE_RANGE, useTouchLayout, type ControlId } from '../input/touchLayout'
 import { useHud } from './hudStore'
 import { useBackpack } from '../game/backpack'
 import { useChain } from '../chain/chainStore'
+import { VitalsStrip } from './Hud'
 
 const STICK_RADIUS = 50
 /** finger pixels -> mouse pixels for look drags (phones need a stronger look) */
@@ -53,16 +54,24 @@ const ICONS = {
 }
 
 const SLOT_SHORT = ['Rifle', 'Pistol', 'Sniper', 'Nade', 'Knife']
+/** names shown in the layout editor */
+const LABELS: Record<ControlId, string> = {
+  stick: 'Move stick', leftFire: 'Left fire', fire: 'Fire', aim: 'Aim', jump: 'Jump', crouch: 'Crouch', reload: 'Reload', use: 'Use',
+  pause: 'Pause', hotbar: 'Weapons', prone: 'Prone', sprint: 'Sprint', leanL: 'Lean left', leanR: 'Lean right', bag: 'Backpack', drop: 'Drop gun',
+}
 const BAG_ITEMS: Array<['medkit' | 'bandage' | 'inhaler', string]> = [
   ['medkit', 'Medkit'],
   ['bandage', 'Bandage'],
   ['inhaler', 'Inhaler'],
 ]
-/** extra classes for a toggle that is on */
-const ON = ' !border-[#ffb199] !bg-[#ff6a3d]/55'
+/** extra classes for a toggle that is on: lit in the signal colour, like a switch */
+const ON = ' !border-accent-hi !bg-accent/85 !text-[#0b0d10]'
 
-const round =
-  'flex select-none items-center justify-center rounded-full border border-white/35 bg-white/10 text-white/90 shadow-[0_2px_10px_rgba(0,0,0,0.35)] backdrop-blur-[2px] active:scale-95 active:bg-white/30'
+const round = 'touch-btn select-none'
+/** the main trigger: bigger, ringed in the signal colour */
+const FIRE = ' !border-2 !border-accent/90 !text-accent-hi'
+/** a control's size at scale 1, from the shared table the overlap test checks */
+const px = (id: ControlId): CSSProperties => ({ width: CONTROL_PX[id].w, height: CONTROL_PX[id].h })
 
 /** On-screen controls for phones: move stick, drag-to-look, edge buttons and a weapon hotbar — all movable in edit mode. */
 export function TouchControls() {
@@ -71,6 +80,8 @@ export function TouchControls() {
   const nearCrate = useChain((s) => s.nearCrate) !== null
   const canUse = useHud((s) => s.useText) !== null
   const holdingGun = useHud((s) => s.slot < 3)
+  // while dead the death screen owns the middle of the screen; only pause stays
+  const dead = useHud((s) => s.dead)
   const [stick, setStick] = useState<Stick | null>(null)
   const [, setOrientation] = useState(0)
   const [selected, setSelected] = useState<ControlId>('fire')
@@ -98,6 +109,15 @@ export function TouchControls() {
       window.removeEventListener('resize', turn)
     }
   }, [])
+
+  useEffect(() => {
+    if (!dead) return
+    // fingers held when the controls vanish never send pointerup: let go of everything they were holding
+    setStick(null)
+    lookId.current = null
+    last.current = null
+    setTouchButtons({ forward: 0, right: 0, fire: false, jump: false, reload: false, interact: false, drop: false })
+  }, [dead])
 
   if (!isTouchDevice() || (!playing && !editing)) return null
   const portrait = window.innerHeight > window.innerWidth
@@ -140,34 +160,37 @@ export function TouchControls() {
         <div className="pointer-events-none">{body}</div>
       </div>
     )
-    const tool = 'rounded bg-black/70 px-3 py-1.5 font-ui text-sm font-bold uppercase tracking-wider text-[#eef0f2] active:bg-[#ff6a3d]/70'
+    const tool = 'plate-sm px-3.5 py-2 font-ui text-sm font-bold uppercase tracking-wider text-ink active:bg-accent/70 disabled:opacity-40'
     return (
       <div className="absolute inset-0 z-[60] touch-none select-none bg-black/35" style={{ touchAction: 'none' }}>
-        {editable('stick', <div className="h-[100px] w-[100px] rounded-full border-2 border-white/40 bg-white/10" />)}
-        {editable('leftFire', <div className={`${round} h-14 w-14`}>{ICONS.fire}</div>)}
-        {editable('fire', <div className={`${round} h-[76px] w-[76px]`}>{ICONS.fire}</div>)}
-        {editable('aim', <div className={`${round} h-12 w-12`}>{ICONS.aim}</div>)}
-        {editable('jump', <div className={`${round} h-12 w-12`}>{ICONS.jump}</div>)}
-        {editable('crouch', <div className={`${round} h-12 w-12`}>{ICONS.crouch}</div>)}
-        {editable('reload', <div className={`${round} h-11 w-11`}>{ICONS.reload}</div>)}
-        {editable('use', <div className={`${round} h-10 w-10`}>{ICONS.use}</div>)}
-        {editable('pause', <div className={`${round} h-10 w-10`}>{ICONS.pause}</div>)}
-        {editable('prone', <div className={`${round} h-12 w-12`}>{ICONS.prone}</div>)}
-        {editable('sprint', <div className={`${round} h-12 w-12`}>{ICONS.sprint}</div>)}
-        {editable('leanL', <div className={`${round} h-11 w-11`}>{ICONS.leanL}</div>)}
-        {editable('leanR', <div className={`${round} h-11 w-11`}>{ICONS.leanR}</div>)}
-        {editable('bag', <div className={`${round} h-11 w-11`}>{ICONS.bag}</div>)}
-        {editable('drop', <div className={`${round} h-10 w-10`}>{ICONS.drop}</div>)}
+        {editable('stick', <div className="rounded-full border-2 border-white/30 bg-black/25" style={px('stick')} />)}
+        {editable('leftFire', <div className={round} style={px('leftFire')}>{ICONS.fire}</div>)}
+        {editable('fire', <div className={round + FIRE} style={px('fire')}>{ICONS.fire}</div>)}
+        {editable('aim', <div className={round} style={px('aim')}>{ICONS.aim}</div>)}
+        {editable('jump', <div className={round} style={px('jump')}>{ICONS.jump}</div>)}
+        {editable('crouch', <div className={round} style={px('crouch')}>{ICONS.crouch}</div>)}
+        {editable('reload', <div className={round} style={px('reload')}>{ICONS.reload}</div>)}
+        {editable('use', <div className={round} style={px('use')}>{ICONS.use}</div>)}
+        {editable('pause', <div className={round} style={px('pause')}>{ICONS.pause}</div>)}
+        {editable('prone', <div className={round} style={px('prone')}>{ICONS.prone}</div>)}
+        {editable('sprint', <div className={round} style={px('sprint')}>{ICONS.sprint}</div>)}
+        {editable('leanL', <div className={round} style={px('leanL')}>{ICONS.leanL}</div>)}
+        {editable('leanR', <div className={round} style={px('leanR')}>{ICONS.leanR}</div>)}
+        {editable('bag', <div className={round} style={px('bag')}>{ICONS.bag}</div>)}
+        {editable('drop', <div className={round} style={px('drop')}>{ICONS.drop}</div>)}
         {editable(
           'hotbar',
-          <div className="flex gap-1">
-            {SLOT_SHORT.map((n) => (
-              <div key={n} className="h-11 w-12 rounded-md border border-white/30 bg-black/40" />
-            ))}
+          <div className="flex flex-col gap-1" style={px('hotbar')}>
+            <VitalsStrip />
+            <div className="flex gap-1">
+              {SLOT_SHORT.map((n) => (
+                <div key={n} className="plate-sm h-[46px] flex-1" />
+              ))}
+            </div>
           </div>,
         )}
         <div className="absolute left-1/2 top-[38%] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2">
-          <div className="rounded bg-black/60 px-3 py-1 text-center font-ui text-sm text-[#e8eaed]">Drag any control · selected: {selected}</div>
+          <div className="plate-sm px-3 py-1 text-center font-ui text-sm font-semibold text-ink">Drag a control to move it. Selected: {LABELS[selected]}</div>
           <div className="flex gap-2">
             <button type="button" className={tool} disabled={layout[selected].s <= SIZE_RANGE[0]} onClick={() => resize(-SIZE_STEP)}>
               − Size
@@ -178,7 +201,7 @@ export function TouchControls() {
             <button type="button" className={tool} onClick={resetLayout}>
               Reset
             </button>
-            <button type="button" className={`${tool} bg-[#ff6a3d] text-[#0b0d10]`} onClick={() => setEditingLayout(false)}>
+            <button type="button" className={`${tool} !bg-accent !text-[#0b0d10]`} onClick={() => setEditingLayout(false)}>
               Done
             </button>
           </div>
@@ -255,8 +278,8 @@ export function TouchControls() {
     setTouchButtons({ slot: n })
     setTimeout(() => setTouchButtons({ slot: null }), TAP_MS)
   }
-  const btn = (id: ControlId, size: string, label: string, body: ReactNode, handlers: object) => (
-    <button key={id} type="button" aria-label={label} style={at(id)} className={`pointer-events-auto ${round} ${size}`} {...handlers}>
+  const btn = (id: ControlId, extra: string, label: string, body: ReactNode, handlers: object) => (
+    <button key={id} type="button" aria-label={label} style={{ ...at(id), ...px(id) }} className={`pointer-events-auto ${round}${extra}`} {...handlers}>
       {body}
     </button>
   )
@@ -269,22 +292,24 @@ export function TouchControls() {
     // controls stay clear of the notch and the home indicator; the 3D view behind still fills the screen
     <div
       className="absolute z-20 touch-none select-none"
-      style={{ touchAction: 'none', top: 'env(safe-area-inset-top)', right: 'env(safe-area-inset-right)', bottom: 'env(safe-area-inset-bottom)', left: 'env(safe-area-inset-left)' }}
+      style={{ touchAction: 'none', top: 'var(--sat)', right: 'var(--sar)', bottom: 'var(--sab)', left: 'var(--sal)' }}
     >
       {portrait && (
-        <div data-hud="rotate" className="pointer-events-none absolute inset-x-6 top-1/3 rounded-md bg-black/60 px-4 py-3 text-center font-ui text-base text-[#e8eaed]">
+        <div data-hud="rotate" className="plate pointer-events-none absolute inset-x-6 top-1/3 px-4 py-3 text-center font-ui text-base font-semibold text-ink">
           Turn your phone sideways for the best controls
         </div>
       )}
 
+      {!dead && (
+        <>
       {/* right side: drag anywhere to look */}
       <div className="absolute bottom-0 right-0 top-0 w-[60%]" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookUp} onPointerCancel={lookUp} />
 
       {/* left side: the move stick follows the thumb */}
       <div className="absolute bottom-0 left-0 top-[30%] w-[40%]" onPointerDown={onStickDown} onPointerMove={onStickMove} onPointerUp={onStickUp} onPointerCancel={onStickUp} />
-      <div className="pointer-events-none rounded-full border-2 border-white/30 bg-white/10" style={{ ...stickStyle, width: STICK_RADIUS * 2, height: STICK_RADIUS * 2 }}>
+      <div className={`pointer-events-none rounded-full border-2 bg-black/25 ${stick ? 'border-white/45' : 'border-white/25'}`} style={{ ...stickStyle, width: STICK_RADIUS * 2, height: STICK_RADIUS * 2 }}>
         <div
-          className="absolute h-12 w-12 rounded-full bg-white/45 shadow-[0_2px_8px_rgba(0,0,0,0.4)]"
+          className="absolute h-12 w-12 rounded-full border border-white/70 bg-white/55 shadow-[0_2px_10px_rgba(0,0,0,0.45)]"
           style={{
             left: STICK_RADIUS - 24 + (stick ? clampStick(stick.x - stick.ox) : 0),
             top: STICK_RADIUS - 24 + (stick ? clampStick(stick.y - stick.oy) : 0),
@@ -292,40 +317,40 @@ export function TouchControls() {
         />
       </div>
 
-      {btn('leftFire', 'h-14 w-14', 'Fire', ICONS.fire, hold('fire', true))}
-      {btn('fire', 'h-[76px] w-[76px] border-white/50 bg-white/15', 'Fire', ICONS.fire, hold('fire', true))}
-      {btn('aim', 'h-12 w-12' + (aimOn ? ON : ''), 'Aim', ICONS.aim, tap(() => {
+      {btn('leftFire', '', 'Fire', ICONS.fire, hold('fire', true))}
+      {btn('fire', FIRE, 'Fire', ICONS.fire, hold('fire', true))}
+      {btn('aim', (aimOn ? ON : ''), 'Aim', ICONS.aim, tap(() => {
         setAimOn(!aimOn)
         setTouchButtons({ aim: !aimOn })
       }))}
-      {btn('jump', 'h-12 w-12', 'Jump', ICONS.jump, hold('jump'))}
-      {btn('crouch', 'h-12 w-12' + (crouchOn ? ON : ''), 'Crouch', ICONS.crouch, tap(() => {
+      {btn('jump', '', 'Jump', ICONS.jump, hold('jump'))}
+      {btn('crouch', (crouchOn ? ON : ''), 'Crouch', ICONS.crouch, tap(() => {
         setCrouchOn(!crouchOn)
         setProneOn(false)
         pulse('crouchToggle')
       }))}
-      {btn('prone', 'h-12 w-12' + (proneOn ? ON : ''), 'Prone', ICONS.prone, tap(() => {
+      {btn('prone', (proneOn ? ON : ''), 'Prone', ICONS.prone, tap(() => {
         setProneOn(!proneOn)
         setCrouchOn(false)
         pulse('prone')
       }))}
-      {btn('sprint', 'h-12 w-12' + (sprintOn ? ON : ''), 'Sprint', ICONS.sprint, tap(() => {
+      {btn('sprint', (sprintOn ? ON : ''), 'Sprint', ICONS.sprint, tap(() => {
         setSprintOn(!sprintOn)
         setTouchButtons({ sprint: !sprintOn })
       }))}
-      {btn('leanL', 'h-11 w-11' + (leanDir < 0 ? ON : ''), 'Lean left', ICONS.leanL, tap(() => {
+      {btn('leanL', (leanDir < 0 ? ON : ''), 'Lean left', ICONS.leanL, tap(() => {
         const next = leanDir < 0 ? 0 : -1
         setLeanDir(next)
         setTouchButtons({ lean: next })
       }))}
-      {btn('leanR', 'h-11 w-11' + (leanDir > 0 ? ON : ''), 'Lean right', ICONS.leanR, tap(() => {
+      {btn('leanR', (leanDir > 0 ? ON : ''), 'Lean right', ICONS.leanR, tap(() => {
         const next = leanDir > 0 ? 0 : 1
         setLeanDir(next)
         setTouchButtons({ lean: next })
       }))}
-      {btn('bag', 'h-11 w-11' + (bagOpen ? ON : ''), 'Backpack', ICONS.bag, tap(() => setBagOpen(!bagOpen)))}
+      {btn('bag', (bagOpen ? ON : ''), 'Backpack', ICONS.bag, tap(() => setBagOpen(!bagOpen)))}
       {bagOpen && (
-        <div className="pointer-events-auto absolute flex flex-col gap-1.5 rounded-md bg-black/60 p-2" style={{ left: layout.bag.x + 4 + '%', top: layout.bag.y + '%' }}>
+        <div className="plate pointer-events-auto absolute flex flex-col gap-1 p-1.5" style={{ left: layout.bag.x + 4 + '%', top: layout.bag.y + '%' }}>
           {BAG_ITEMS.map(([item, name]) => (
             <button
               key={item}
@@ -337,42 +362,50 @@ export function TouchControls() {
                 setTimeout(() => setTouchButtons({ useItem: null }), TAP_MS)
                 setBagOpen(false)
               }}
-              className="rounded border border-white/25 bg-white/10 px-3 py-1.5 text-left font-ui text-sm font-semibold uppercase tracking-wide text-white disabled:opacity-35"
+              className="flex min-w-32 items-baseline justify-between gap-4 border-l-2 border-accent bg-white/5 px-3 py-1.5 text-left font-ui text-[15px] font-bold uppercase tracking-wide text-white active:bg-accent/40 disabled:border-white/20 disabled:opacity-40"
             >
-              {name} ×{pack[item]}
+              {name}
+              <span className="tabular-nums text-ink/70">{pack[item]}</span>
             </button>
           ))}
         </div>
       )}
-      {btn('reload', 'h-11 w-11', 'Reload', ICONS.reload, hold('reload'))}
-      {(nearCrate || canUse) && btn('use', 'h-14 w-14 animate-pulse border-[#ffb199] bg-[#ff6a3d]/45', nearCrate ? 'Open crate' : 'Use', ICONS.use, hold('interact'))}
-      {holdingGun && btn('drop', 'h-10 w-10', 'Drop gun', ICONS.drop, hold('drop'))}
-      {btn('pause', 'h-10 w-10', 'Pause', ICONS.pause, {
+      {btn('reload', '', 'Reload', ICONS.reload, hold('reload'))}
+      {(nearCrate || canUse) && btn('use', ' animate-pulse !border-accent-hi !bg-accent/60 !text-white', nearCrate ? 'Open crate' : 'Use', ICONS.use, hold('interact'))}
+      {holdingGun && btn('drop', '', 'Drop gun', ICONS.drop, hold('drop'))}
+      {/* vitals strip and weapon hotbar, between the thumbs */}
+      <div className="pointer-events-none flex flex-col gap-1" style={{ ...at('hotbar'), ...px('hotbar') }}>
+        <VitalsStrip />
+        <div className="flex gap-1">
+          {SLOT_SHORT.map((name, i) => (
+            <button
+              key={name}
+              type="button"
+              aria-label={name}
+              onPointerDown={(e) => {
+                e.stopPropagation()
+                tapSlot(i)
+              }}
+              className={`plate-sm pointer-events-auto relative flex h-[46px] flex-1 select-none flex-col items-center justify-center font-ui uppercase leading-none ${
+                slot === i ? '!bg-[linear-gradient(180deg,rgba(255,106,61,0.55),rgba(150,52,24,0.6))] text-white' : 'text-white/70 active:bg-white/20'
+              }`}
+            >
+              <span className={`absolute left-1.5 top-1 text-[10px] font-bold tabular-nums ${slot === i ? 'text-white/85' : 'text-white/45'}`}>{i + 1}</span>
+              <span className="mt-1.5 text-[13px] font-bold tracking-wider">{name}</span>
+              {slot === i && <span className="absolute inset-x-0 bottom-0 h-[3px] bg-accent-hi" />}
+            </button>
+          ))}
+        </div>
+      </div>
+        </>
+      )}
+      {btn('pause', '', 'Pause', ICONS.pause, {
         onPointerDown: (e: RPointerEvent<HTMLButtonElement>) => {
           e.stopPropagation()
           setTouchPlaying(false)
         },
       })}
 
-      {/* weapon hotbar */}
-      <div className="pointer-events-none flex gap-1" style={at('hotbar')}>
-        {SLOT_SHORT.map((name, i) => (
-          <button
-            key={name}
-            type="button"
-            onPointerDown={(e) => {
-              e.stopPropagation()
-              tapSlot(i)
-            }}
-            className={`pointer-events-auto flex h-11 w-12 select-none flex-col items-center justify-center rounded-md border font-ui text-[10px] font-semibold uppercase tracking-wide ${
-              slot === i ? 'border-[#ffb199] bg-[#ff6a3d]/45 text-white' : 'border-white/25 bg-black/35 text-white/75'
-            }`}
-          >
-            <span className="text-sm leading-none">{i + 1}</span>
-            {name}
-          </button>
-        ))}
-      </div>
     </div>
   )
 }

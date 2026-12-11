@@ -8,23 +8,48 @@ export type ControlId = (typeof CONTROL_IDS)[number]
 export type ControlPlace = { x: number; y: number; s: number }
 export type TouchLayout = Record<ControlId, ControlPlace>
 
+/**
+ * Thumb-zone layout: the move stick and its helpers (sprint, lean, left fire, backpack) under the left thumb;
+ * fire in the bottom-right with aim, jump, reload, crouch and prone in an arc around it; weapons and vitals
+ * bottom centre between the thumbs. Checked for overlaps on common phones in touchLayout.test.ts.
+ */
 export const DEFAULT_LAYOUT: TouchLayout = {
-  stick: { x: 13, y: 73, s: 1 },
-  leftFire: { x: 6, y: 45, s: 1 },
-  fire: { x: 91, y: 81, s: 1 },
-  aim: { x: 84, y: 62, s: 1 },
-  jump: { x: 94.5, y: 60, s: 1 },
-  crouch: { x: 82, y: 87, s: 1 },
-  reload: { x: 75.5, y: 76, s: 1 },
-  use: { x: 74.5, y: 18, s: 1 },
-  pause: { x: 80.5, y: 18, s: 1 },
-  hotbar: { x: 50, y: 92, s: 1 },
-  prone: { x: 94.5, y: 87, s: 1 },
-  sprint: { x: 13, y: 47, s: 1 },
-  leanL: { x: 69, y: 45, s: 1 },
-  leanR: { x: 76.5, y: 45, s: 1 },
-  bag: { x: 6, y: 26, s: 1 },
-  drop: { x: 68, y: 76, s: 1 },
+  stick: { x: 15, y: 74, s: 1 },
+  leftFire: { x: 7, y: 51, s: 1 },
+  fire: { x: 88, y: 71, s: 1 },
+  aim: { x: 77.5, y: 52, s: 1 },
+  jump: { x: 93, y: 44, s: 1 },
+  crouch: { x: 81, y: 91, s: 1 },
+  reload: { x: 75.5, y: 74, s: 1 },
+  use: { x: 64, y: 52, s: 1 },
+  pause: { x: 70, y: 17, s: 1 },
+  hotbar: { x: 44, y: 87, s: 1 },
+  prone: { x: 94, y: 91, s: 1 },
+  sprint: { x: 25, y: 52, s: 1 },
+  leanL: { x: 7, y: 34, s: 1 },
+  leanR: { x: 15.5, y: 34, s: 1 },
+  bag: { x: 17, y: 51, s: 1 },
+  drop: { x: 69, y: 91, s: 1 },
+}
+
+/** Each control's box in CSS pixels at size 1 (the hotbar includes the health and ammo strip above it). */
+export const CONTROL_PX: Record<ControlId, { w: number; h: number }> = {
+  stick: { w: 100, h: 100 },
+  leftFire: { w: 56, h: 56 },
+  fire: { w: 78, h: 78 },
+  aim: { w: 50, h: 50 },
+  jump: { w: 50, h: 50 },
+  crouch: { w: 48, h: 48 },
+  reload: { w: 48, h: 48 },
+  use: { w: 56, h: 56 },
+  pause: { w: 40, h: 40 },
+  hotbar: { w: 266, h: 80 },
+  prone: { w: 48, h: 48 },
+  sprint: { w: 48, h: 48 },
+  leanL: { w: 44, h: 44 },
+  leanR: { w: 44, h: 44 },
+  bag: { w: 44, h: 44 },
+  drop: { w: 42, h: 42 },
 }
 
 export const SIZE_RANGE: [number, number] = [0.6, 1.8]
@@ -33,7 +58,8 @@ export const SIZE_RANGE: [number, number] = [0.6, 1.8]
  * to bring its address bar back and never passes it to the page, so a pause button up there never fires.
  */
 export const TOP_SAFE = 14
-const KEY = 'dust-touch-layout-v1'
+/** v2: the thumb-zone layout replaced the first one, so layouts saved for the old buttons start fresh */
+const KEY = 'dust-touch-layout-v2'
 
 const clamp = (v: unknown, lo: number, hi: number, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback
