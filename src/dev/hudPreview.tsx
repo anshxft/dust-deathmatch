@@ -42,7 +42,7 @@ setHud({
   ammo: 27, mag: 45, hp: dead ? 0 : 72, helmet: true, slot: 0, gunName: 'AR-15',
   dead, respawnIn: 4,
   killedBy: dead ? { id: 'cole', headshot: true } : null,
-  killcam: dead ? { killerId: 'cole', weapon: 'Rifle', distance: 7, dealt: 102, taken: 120, headshot: true } : null,
+  killcam: dead ? { killerId: 'cole', weapon: 'Rifle', distance: 7, dealt: 102, taken: 120, headshot: true, killerHp: 48 } : null,
 })
 
 const map = q.get('map') === 'sand' ? 'sand' : 'snow'

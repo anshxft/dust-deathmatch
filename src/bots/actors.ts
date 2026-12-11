@@ -10,6 +10,8 @@ export type Actor = {
   eye: () => THREE.Vector3
   /** horizontal look direction [x, z]; bots only (used for backstabs and flashes) */
   facing?: () => [number, number]
+  /** health left; bots only (the death screen shows the killer's) */
+  hp?: () => number
   /** blind for `sec` seconds (flashbang) */
   blind?: (sec: number) => void
 }

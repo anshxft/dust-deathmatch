@@ -22,6 +22,7 @@ import { consumePerk } from '../chain/vault'
 import { perkEffect, startingHp } from '../game/perks'
 import { beginChainMatch } from '../chain/chainStore'
 import { farthestSpawn, livingActors, registerActor } from '../bots/actors'
+import { DEATH_ROLL_MAX, DEATH_TURN_RATE, easeAngle, lookAt } from './deathCam'
 import type { Vec3 } from '../map/building'
 import { findVault, VAULT_SEC } from '../map/vaults'
 import { CLIMB_SPEED, DECK_SPOT, ladderGrab, LADDER_TOP, LADDER_YAW, onLadder } from '../map/ladder'
@@ -98,6 +99,8 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
   const sprinting = useRef(false)
   const hp = useRef(MAX_HP)
   const deadFor = useRef(-1)
+  /** where the fallen camera looks while dead (it turns to the killer); the player's own aim is left untouched */
+  const deathView = useRef({ yaw: 0, pitch: 0 })
   const feet = useRef(new THREE.Vector3(...spawn))
   const pendingTeleport = useRef<THREE.Vector3 | null>(null)
   const protectedUntil = useRef(Infinity)
@@ -155,6 +158,7 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
       setHud({ hp: hp.current, hurtAt: performance.now(), hurtDir })
       if (hp.current > 0) return 'hit'
       deadFor.current = 0
+      deathView.current = { yaw: yaw.current, pitch: pitch.current }
       setHelmet(false)
       setHud({ helmet: false, dead: true, respawnIn: RESPAWN_SEC, killedBy: { id: attacker, headshot: isHead } })
       return 'kill'
@@ -465,7 +469,19 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     }
     camera.position.set(next.x + cos * leanX, next.y - FOOT_TO_CENTER + eyeHeight.current - Math.abs(leanX) * 0.12, next.z - sin * leanX)
     camera.rotation.order = 'YXZ'
-    camera.rotation.set(pitch.current, yaw.current, deadFor.current >= 0 ? Math.min(0.6, deadFor.current * 2) : -lean.current * LEAN_ROLL)
+    if (deadFor.current >= 0) {
+      const killerId = getHud().killedBy?.id
+      const killer = killerId ? livingActors().find((a) => a.id === killerId) : undefined
+      const v = deathView.current
+      if (killer) {
+        const to = lookAt(camera.position, killer.eye())
+        v.yaw = easeAngle(v.yaw, to.yaw, dt * DEATH_TURN_RATE)
+        v.pitch += (to.pitch - v.pitch) * Math.min(1, dt * DEATH_TURN_RATE)
+      }
+      camera.rotation.set(v.pitch, v.yaw, Math.min(DEATH_ROLL_MAX, deadFor.current * 1.2))
+    } else {
+      camera.rotation.set(pitch.current, yaw.current, -lean.current * LEAN_ROLL)
+    }
 
     if (camera instanceof THREE.PerspectiveCamera) {
       const targetFov = inp.aim ? getHud().aimFov : sprinting.current && horizSpeed > MOVE.runSpeed ? SPRINT_FOV : BASE_FOV

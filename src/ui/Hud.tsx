@@ -316,58 +316,108 @@ function HurtFlash({ at }: { at: number }) {
 
 function Stat({ label, value, tone }: { label: string; value: string | number; tone?: string }) {
   return (
-    <div className="flex min-w-[4.5rem] flex-col items-center px-3 py-1.5 touch:min-w-[3.75rem] touch:px-2 touch:py-1">
+    <div className="flex flex-col items-center px-3 touch:px-2">
       <span className="text-2xl font-extrabold tabular-nums leading-none touch:text-xl" style={{ color: tone }}>{value}</span>
-      <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-ink/55 touch:text-[10px]">{label}</span>
+      <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink/55">{label}</span>
     </div>
   )
 }
 
-/** Respawn countdown: the number, and a bar that drains over the whole wait (keyed to the death, so it starts full). */
-function RespawnTimer({ respawnIn }: { respawnIn: number }) {
+/** Respawn countdown: a ring that empties over the whole wait (keyed to the death, so it starts full) with the seconds inside. */
+function RespawnRing({ respawnIn }: { respawnIn: number }) {
   const [total] = useState(() => Math.max(1, respawnIn))
+  const c = 2 * Math.PI * 21
   return (
-    <div className="mt-4 w-64 touch:mt-2.5 touch:w-52">
-      <div className="flex items-baseline justify-between text-sm font-bold uppercase tracking-[0.2em] text-ink/80 touch:text-xs">
-        <span>Respawning</span>
-        <span className="text-xl tabular-nums text-white touch:text-lg">{respawnIn}</span>
+    <div className="flex flex-col items-center">
+      <div className="relative h-[52px] w-[52px] touch:h-[46px] touch:w-[46px]">
+        <svg viewBox="0 0 52 52" className="absolute inset-0 h-full w-full -rotate-90">
+          <circle cx="26" cy="26" r="21" fill="rgba(11,13,16,0.75)" stroke="rgba(255,255,255,0.14)" strokeWidth="4" />
+          <circle cx="26" cy="26" r="21" fill="none" stroke="#ff6a3d" strokeWidth="4" strokeLinecap="butt" strokeDasharray={c}
+            style={{ ['--ring' as string]: `${c}px`, animation: `respawn-ring ${total}s linear forwards` }} />
+        </svg>
+        <span className="absolute inset-0 flex items-center justify-center text-xl font-extrabold tabular-nums text-white touch:text-lg">{respawnIn}</span>
       </div>
-      <div className="mt-1 h-1 overflow-hidden bg-white/15">
-        <div className="h-full origin-left bg-accent" style={{ animation: `respawn-drain ${total}s linear forwards` }} />
+      <span className="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-ink/70">Respawn</span>
+    </div>
+  )
+}
+
+/** How much health the killer walked away with, as a bar out of a full bot's health. */
+function KillerHealth({ hp }: { hp: number }) {
+  const pct = Math.max(0, Math.min(1, hp / MAX_HP))
+  return (
+    <div className="flex w-28 flex-col justify-center px-3 touch:w-24 touch:px-2.5">
+      <div className="flex items-baseline justify-between">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink/55">Their HP</span>
+        <span className="text-base font-extrabold tabular-nums leading-none" style={{ color: hpColor(hp) }}>{hp}</span>
+      </div>
+      <div className="mt-1.5 h-1.5 bg-white/12">
+        <div className="h-full" style={{ width: `${pct * 100}%`, background: hpColor(hp) }} />
       </div>
     </div>
   )
 }
 
 /**
- * Death screen: the world goes grey and dark at the edges, and one card says who got you and how the fight went.
+ * Death screen, laid out like a killcam: thin cinematic bars close in, the camera turns to the killer and a red marker
+ * names them in the middle of the screen, and one card along the bottom says who it was, with what, from how far,
+ * how hurt they are and how the fight went, beside the respawn ring. The middle stays clear so you can see them.
  * On phones the controls step aside while it shows, so it never sits on a button.
  */
 function DeathScreen({ respawnIn, killer, headshot, killcam }: { respawnIn: number; killer: string | null; headshot: boolean; killcam: Killcam | null }) {
+  const dist = killcam?.distance == null ? null : `${Math.round(killcam.distance)} m`
   return (
-    <div data-hud="death" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center font-ui text-ink [backdrop-filter:grayscale(0.7)_brightness(0.8)]">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(20,4,2,0.15)_30%,rgba(60,6,2,0.7)_100%)]" />
-      <div className="relative flex flex-col items-center" style={{ animation: 'death-in 0.35s ease-out both' }}>
-        {killer ? (
-          <>
-            <div className="text-sm font-bold uppercase tracking-[0.35em] text-ink/70 touch:text-xs">Eliminated by</div>
-            <div className="mt-1 flex items-center gap-3">
-              <span className="text-6xl font-extrabold uppercase leading-none tracking-wide text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.6)] touch:text-5xl">{killer}</span>
-              {headshot && <span className="px-2 py-1 text-xs font-extrabold uppercase tracking-[0.2em] text-white [clip-path:polygon(4px_0,100%_0,100%_calc(100%-4px),calc(100%-4px)_100%,0_100%,0_4px)]" style={{ background: '#d8321e' }}>Headshot</span>}
+    <div data-hud="death" className="pointer-events-none absolute inset-0 overflow-hidden font-ui text-ink [backdrop-filter:grayscale(0.75)_contrast(1.05)_brightness(0.82)]">
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(70,6,2,0.62)_100%)]" />
+      {/* cinematic bars */}
+      <div className="absolute inset-x-0 top-0 h-[9%] bg-black/85" style={{ animation: 'bar-top 0.4s ease-out both' }} />
+      <div className="absolute inset-x-0 bottom-0 h-[9%] bg-black/85" style={{ animation: 'bar-bottom 0.4s ease-out both' }} />
+
+      {/* killer marker in the middle, once the camera has turned to them */}
+      {killer && (
+        <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ animation: 'death-in 0.3s ease-out 0.7s both' }}>
+          <span className="mb-1 bg-[#d8321e] px-2 py-0.5 text-xs font-extrabold uppercase tracking-[0.18em] text-white [clip-path:polygon(4px_0,100%_0,100%_calc(100%-4px),calc(100%-4px)_100%,0_100%,0_4px)]">{killer}</span>
+          <svg width="18" height="12" viewBox="0 0 18 12" className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"><path d="M0 0h18L9 12z" fill="#ff4a34" /></svg>
+          <span className="mt-1 h-10 w-10 rounded-full border-2 border-[#ff4a34]/80 touch:h-8 touch:w-8" style={{ animation: 'mark-pulse 1.2s ease-out 0.9s infinite' }} />
+        </div>
+      )}
+
+      {/* killer card + respawn, above the bottom bar */}
+      <div className="absolute inset-x-0 bottom-[calc(9%+14px)] flex flex-col items-center px-4 touch:bottom-[calc(9%+6px)]" style={{ animation: 'card-in 0.45s cubic-bezier(.2,.9,.25,1) 0.15s both' }}>
+        <div className="mb-2 flex items-center gap-3 touch:mb-1.5">
+          <span className="h-[2px] w-12 bg-gradient-to-r from-transparent to-[#e0321f]" />
+          <span className="text-xl font-extrabold uppercase tracking-[0.45em] text-[#ff5a44] [text-shadow:0_1px_8px_rgba(0,0,0,0.7)] touch:text-base">{killer ? 'Eliminated' : 'You died'}</span>
+          <span className="h-[2px] w-12 bg-gradient-to-l from-transparent to-[#e0321f]" />
+        </div>
+        <div className="flex items-end gap-3">
+        <div className="plate flex items-stretch py-2.5 pr-1 touch:py-2">
+          <div className="w-1 self-stretch bg-[#e0321f]" />
+          <div className="flex min-w-0 flex-col justify-center pl-3 pr-4 touch:pl-2.5 touch:pr-3">
+            <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-ink/60">{killer ? 'Killed by' : 'Fell'}</span>
+            <div className="flex items-center gap-2">
+              <span className="max-w-[12rem] truncate text-3xl font-extrabold uppercase leading-tight tracking-wide text-white touch:text-2xl">{killer ?? 'You died'}</span>
+              {headshot && <span className="bg-[#d8321e] px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-white">Headshot</span>}
             </div>
-          </>
-        ) : (
-          <div className="text-6xl font-extrabold uppercase leading-none tracking-wide text-white touch:text-5xl">You died</div>
-        )}
-        {killcam && (
-          <div className="plate mt-4 flex divide-x divide-white/10 px-1 touch:mt-2.5">
-            <Stat label="Weapon" value={killcam.weapon} />
-            <Stat label="Distance" value={killcam.distance === null ? '?' : `${Math.round(killcam.distance)} m`} />
-            <Stat label="You dealt" value={killcam.dealt} tone="#7fd17a" />
-            <Stat label="You took" value={killcam.taken} tone="#ff7a6a" />
+            {killcam && <span className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-hi">{killcam.weapon}{dist ? <span className="text-ink/60"> · {dist}</span> : null}</span>}
           </div>
-        )}
-        <RespawnTimer respawnIn={respawnIn} />
+          {killcam?.killerHp != null && (
+            <>
+              <div className="w-px self-stretch bg-white/10" />
+              <KillerHealth hp={killcam.killerHp} />
+            </>
+          )}
+          {killcam && (
+            <>
+              <div className="w-px self-stretch bg-white/10" />
+              <div className="flex items-center px-1">
+                <Stat label="You dealt" value={killcam.dealt} tone="#7fd17a" />
+                <Stat label="You took" value={killcam.taken} tone="#ff7a6a" />
+              </div>
+            </>
+          )}
+        </div>
+        <RespawnRing respawnIn={respawnIn} />
+        </div>
       </div>
     </div>
   )

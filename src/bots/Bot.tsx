@@ -152,6 +152,7 @@ export function Bot({ id, grid, difficulty, spawns, start, color, mask }: Props)
       alive: () => deadFor.current < 0,
       feet: () => pos.current.clone(),
       eye: () => pos.current.clone().setY(pos.current.y + eyeH()),
+      hp: () => Math.max(0, hp.current),
       facing: () => [-Math.sin(yaw.current), -Math.cos(yaw.current)],
       blind: (sec) => {
         blindUntil.current = performance.now() / 1000 + sec

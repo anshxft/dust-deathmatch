@@ -1,5 +1,5 @@
 /** Damage between the player and others during the current life, for the death screen. */
-export type Killcam = { killerId: string; weapon: string; distance: number | null; dealt: number; taken: number; headshot: boolean }
+export type Killcam = { killerId: string; weapon: string; distance: number | null; dealt: number; taken: number; headshot: boolean; killerHp?: number | null }
 
 const PLAYER_ID = 'player'
 /** ponytail: bots only carry the rifle today; read the bot's gun here once A2 adds more weapons. */
