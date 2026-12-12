@@ -7,7 +7,7 @@ import { signTyped, type Player } from './identity'
  * The SDK and its WebAssembly (~5 MB) load only the first time the vault needs it.
  */
 
-const RPC = 'https://ethereum-sepolia-rpc.publicnode.com'
+export const SEPOLIA_RPC = 'https://ethereum-sepolia-rpc.publicnode.com'
 /** How long one signed permit stays valid; reused from storage so a wallet is not asked to sign on every refresh. */
 const PERMIT_DAYS = 1
 const PERMIT_KEY = 'dust-decrypt-permit-v1'
@@ -20,7 +20,7 @@ function sdk(): Promise<FhevmInstance> {
   instance ??= (async () => {
     const { initSDK, createInstance, SepoliaConfig } = await import('@zama-fhe/relayer-sdk/web')
     await initSDK()
-    return createInstance({ ...SepoliaConfig, network: RPC })
+    return createInstance({ ...SepoliaConfig, network: SEPOLIA_RPC })
   })().catch((e: unknown) => {
     instance = null // let the next attempt retry the download
     throw e
@@ -48,7 +48,7 @@ function savePermit(p: Permit) {
   }
 }
 
-async function permitFor(fhe: FhevmInstance, player: Player, contract: string): Promise<Permit> {
+async function permitFor(fhe: FhevmInstance, player: Player, contract: string, remember: boolean): Promise<Permit> {
   const cached = loadPermit(player.address, contract)
   if (cached) return cached
   const { publicKey, privateKey } = fhe.generateKeypair()
@@ -58,7 +58,7 @@ async function permitFor(fhe: FhevmInstance, player: Player, contract: string): 
   const types = { UserDecryptRequestVerification: [...eip712.types.UserDecryptRequestVerification] }
   const signature = await signTyped(player, eip712.domain, types, eip712.message as unknown as Record<string, unknown>)
   const permit: Permit = { address: player.address, contract, publicKey, privateKey, signature, start, days: PERMIT_DAYS }
-  savePermit(permit)
+  if (remember) savePermit(permit)
   return permit
 }
 
@@ -69,12 +69,12 @@ export function preloadFhe(): void {
 
 const ZERO = /^0x0+$/
 
-/** Decrypt the player's own euint handles (zero handles read as 0 without a network call). */
-export async function decryptMine(player: Player, contract: string, handles: string[]): Promise<bigint[]> {
+/** Decrypt the player's own euint handles (zero handles read as 0 without a network call). `remember` keeps the permit. */
+export async function decryptMine(player: Player, contract: string, handles: string[], remember = true): Promise<bigint[]> {
   const live = handles.filter((h) => !ZERO.test(h))
   if (!live.length) return handles.map(() => 0n)
   const fhe = await sdk()
-  const p = await permitFor(fhe, player, contract)
+  const p = await permitFor(fhe, player, contract, remember)
   const out = await fhe.userDecrypt(
     live.map((handle) => ({ handle, contractAddress: contract })),
     p.privateKey,

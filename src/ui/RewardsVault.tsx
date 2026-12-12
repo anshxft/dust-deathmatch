@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { addressUrl, txUrl } from '../chain/api'
 import { arenaPlayer, claimToWallet, decryptCoins, type ArenaPlayer } from '../chain/arena'
 import { connectWallet, guestPlayer, hasWalletExtension, type Player } from '../chain/identity'
+import { peekAsStranger } from '../chain/proofs'
 import { LockIcon } from './icons'
 import { vaultError } from './vaultError'
 
@@ -10,7 +11,7 @@ const button = 'rounded px-3 py-1.5 text-sm font-bold uppercase tracking-wider t
 const primary = `${button} bg-accent text-[#0b0d10] hover:bg-[#ff8a63]`
 const secondary = `${button} border border-white/25 text-ink hover:bg-white/10`
 
-type Busy = null | 'decrypt' | 'wallet' | 'claim'
+type Busy = null | 'decrypt' | 'wallet' | 'claim' | 'peek'
 
 /**
  * Match rewards from DustArena. Kills and rank are public; the coin balance (an ERC-7984 token) is shown locked
@@ -25,6 +26,7 @@ export function RewardsVault() {
   const [offline, setOffline] = useState(false)
   const [busy, setBusy] = useState<Busy>(null)
   const [note, setNote] = useState<{ text: string; tx?: string } | null>(null)
+  const [peeked, setPeeked] = useState<{ handle: string; stranger: string; refusal: string } | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -60,6 +62,17 @@ export function RewardsVault() {
 
   const decryptWallet = (w: Player) =>
     run('wallet', async () => setWalletCoins(await decryptCoins(w, (await arenaPlayer(w.address)).balanceHandle)))
+
+  const peek = () =>
+    run('peek', async () => {
+      setPeeked(null)
+      const handle = (await arenaPlayer(guest.address)).balanceHandle
+      if (/^0x0+$/.test(handle)) {
+        setNote({ text: 'You have no coins yet. Finish a match or open a crate first.' })
+        return
+      }
+      setPeeked({ handle, ...(await peekAsStranger(handle)) })
+    })
 
   const claim = () =>
     run('claim', async () => {
@@ -114,6 +127,19 @@ export function RewardsVault() {
           </button>
         )}
       </div>
+
+      <button type="button" className={`${secondary} mt-2 w-full`} disabled={busy !== null || !info} onClick={() => void peek()}>
+        {busy === 'peek' ? 'Trying…' : 'Try to peek as a stranger'}
+      </button>
+      {peeked && (
+        <div className="mt-2 rounded border border-white/15 bg-black/40 p-2 text-sm" aria-live="polite">
+          <div className="text-white/55">What everyone else sees on-chain</div>
+          <div className="break-all font-mono text-xs text-white/80">{peeked.handle}</div>
+          <div className="mt-1 font-bold text-[#ff9a86]">
+            Zama refused: key {short(peeked.stranger)} may not decrypt this.
+          </div>
+        </div>
+      )}
 
       {hasWalletExtension() ? (
         <button type="button" className={`${secondary} mt-2 w-full`} disabled={busy !== null || !info?.matches} onClick={() => void claim()}>

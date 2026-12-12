@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import { addressUrl, txUrl } from '../chain/api'
 import { decryptLastReward } from '../chain/arena'
 import { endChainMatch, retryReward, settleRewards, useChain } from '../chain/chainStore'
-import { BOUNTY_ROUNDS, bountyRound, bountySummary, LOOT } from '../chain/rules'
+import { guestPlayer } from '../chain/identity'
+import { verifyCrates, type CrateProof } from '../chain/proofs'
+import { BOUNTY_ROUNDS, bountyRound, bountySummary, LOOT, tierOf, type Tier } from '../chain/rules'
 import { buffSecondsLeft } from '../game/effects'
 import { useMatch } from '../game/matchStore'
 import { revealRows } from './crateReveal'
@@ -152,11 +154,58 @@ function MatchReward() {
           <div className="mt-1 text-2xl font-extrabold">+{coins} GULCH</div>
         ))}
       {problem && <div className="mt-1 text-[#ff9a86]">{problem}</div>}
+      {reward.status === 'done' && <VerifyCrates />}
       {reward.tx && (
         <div className="mt-1">
           <ExtLink href={txUrl(reward.tx)}>View transaction</ExtLink>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Reads this match's crates straight from the chain and checks them against what the player saw. */
+function VerifyCrates() {
+  const matchId = useChain((s) => s.matchId)
+  const seen = useChain((s) => s.crates)
+  const [proofs, setProofs] = useState<CrateProof[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  if (!matchId || !seen.some((c) => c.sealed)) return null
+  const verify = async () => {
+    setBusy(true)
+    setFailed(false)
+    try {
+      setProofs(await verifyCrates(guestPlayer().address, matchId))
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const waiting = proofs?.some((p) => !p.revealed)
+  return (
+    <div className="mt-2">
+      {(!proofs || waiting) && (
+        <button type="button" className="btn-primary px-4 py-1.5 text-sm" disabled={busy} onClick={() => void verify()}>
+          {busy ? 'Reading the chain…' : proofs ? 'Check again' : 'Verify my crates'}
+        </button>
+      )}
+      {failed && <div className="mt-1 text-[#ff9a86]">Could not reach the chain. Try again.</div>}
+      {proofs?.map((p) => {
+        const roll = seen[p.index]?.roll
+        const matches = roll === undefined || tierOf(roll) === p.tier
+        return (
+          <div key={p.index} className="mt-1">
+            Crate #{p.index + 1}:{' '}
+            {!p.revealed
+              ? 'proof still being published…'
+              : matches
+                ? `${LOOT[p.tier as Tier].label}, KMS proof accepted on-chain, same as you saw ✓`
+                : `${LOOT[p.tier as Tier].label} on-chain, which does NOT match what you saw`}
+          </div>
+        )
+      })}
     </div>
   )
 }
