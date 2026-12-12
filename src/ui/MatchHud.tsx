@@ -129,7 +129,7 @@ export function KillFeed() {
   )
 }
 
-function Table({ m }: { m: MatchState }) {
+function Table({ m, arrive = false }: { m: MatchState; arrive?: boolean }) {
   return (
     <table className="w-full text-left text-sm">
       <thead className="text-xs uppercase tracking-[0.18em] text-ink/55">
@@ -140,7 +140,7 @@ function Table({ m }: { m: MatchState }) {
           <th className="pr-1.5 text-right">D</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody className={arrive ? 'stagger' : undefined}>
         {ranking(m).map((r, i) => (
           <tr key={r.id} className={`border-t border-white/5 text-base tabular-nums ${r.id === PLAYER_ID ? 'bg-accent/20 text-white' : ''}`}>
             <td className="py-0.5 pl-1.5">{i + 1}</td>
@@ -205,12 +205,12 @@ export function MatchOver() {
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/70 pb-[max(0.75rem,var(--sab))] pl-[max(0.75rem,var(--sal))] pr-[max(0.75rem,var(--sar))] pt-[max(0.75rem,var(--sat))] font-ui text-ink backdrop-blur-sm">
       <div className="glass grid max-h-full w-full max-w-sm animate-[card-in_0.45s_var(--ease-out)_both] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 p-5 text-center font-semibold short:max-w-3xl short:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] short:grid-rows-[minmax(0,1fr)_auto] short:gap-x-4 short:gap-y-2 short:p-3">
-        <header className="short:self-center">
+        <header className="stagger short:self-center">
           <h2 className={`text-6xl font-extrabold uppercase leading-none short:text-4xl ${won ? 'text-accent' : 'text-white'}`}>{won ? 'Victory' : `${winner} wins`}</h2>
           <p className="mt-1 text-lg uppercase tracking-[0.14em] text-ink/70">You finished #{place}</p>
         </header>
         <div className="min-h-0 overflow-y-auto pr-1 short:col-start-2 short:row-span-2 short:row-start-1">
-          <Table m={m} />
+          <Table m={m} arrive />
           <ChainResult />
         </div>
         <button type="button" className="btn-primary w-full py-3 text-xl short:py-2 short:text-lg" onClick={() => window.location.reload()}>
@@ -281,7 +281,7 @@ function PauseMenu({ onSettings }: { onSettings: () => void }) {
         <div className="w-full max-w-sm">
           <div className="text-sm font-semibold uppercase tracking-[0.4em] text-accent">{MAPS[MAP].name}</div>
           <h2 className="mb-6 text-7xl font-extrabold uppercase leading-none tracking-wide text-white short:mb-2 short:text-4xl">Paused</h2>
-          <div className="flex flex-col gap-1.5">
+          <div className="stagger flex flex-col gap-1.5">
             <button type="button" onClick={lockPointer} className={`${menuItem} border-transparent bg-accent text-on-accent hover:bg-accent-hi`}>
               Resume
             </button>
@@ -299,7 +299,7 @@ function PauseMenu({ onSettings }: { onSettings: () => void }) {
           </div>
           <LockHint />
         </div>
-        <section className="glass hidden w-full max-w-md p-5 md:block">
+        <section className="glass hidden w-full max-w-md animate-[rise_0.35s_var(--ease-out)_backwards] p-5 md:block">
           <div className="mb-3 flex items-baseline justify-between">
             <h3 className="text-2xl font-bold uppercase tracking-wider">Standings</h3>
             <span className="text-lg tabular-nums text-ink/70">

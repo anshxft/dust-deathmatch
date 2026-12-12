@@ -39,7 +39,7 @@ function TopBar({ tab, onTab, onSettings }: { tab: Tab | null; onTab: (t: Tab | 
   const fullscreen = useFullscreen()
   const muted = useSettings((s) => s.master) === 0
   return (
-    <header className="absolute inset-x-0 top-0 z-20 grid h-[calc(3.5rem+var(--sat))] grid-cols-[1fr_auto_1fr] border-b pl-[var(--sal)] pr-[var(--sar)] pt-[var(--sat)] short:h-[calc(2.75rem+var(--sat))] border-white/10 bg-gradient-to-b from-black/80 to-black/45 backdrop-blur-md">
+    <header className="absolute inset-x-0 top-0 z-20 grid animate-[drop_0.4s_var(--ease-out)_backwards] h-[calc(3.5rem+var(--sat))] grid-cols-[1fr_auto_1fr] border-b pl-[var(--sal)] pr-[var(--sar)] pt-[var(--sat)] short:h-[calc(2.75rem+var(--sat))] border-white/10 bg-gradient-to-b from-black/80 to-black/45 backdrop-blur-md">
       <div className="flex items-stretch">
         <IconButton label="Home" onClick={() => onTab(null)}>
           <HomeIcon />

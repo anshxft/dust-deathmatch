@@ -45,7 +45,7 @@ async function marketInfo(): Promise<{ market: string; operator: string }> {
 }
 
 /** Seal `amount`, send it and wait for the dealer. `onSealed` gets the ciphertext the chain will see. */
-export async function makeOffer(item: number, amount: number, onSealed: (handle: string) => void): Promise<OfferResult> {
+export async function makeOffer(item: number, amount: number, onSealed: (handle: string) => void, onOpening?: () => void): Promise<OfferResult> {
   const me = guestPlayer()
   const { market, operator } = await marketInfo()
   const { arena, chainId } = await arenaInfo()
@@ -73,6 +73,7 @@ export async function makeOffer(item: number, amount: number, onSealed: (handle:
     job = await call<OfferJob>(`/market/offer/${me.address}`)
   }
   if (!job.reserveHandle || !job.paidHandle) throw new Error('offer result is incomplete')
+  onOpening?.()
   const [price, paid] = await decryptMine(me, market, [job.reserveHandle, job.paidHandle])
   return { sold: Boolean(job.sold), price: Number(price), paid: Number(paid), tx: job.tx, sealed: offer }
 }

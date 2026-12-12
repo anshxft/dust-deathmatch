@@ -4,9 +4,20 @@ import { guestPlayer } from '../chain/identity'
 import { BADGES, makeOffer, marketPlayer, PRICE_SPREAD, type MarketPlayer, type OfferResult } from '../chain/market'
 import { checkOffer, defaultOffer } from './offer'
 import { vaultError } from './vaultError'
+import { HowZama, Once, StepTrail } from './Zama'
+import { OFFER_STEPS, type OfferStep } from './zamaSteps'
 
 const button = 'rounded px-3 py-1.5 text-sm font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed disabled:opacity-40'
 const primary = `${button} bg-accent text-on-accent hover:bg-accent-hi`
+
+// BlackMarket.sol, said plainly
+const HOW = [
+  { text: 'Your offer is encrypted in this browser before it leaves, with a proof that it is well formed.', tech: 'encrypted input, FHE.fromExternal' },
+  { text: 'The dealer price is drawn on-chain and locked while the contract decides.', tech: 'FHE.randEuint8' },
+  { text: 'The two numbers are compared while both stay locked.', tech: 'FHE.ge, FHE.le, FHE.select' },
+  { text: 'Only sold or not sold goes public, with proof from the Zama key network.', tech: 'FHE.checkSignatures' },
+  { text: 'The price and what you paid open for you alone.', tech: 'FHE.allow, user decryption' },
+]
 
 /** Sealed offers for cosmetic badges: the dealer's price is hidden on-chain and so is your offer. */
 export function BlackMarket({ onSettled }: { onSettled: () => void }) {
@@ -15,6 +26,7 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
   const [item, setItem] = useState<number>(0)
   const [amount, setAmount] = useState(() => String(defaultOffer(BADGES[0].floor)))
   const [busy, setBusy] = useState(false)
+  const [step, setStep] = useState<OfferStep>('seal')
   const [sealed, setSealed] = useState<string | null>(null)
   const [result, setResult] = useState<(OfferResult & { offered: number }) | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -49,12 +61,21 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
   }
 
   const send = async () => {
+    setStep('seal')
     setBusy(true)
     setProblem(null)
     setResult(null)
     setSealed(null)
     try {
-      const outcome = await makeOffer(item, value, setSealed)
+      const outcome = await makeOffer(
+        item,
+        value,
+        (handle) => {
+          setSealed(handle)
+          setStep('chain')
+        },
+        () => setStep('open'),
+      )
       setResult({ ...outcome, offered: value })
       if (outcome.sold) setBought((bits) => bits | (1 << item))
       onSettled() // the balance has a new ciphertext, whether or not the dealer sold
@@ -68,11 +89,10 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
   }
 
   return (
-    <div className="mb-2 rounded-lg border border-accent/40 bg-on-accent/90 p-3">
-      <div className="text-sm font-bold uppercase tracking-[0.25em] text-ink/60">Black market</div>
-      <p className="mt-1 text-sm text-white/60">The dealer has a secret price. Your offer is encrypted, so nobody can see either number.</p>
+    <div className="mb-2">
+      <p className="px-1 text-sm text-white/70">The dealer has a secret price. Beat it with a sealed offer.</p>
 
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      <div className="stagger mt-2 grid grid-cols-3 gap-2">
         {BADGES.map((b) => (
           <button
             key={b.item}
@@ -80,7 +100,7 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
             aria-pressed={item === b.item}
             disabled={busy}
             onClick={() => pick(b.item)}
-            className={`rounded border px-1 py-1.5 text-center ${item === b.item ? 'border-accent bg-accent/15' : 'border-white/15 bg-white/5'}`}
+            className={`rounded border px-1 py-1.5 text-center transition hover:-translate-y-0.5 ${item === b.item ? 'border-accent bg-accent/15' : 'border-white/15 bg-white/5'}`}
           >
             <span className="block text-sm font-bold uppercase">{b.name}</span>
             <span className="block text-xs text-white/55">{owned(b.item) ? 'owned' : `${b.floor}–${b.floor + PRICE_SPREAD - 1}`}</span>
@@ -110,10 +130,11 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
       {!owned(item) && !busy && <p className={`mt-1 text-sm ${offer.ok ? 'text-white/55' : 'text-warn'}`}>{offer.hint}</p>}
 
       <div aria-live="polite" className="text-sm">
-        {busy && <p className="mt-2 text-white/70">{sealed ? 'Sealed. The dealer is deciding on-chain, about a minute…' : 'Sealing your offer in this browser…'}</p>}
+        {busy && <StepTrail steps={OFFER_STEPS} current={step} />}
         {sealed && <p className="mt-1 break-all font-mono text-xs text-fhe/80">Chain sees only: {sealed}</p>}
         {result && (
-          <p className={`mt-2 font-bold ${result.sold ? 'text-[#9be08a]' : 'text-warn'}`}>
+          <Once key={result.sealed} anim="animate-[loot-pop_0.55s_var(--ease-out)_backwards]" className={`mt-2 rounded-lg border bg-black/45 p-2.5 ${result.sold ? 'border-success' : 'border-warn/60'}`}>
+          <p className={`font-bold ${result.sold ? 'text-success' : 'text-warn'}`}>
             {result.sold
               ? `Sold! You paid ${result.paid}. The dealer would have taken ${result.price}.`
               : result.offered >= result.price
@@ -125,10 +146,12 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
               </a>
             )}
           </p>
+          </Once>
         )}
         {problem && <p className="mt-2 text-danger-hi">{problem}</p>}
       </div>
       <p className="mt-2 text-xs text-white/45">Paid with match GULCH, not daily coins. Badges are cosmetic and change nothing in a match.</p>
+      <HowZama points={HOW} />
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import type { FhevmInstance } from '@zama-fhe/relayer-sdk/web'
+import type { DecryptStep } from '../ui/zamaSteps'
 import { signTyped, type Player } from './identity'
 
 /**
@@ -77,11 +78,14 @@ export function preloadFhe(): void {
 const ZERO = /^0x0+$/
 
 /** Decrypt the player's own euint handles (zero handles read as 0 without a network call). `remember` keeps the permit. */
-export async function decryptMine(player: Player, contract: string, handles: string[], remember = true): Promise<bigint[]> {
+export async function decryptMine(player: Player, contract: string, handles: string[], remember = true, onStep?: (step: DecryptStep) => void): Promise<bigint[]> {
   const live = handles.filter((h) => !ZERO.test(h))
   if (!live.length) return handles.map(() => 0n)
+  onStep?.('load')
   const fhe = await sdk()
+  onStep?.('permit')
   const p = await permitFor(fhe, player, contract, remember)
+  onStep?.('open')
   const out = await fhe.userDecrypt(
     live.map((handle) => ({ handle, contractAddress: contract })),
     p.privateKey,

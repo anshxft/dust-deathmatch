@@ -9,6 +9,8 @@ const scramble = (length: number) => Array.from({ length }, () => HEX[Math.floor
 /** A freshly decrypted number: a moment of ciphertext, then the value settles with a glow. */
 export function CipherNumber({ value, prefix = '' }: { value: number; prefix?: string }) {
   const [noise, setNoise] = useState<string | null>(null)
+  /** the value whose landing has played: shown again from a hidden tab, it stays still */
+  const [landed, setLanded] = useState<number | null>(null)
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -25,7 +27,10 @@ export function CipherNumber({ value, prefix = '' }: { value: number; prefix?: s
   }, [value])
 
   return (
-    <span className={noise === null ? 'inline-block animate-[cipher-land_0.45s_ease-out] text-fhe' : 'inline-block font-mono text-fhe/70'}>
+    <span
+      onAnimationEnd={() => setLanded(value)}
+      className={noise !== null ? 'inline-block font-mono text-fhe/70' : `inline-block text-fhe ${landed === value ? '' : 'animate-[cipher-land_0.45s_ease-out]'}`}
+    >
       {noise ?? `${prefix}${value}`}
     </span>
   )

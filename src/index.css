@@ -191,6 +191,30 @@ button:not(:disabled), summary, select { cursor: pointer; }
   88% { opacity: 1; }
   100% { opacity: 0; }
 }
+/* menus arriving: translate and opacity only, and nothing stays applied once it has played */
+@keyframes rise {
+  from { opacity: 0; translate: 0 10px; }
+}
+@keyframes drop {
+  from { opacity: 0; translate: 0 -100%; }
+}
+@keyframes unlock {
+  0% { opacity: 0; scale: 0.4; rotate: -35deg; }
+  60% { opacity: 1; scale: 1.18; }
+}
+@keyframes fill {
+  from { scale: 0 1; }
+}
+@utility stagger {
+  & > * { animation: rise 0.35s var(--ease-out) backwards; }
+  & > :nth-child(2) { animation-delay: 45ms; }
+  & > :nth-child(3) { animation-delay: 90ms; }
+  & > :nth-child(4) { animation-delay: 135ms; }
+  & > :nth-child(5) { animation-delay: 180ms; }
+  & > :nth-child(n + 6) { animation-delay: 225ms; }
+}
+.glass button:active:not(:disabled) { scale: 0.97; }
+details[open] > :not(summary):not(.stagger) { animation: rise 0.25s var(--ease-out) backwards; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition-duration: 0.01ms !important; }
 }

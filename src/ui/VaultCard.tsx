@@ -27,38 +27,41 @@ export function VaultCard({ open, onOpen }: { open: boolean; onOpen: (open: bool
   }
 
   return (
-    <section data-vault={open ? 'open' : 'closed'} className={`glass flex min-h-0 flex-col self-end overflow-hidden ${open ? 'w-full' : 'shrink-0'}`}>
-      <button type="button" aria-expanded={open} onClick={toggle} className="flex w-full shrink-0 items-center gap-2 px-3 py-1.5 text-left text-base font-bold uppercase tracking-wide hover:bg-white/5">
-        <LockIcon size={18} className="text-fhe" />
-        <span className="flex-1 pr-2">Zama vault</span>
+    <section data-vault={open ? 'open' : 'closed'} className={`glass flex animate-[rise_0.35s_var(--ease-out)_backwards] min-h-0 flex-col self-end overflow-hidden ${open ? 'w-full' : 'shrink-0'}`}>
+      <button type="button" aria-expanded={open} onClick={toggle} className="group flex w-full shrink-0 items-center gap-2 px-3 py-2 text-left text-base font-bold uppercase tracking-wide hover:bg-white/5">
+        <LockIcon size={18} className="text-fhe transition-transform duration-300 group-hover:-rotate-12 group-hover:scale-125" />
+        <span className="flex-1">Zama vault</span>
+        <span className="rounded-sm bg-fhe px-1.5 text-xs font-extrabold text-on-accent">FHE</span>
         <ChevronIcon open={open} size={18} className="text-white/60" />
       </button>
       {used && (
-        <div className={open ? 'flex min-h-0 flex-col' : 'hidden'}>
+        <div className={open ? 'flex min-h-0 animate-[rise_0.3s_var(--ease-out)_backwards] flex-col' : 'hidden'}>
           <p className="shrink-0 px-3 text-xs text-white/55">
-            <span className="text-fhe">Yellow</span> is encrypted on-chain. Built with Zama FHEVM, on the Sepolia test network.
+            <span className="text-fhe">Yellow</span> means locked on-chain. Zama FHEVM, Sepolia test network.
           </p>
-          <div className="mt-2 flex shrink-0 gap-1 border-b border-white/10 px-2" aria-label="Vault sections">
+          <div className="relative mt-2 flex shrink-0 border-b border-white/10 px-2" aria-label="Vault sections">
             {TABS.map(({ id, label }) => (
               <button
                 key={id}
                 type="button"
                 aria-pressed={tab === id}
                 onClick={() => setTab(id)}
-                className={`flex-1 border-b-[3px] py-1.5 text-sm font-bold uppercase tracking-wider transition-colors ${tab === id ? 'border-fhe text-white' : 'border-transparent text-ink/60 hover:text-white'}`}
+                className={`flex-1 py-2 text-sm font-bold uppercase tracking-wider transition-colors ${tab === id ? 'text-white' : 'text-ink/60 hover:text-white'}`}
               >
                 {label}
               </button>
             ))}
+            {/* one underline that slides to the open tab */}
+            <span aria-hidden className="absolute bottom-0 left-2 h-[3px] w-[calc((100%-1rem)/3)] bg-fhe transition-transform duration-300 ease-out" style={{ transform: `translateX(${TABS.findIndex((t) => t.id === tab) * 100}%)` }} />
           </div>
           <div className="min-h-0 overflow-y-auto p-2">
-            <div hidden={tab !== 'rewards'}>
+            <div hidden={tab !== 'rewards'} className="animate-[rise_0.25s_var(--ease-out)_backwards]">
               <RewardsVault key={offers} />
             </div>
-            <div hidden={tab !== 'market'}>
+            <div hidden={tab !== 'market'} className="animate-[rise_0.25s_var(--ease-out)_backwards]">
               <BlackMarket onSettled={() => setOffers((n) => n + 1)} />
             </div>
-            <div hidden={tab !== 'daily'}>
+            <div hidden={tab !== 'daily'} className="animate-[rise_0.25s_var(--ease-out)_backwards]">
               <VaultPanel />
             </div>
           </div>

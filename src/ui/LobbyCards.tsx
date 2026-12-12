@@ -97,7 +97,7 @@ function News() {
 /** The stacked cards down the left side; hidden on short screens where they would not fit. */
 export function LeftCards({ onOpenLoadout }: { onOpenLoadout: () => void }) {
   return (
-    <div className="hidden min-h-0 flex-col gap-3 overflow-y-auto [@media(min-height:600px)]:flex">
+    <div className="stagger hidden min-h-0 flex-col gap-3 overflow-y-auto [@media(min-height:600px)]:flex">
       <DailyMission />
       <FeaturedWeapon onOpen={onOpenLoadout} />
       <News />
@@ -110,7 +110,7 @@ export function NameCard() {
   const profile = useProfile()
   const { level, into, span } = levelOf(xpOf(profile))
   return (
-    <div className="glass pointer-events-auto flex w-[min(92vw,22rem)] items-center gap-3 px-3 py-1.5">
+    <div className="glass pointer-events-auto flex animate-[rise_0.35s_var(--ease-out)_backwards] w-[min(92vw,22rem)] items-center gap-3 px-3 py-1.5">
       <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-accent text-xl font-bold leading-none text-on-accent" title="Level">
         {level}
       </div>

@@ -1,3 +1,4 @@
+import type { DecryptStep } from '../ui/zamaSteps'
 import { AbiCoder, getBytes, id, keccak256 } from 'ethers'
 import { api, call, post } from './api'
 import { decryptMine } from './fheDecrypt'
@@ -122,9 +123,9 @@ export async function settleMatch(matchId: string, kills: number, headshots: num
 export const arenaPlayer = (address: string) => call<ArenaPlayer>(`/arena/player/${address}`)
 
 /** The player's coin balance, decrypted in this browser. */
-export async function decryptCoins(who: Player, handle: string): Promise<number> {
+export async function decryptCoins(who: Player, handle: string, onStep?: (step: DecryptStep) => void): Promise<number> {
   const { coin } = await arenaInfo()
-  return Number((await decryptMine(who, coin, [handle]))[0])
+  return Number((await decryptMine(who, coin, [handle], true, onStep))[0])
 }
 
 /** The reward of the player's last match, decrypted in this browser. */

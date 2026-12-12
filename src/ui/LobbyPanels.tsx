@@ -7,7 +7,7 @@ import { useWorldReady } from '../game/worldReady'
 import { isIosBrowserTab, isTouchDevice } from '../input/touch'
 import { setEditingLayout } from '../input/touchLayout'
 import { GUNS, type GunId } from '../weapons/loadout'
-import { ChevronIcon } from './icons'
+import { ChevronIcon, LockIcon, UnlockIcon } from './icons'
 import { loadPickedMap, MAP, MAPS, pickMap, usePickedMap, type MapId } from '../map/theme'
 
 const CONTROLS: Array<[string, string]> = [
@@ -105,7 +105,7 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
   const picked = usePickedMap()
   const worldReady = useWorldReady()
   return (
-    <div className="grid gap-2.5 short:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] short:items-start short:gap-x-3 short:gap-y-2">
+    <div className="stagger grid gap-2.5 short:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] short:items-start short:gap-x-3 short:gap-y-2">
       <MapPicker />
       <div className="grid gap-1.5 short:grid-cols-3 short:gap-1">
         <div className="short:col-span-3">
@@ -180,7 +180,7 @@ export function LoadoutPanel() {
     <div className="grid gap-4">
       <div>
         <Heading>Primary weapon</Heading>
-        <div className="grid gap-1.5">
+        <div className="stagger grid gap-1.5">
           {PRIMARIES.map((g) => {
             const spec = specOf(g)
             return (
@@ -236,10 +236,35 @@ function Fold({ title, children, open = false }: { title: string; children: Reac
   )
 }
 
+const FLOW = [
+  { title: 'Locked', body: 'Numbers are drawn or sent already encrypted' },
+  { title: 'Used locked', body: 'Contracts add and compare them without opening' },
+  { title: 'Yours', body: 'Only the allowed key can open the result' },
+]
+
+/** The whole idea in one picture: three stops, filled in order when the panel opens. */
+function ZamaFlow() {
+  return (
+    <ol className="mb-3 grid grid-cols-3 text-center">
+      {FLOW.map((s, i) => (
+        <li key={s.title} className="relative animate-[rise_0.4s_var(--ease-out)_backwards] px-1" style={{ animationDelay: `${i * 220}ms` }}>
+          {i > 0 && (
+            <span aria-hidden className="absolute right-[calc(50%+1.25rem)] top-[1.1rem] h-0.5 w-[calc(100%-2.5rem)] origin-left animate-[fill_0.3s_ease-out_backwards] bg-fhe" style={{ animationDelay: `${i * 220}ms` }} />
+          )}
+          <span className="mx-auto grid h-9 w-9 place-items-center rounded-full border border-fhe/60 bg-fhe/10 text-fhe">{i === 2 ? <UnlockIcon size={18} /> : <LockIcon size={18} />}</span>
+          <span className="mt-1 block text-sm font-bold uppercase leading-tight tracking-wide text-ink">{s.title}</span>
+          <span className="block text-xs leading-snug text-white/60">{s.body}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 export function ZamaPanel() {
   return (
     <div className="text-base">
       <p className="mb-2 text-sm font-semibold uppercase tracking-[0.2em] text-fhe">Built with Zama FHEVM</p>
+      <ZamaFlow />
       <p className="text-lg font-bold text-ink">Why is everything locked?</p>
       <ul className="mt-1 space-y-1 text-ink/80">
         <li>Without encryption, every player could see what is inside a crate before opening it.</li>
@@ -250,6 +275,7 @@ export function ZamaPanel() {
         <Fold title="Crates">Drawn with Zama's on-chain randomness. Only you can open the result during the match, and anyone can verify it afterwards.</Fold>
         <Fold title="Bounty">One player is marked each round, revealed after the match.</Fold>
         <Fold title="Coins">Only your own key can decrypt your balance. The leaderboard shows kills, never coins.</Fold>
+        <Fold title="Black market">Your offer is encrypted before it leaves your browser. The contract compares it with a locked price; only sold or not sold goes public.</Fold>
         <Fold title="Odds">
           <dl className="grid grid-cols-[1fr_auto] gap-y-0.5 tabular-nums">
             {CRATE_ODDS.map(([tier, chance]) => (
@@ -279,7 +305,7 @@ export function ZamaPanel() {
 export function ControlsPanel() {
   return (
     <div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-base">
+      <dl className="stagger grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-base">
         {CONTROLS.map(([k, v]) => (
           <Fragment key={k}>
             <dt className="font-semibold text-ink">{k}</dt>

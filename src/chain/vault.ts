@@ -1,4 +1,5 @@
 import { CHAIN_API } from './api'
+import type { DecryptStep } from '../ui/zamaSteps'
 import { decryptMine } from './fheDecrypt'
 import { getPlayer, type Player } from './identity'
 import { ACTION_CRATE, ACTION_DAILY, actionDigest } from './vaultDigest'
@@ -117,18 +118,20 @@ export const vault = {
     return call<VaultState>(`/vault/${player.address}`)
   },
   /** The player's own coins and last daily amount, decrypted in this browser. */
-  myCoins: async (player: Player, s: VaultState): Promise<{ coins: number; lastDaily: number }> => {
+  myCoins: async (player: Player, s: VaultState, onStep?: (step: DecryptStep) => void): Promise<{ coins: number; lastDaily: number }> => {
     const { address } = await vaultAddress()
-    const [coins, lastDaily] = await decryptMine(player, address, [s.balanceHandle, s.lastDailyHandle])
+    const [coins, lastDaily] = await decryptMine(player, address, [s.balanceHandle, s.lastDailyHandle], true, onStep)
     return { coins: Number(coins), lastDaily: Number(lastDaily) }
   },
-  claimDaily: async (player: Player) => {
+  claimDaily: async (player: Player, onSent?: () => void) => {
     await call<DailyJob>('/vault/daily', { method: 'POST', body: JSON.stringify(await signed(player, ACTION_DAILY)) })
+    onSent?.()
     return poll(() => call<DailyJob>(`/vault/daily/${player.address}`))
   },
-  openCrate: async (player: Player) => {
+  openCrate: async (player: Player, onSent?: () => void) => {
     const started = await call<VaultCrateJob>('/vault/crate', { method: 'POST', body: JSON.stringify(await signed(player, ACTION_CRATE)) })
     if (!started.key) throw new Error('no crate job key')
+    onSent?.()
     return poll(() => call<VaultCrateJob>(`/vault/crate/${started.key}`))
   },
 }
