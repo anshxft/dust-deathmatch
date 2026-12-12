@@ -22,6 +22,9 @@ import { consumePerk } from '../chain/vault'
 import { perkEffect, startingHp } from '../game/perks'
 import { beginChainMatch } from '../chain/chainStore'
 import { farthestSpawn, livingActors, registerActor } from '../bots/actors'
+import { getLobby } from '../game/boot'
+import { getNet, sendNet } from '../net/netStore'
+import { practiceOnly } from '../chain/chainStore'
 import { DEATH_ROLL_MAX, DEATH_TURN_RATE, easeAngle, lookAt } from './deathCam'
 import type { Vec3 } from '../map/building'
 import { findVault, VAULT_SEC } from '../map/vaults'
@@ -125,12 +128,19 @@ export function Player({ ref, spawn = [0, 2, 8], spawns, sensitivity = 0.0022 }:
     const onLock = () => {
       // every lock (re)starts the clock: harmless if already running, and recovers if the match store was reset
       if (isPlaying()) markStarted()
+      // the room keeps one clock: ask for it on every (re)start so a pause does not drift
+      if (isPlaying() && isMatchLive() && getLobby().mode === 'friends') sendNet({ t: 'start' })
       // protection counts from when the deploy screen lifts; until then it is Infinity, so nothing can hurt you
       if (isPlaying() && isMatchLive() && protectedUntil.current === Infinity) {
         protectedUntil.current = performance.now() + SPAWN_PROTECT_MS
         setHud({ protectedUntil: protectedUntil.current })
         markStarted()
-        beginChainMatch()
+        if (getLobby().mode === 'friends') {
+          practiceOnly('friends match')
+          // everyone would otherwise start on the same spot
+          const seat = Number(getNet().you.split('-')[1]) || 0
+          if (spawns?.length) pendingTeleport.current = new THREE.Vector3(...spawns[seat % Math.min(9, spawns.length)].pos)
+        } else beginChainMatch()
         // a perk won from a lobby vault crate applies once, at the start of this match
         const tier = consumePerk()
         const fx = tier ? perkEffect(tier) : null

@@ -44,6 +44,24 @@ export function recordKill(m: MatchState, killer: string, victim: string, headsh
   return { ...m, scores, feed, log, over: reached, winner: reached ? killer : null }
 }
 
+/** End the match now, for modes that are not won on kills. */
+export function finishMatch(m: MatchState, winner: string | null): MatchState {
+  return m.over ? m : { ...m, over: true, winner }
+}
+
+/** Someone who left before getting or giving a kill is dropped from the scoreboard; a real score stays. */
+export function withoutIdlePlayer(m: MatchState, id: string): MatchState {
+  const s = m.scores[id]
+  if (!s || s.kills > 0 || s.deaths > 0) return m
+  const { [id]: _gone, ...scores } = m.scores
+  return { ...m, scores }
+}
+
+/** Someone who joins a running match gets an empty score line. */
+export function withPlayer(m: MatchState, p: MatchPlayer): MatchState {
+  return m.scores[p.id] ? m : { ...m, scores: { ...m.scores, [p.id]: { name: p.name, kills: 0, deaths: 0 } } }
+}
+
 export function tickMatch(m: MatchState, dt: number): MatchState {
   if (m.over) return m
   const timeLeft = Math.max(0, m.timeLeft - dt)

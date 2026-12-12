@@ -115,6 +115,12 @@ async function connect(): Promise<void> {
 }
 
 /** Draw every crate and bounty roll on-chain (encrypted) as the match starts. */
+/** For matches the server cannot check (friends rooms): no on-chain match, and the badge says why. */
+export function practiceOnly(reason: string): void {
+  matchIdPromise = Promise.resolve(null)
+  set({ mode: 'offline', waking: false, offlineReason: reason })
+}
+
 export function beginChainMatch(): void {
   if (state.mode === 'checking') set({ mode: 'offline', waking: false, offlineReason: 'match started before the chain server woke' })
   if (state.mode !== 'online') return

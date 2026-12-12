@@ -5,6 +5,7 @@ import { CRATE_SPOTS } from './crateSpots'
 import { levelFrom, lobbyFrom, MODES, searchWith, type BotLevel, type LobbyConfig } from './lobbyConfig'
 import { hasStarted, startMatch } from './matchStore'
 import { isTouchDevice } from '../input/touch'
+import { leaveRoom } from '../net/netStore'
 
 /**
  * Creates the match once per page load. Kept out of App.tsx on purpose: a hot reload of App re-runs its
@@ -21,7 +22,8 @@ const listeners = new Set<() => void>()
 
 function createMatch(l: Lobby) {
   startMatch(
-    [{ id: 'player', name: 'You' }, ...Array.from({ length: l.bots }, (_, i) => ({ id: `bot-${i}`, name: BOT_NAMES[i % BOT_NAMES.length] }))],
+    // friends rooms have no bots: the others are added as they join
+    [{ id: 'player', name: 'You' }, ...Array.from({ length: l.mode === 'friends' ? 0 : l.bots }, (_, i) => ({ id: `bot-${i}`, name: BOT_NAMES[i % BOT_NAMES.length] }))],
     MODES[l.mode].sec,
     MODES[l.mode].kills,
   )
@@ -40,6 +42,7 @@ export function setLobby(patch: Partial<Lobby>): void {
   if (hasStarted()) return
   const next = { ...lobby, ...patch }
   if (next.mode === lobby.mode && next.bots === lobby.bots && next.level === lobby.level) return
+  if (next.mode !== 'friends') leaveRoom()
   lobby = next
   createMatch(lobby)
   // replaceState, not location.search: changing the URL that way reloads the page and the whole world

@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { getBombs } from '../game/bombStore'
+import { BOMB_SPOTS } from '../game/bombSpots'
 import { listenerPose } from '../audio/spatial'
 import { shotsSince } from '../bots/actors'
 import { getChain } from '../chain/chainStore'
@@ -41,7 +43,7 @@ function drawCompass(g: CanvasRenderingContext2D, fx: number, fz: number) {
     g.fillText(label, x, 21)
   }
   g.globalAlpha = 1
-  g.fillStyle = '#ff6a3d'
+  g.fillStyle = '#d9b25f'
   g.beginPath()
   g.moveTo(COMPASS_W / 2 - 5, COMPASS_H)
   g.lineTo(COMPASS_W / 2 + 5, COMPASS_H)
@@ -144,6 +146,19 @@ export function Radar() {
         g.fillStyle = c?.status === 'open' ? (c.tier ? LOOT[c.tier].color : '#888') + '88' : '#ffb199'
         g.fillRect(pt[0] - 3.5, pt[1] - 3.5, 7, 7)
       })
+
+      const bomb = getBombs().live
+      if (bomb) {
+        const [bx, , bz] = BOMB_SPOTS[bomb.spot]
+        // clamped to the edge like the crates, so a far bomb still shows which way to run
+        const pt = toRadar(bx - p.x, bz - p.z, p.fx, p.fz, RANGE, R, true)
+        if (pt) {
+          g.fillStyle = Math.floor(performance.now() / 300) % 2 ? '#ff5747' : '#ffffff'
+          g.beginPath()
+          g.arc(pt[0], pt[1], 6, 0, Math.PI * 2)
+          g.fill()
+        }
+      }
 
       const now = performance.now() / 1000
       for (const s of shotsSince(now - SHOT_SHOW_SEC)) {

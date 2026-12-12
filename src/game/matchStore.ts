@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createMatch, recordKill, tickMatch, type MatchPlayer, type MatchState } from './match'
+import { createMatch, finishMatch, recordKill, tickMatch, withPlayer, withoutIdlePlayer, type MatchPlayer, type MatchState } from './match'
 
 let state: MatchState = createMatch([])
 let started = false
@@ -40,6 +40,33 @@ export function matchKill(killer: string, victim: string, headshot: boolean): vo
   const next = recordKill(state, killer, victim, headshot, performance.now())
   if (next === state) return
   state = next
+  emit()
+}
+
+export function endMatchNow(winner: string | null): void {
+  const next = finishMatch(state, winner)
+  if (next === state) return
+  state = next
+  emit()
+}
+
+export function addPlayer(player: MatchPlayer): void {
+  const next = withPlayer(state, player)
+  if (next === state) return
+  state = next
+  emit()
+}
+
+export function dropIdlePlayer(id: string): void {
+  const next = withoutIdlePlayer(state, id)
+  if (next === state) return
+  state = next
+  emit()
+}
+
+/** Seconds left as the friends room counts them, so late starters end together with the rest. */
+export function setTimeLeft(seconds: number): void {
+  state = { ...state, timeLeft: Math.max(1, Math.min(state.durationSec, seconds)) }
   emit()
 }
 

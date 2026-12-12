@@ -1,4 +1,5 @@
 import { useHud } from './hudStore'
+import { useLobby } from '../game/boot'
 import { useEffect, useState } from 'react'
 import { addressUrl, txUrl } from '../chain/api'
 import { decryptLastReward, MAX_KILLS } from '../chain/arena'
@@ -101,8 +102,10 @@ export function BountyIntro() {
   const elapsed = useMatch((m) => Math.floor(m.durationSec - m.timeLeft))
   const sealed = useChain((s) => s.mode === 'online')
   const drawn = useChain((s) => !!s.matchId)
+  // friends would each have their own secret target, so there is no bounty among them
+  const friends = useLobby().mode === 'friends'
   // from the first ticking second: before that the deploy screen covers it
-  if (elapsed < 1 || elapsed > BOUNTY_INTRO_SEC) return null
+  if (friends || elapsed < 1 || elapsed > BOUNTY_INTRO_SEC) return null
   return (
     <div data-hud="bountyintro" className="pointer-events-none absolute left-1/2 top-[24%] w-max max-w-[92vw] -translate-x-1/2 text-center font-ui text-ink [text-shadow:0_1px_3px_#000]">
       <div className="animate-[banner-in_6s_ease-out_forwards] bg-gradient-to-r from-transparent via-black/80 to-transparent px-14 py-2">
@@ -121,9 +124,12 @@ export function BountyBanner() {
   const duration = useMatch((m) => m.durationSec)
   const round = bountyRound(elapsed, duration)
   const buff = buffSecondsLeft()
+  // Bomb Squad puts its own objective in this spot; friends matches have no bounty
+  const mode = useLobby().mode
+  const bomb = mode === 'bomb'
   return (
-    <div data-hud="bounty" className="pointer-events-none absolute left-1/2 top-[7.4rem] -translate-x-1/2 whitespace-nowrap text-center font-ui text-sm font-semibold uppercase tracking-widest text-ink [text-shadow:0_1px_3px_#000]">
-      <div className="opacity-80">
+    <div data-hud="bounty" className={`${bomb ? 'top-[10rem]' : 'top-[7.4rem]'} pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-center font-ui text-sm font-semibold uppercase tracking-widest text-ink [text-shadow:0_1px_3px_#000]`}>
+      <div className={bomb || mode === 'friends' ? 'hidden' : 'opacity-80'}>
         <span className="text-gold">
           Bounty {round + 1}/{BOUNTY_ROUNDS}
         </span>{' '}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import { useBombs } from '../game/bombStore'
 import { addTouchLook, isTouchDevice, isTouchPlaying, setTouchButtons, setTouchPlaying, type TouchButtons } from '../input/touch'
 import { CONTROL_PX, placeControl, resetLayout, setEditingLayout, SIZE_RANGE, useTouchLayout, type ControlId } from '../input/touchLayout'
 import { useHud } from './hudStore'
@@ -79,6 +80,7 @@ export function TouchControls() {
   // the open-crate hand only shows when a crate is in reach
   const nearCrate = useChain((s) => s.nearCrate) !== null
   const canUse = useHud((s) => s.useText) !== null
+  const nearBomb = useBombs((s) => s.near)
   const holdingGun = useHud((s) => s.slot < 3)
   // while dead the death screen owns the middle of the screen; only pause stays
   const dead = useHud((s) => s.dead)
@@ -371,7 +373,7 @@ export function TouchControls() {
         </div>
       )}
       {btn('reload', '', 'Reload', ICONS.reload, hold('reload'))}
-      {(nearCrate || canUse) && btn('use', ' animate-pulse !border-accent-hi !bg-accent/60 !text-white', nearCrate ? 'Open crate' : 'Use', ICONS.use, hold('interact'))}
+      {(nearCrate || canUse || nearBomb) && btn('use', ' animate-pulse !border-accent-hi !bg-accent/60 !text-white', nearBomb ? 'Defuse' : nearCrate ? 'Open crate' : 'Use', ICONS.use, hold('interact'))}
       {holdingGun && btn('drop', '', 'Drop gun', ICONS.drop, hold('drop'))}
       {/* vitals strip and weapon hotbar, between the thumbs */}
       <div className="pointer-events-none flex flex-col gap-1" style={{ ...at('hotbar'), ...px('hotbar') }}>
@@ -387,7 +389,7 @@ export function TouchControls() {
                 tapSlot(i)
               }}
               className={`plate-sm pointer-events-auto relative flex h-[46px] flex-1 select-none flex-col items-center justify-center font-ui uppercase leading-none ${
-                slot === i ? '!bg-[linear-gradient(180deg,rgba(255,106,61,0.55),rgba(150,52,24,0.6))] text-white' : 'text-white/70 active:bg-white/20'
+                slot === i ? '!bg-[linear-gradient(180deg,rgba(217,178,95,0.55),rgba(128,96,36,0.6))] text-white' : 'text-white/70 active:bg-white/20'
               }`}
             >
               <span className={`absolute left-1.5 top-1 text-[10px] font-bold tabular-nums ${slot === i ? 'text-white/85' : 'text-white/45'}`}>{i + 1}</span>

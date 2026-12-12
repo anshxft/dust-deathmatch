@@ -41,8 +41,8 @@ html.ios #root {
 @theme {
   --font-display: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
   --font-ui: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
-  --color-accent: #ff6a3d;
-  --color-accent-hi: #ff8a63;
+  --color-accent: #d9b25f;
+  --color-accent-hi: #f0d189;
   --color-ink: #eef0f2;
   --color-on-accent: #0b0d10;
   /* one meaning per colour: danger = you are being hurt or something failed, success = gained or verified,
@@ -75,7 +75,7 @@ html.ios #root {
   letter-spacing: 0.14em;
   border-radius: 3px;
   transition: background-color 0.15s, transform 0.15s, box-shadow 0.15s;
-  &:hover:not(:disabled) { background: var(--color-accent-hi); box-shadow: 0 6px 28px rgba(255, 106, 61, 0.45); }
+  &:hover:not(:disabled) { background: var(--color-accent-hi); box-shadow: 0 6px 28px rgba(217, 178, 95, 0.45); }
   &:active:not(:disabled) { transform: translateY(1px) scale(0.99); }
   &:disabled { opacity: 0.55; cursor: wait; }
 }
@@ -91,7 +91,7 @@ html.ios #root {
 }
 /*
  * In-match HUD: every readout sits on the same graphite plate with two clipped corners (a stamped tag),
- * condensed bold type, white for information and the signal orange only for "you" and live actions.
+ * condensed bold type, white for information and the champagne gold only for "you" and live actions.
  */
 @utility plate {
   background: linear-gradient(180deg, rgba(16, 18, 22, 0.72), rgba(8, 10, 12, 0.64));
@@ -113,7 +113,7 @@ html.ios #root {
   border: 1.5px solid rgba(255, 255, 255, 0.28);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 3px rgba(0, 0, 0, 0.18);
   transition: transform 0.08s, background-color 0.08s;
-  &:active { transform: scale(0.93); background: rgba(255, 106, 61, 0.35); }
+  &:active { transform: scale(0.93); background: rgba(217, 178, 95, 0.35); }
 }
 /* the parts the browser draws take the same palette */
 ::selection { background: var(--color-accent); color: var(--color-on-accent); }

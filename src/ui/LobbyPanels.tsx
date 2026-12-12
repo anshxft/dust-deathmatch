@@ -1,6 +1,9 @@
 import { Fragment, type ReactNode } from 'react'
 import { useChain } from '../chain/chainStore'
 import { ChainStatus } from './ChainStatus'
+import { MissionList } from './Missions'
+import { FriendsPanel } from './FriendsPanel'
+import { useNet } from '../net/netStore'
 import { addressUrl } from '../chain/api'
 import { setLobby, useLobby } from '../game/boot'
 import { BOT_COUNTS, BOT_LEVELS, MODES, type ModeId } from '../game/lobbyConfig'
@@ -108,11 +111,12 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
   const worldReady = useWorldReady()
   // a match started before the server answers is never recorded, so the button says so
   const live = useChain((s) => s.mode === 'online')
+  const inRoom = useNet((n) => n.status === 'joined')
   return (
     <div className="stagger grid gap-2.5 short:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] short:items-start short:gap-x-3 short:gap-y-2">
       <MapPicker />
-      <div className="grid gap-1.5 short:grid-cols-3 short:gap-1">
-        <div className="short:col-span-3">
+      <div className="grid grid-cols-2 gap-1.5 short:grid-cols-3 short:gap-1">
+        <div className="col-span-2 short:col-span-3">
           <Heading>Mode</Heading>
         </div>
         {(Object.keys(MODES) as ModeId[]).map((id) => (
@@ -121,23 +125,32 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
             type="button"
             aria-pressed={id === lobby.mode}
             onClick={() => setLobby({ mode: id })}
-            className={`tap flex items-center justify-between gap-2 rounded-[3px] border px-3 py-1.5 text-left transition-colors short:flex-col short:justify-center short:gap-0 short:px-1 short:py-1 short:text-center ${id === lobby.mode ? 'border-accent bg-accent/20' : 'border-transparent bg-black/35 hover:bg-white/10'}`}
+            className={`tap flex flex-col justify-center rounded-[3px] border px-2.5 py-1.5 text-left transition-colors short:items-center short:px-1 short:py-1 short:text-center ${id === lobby.mode ? 'border-accent bg-accent/20' : 'border-transparent bg-black/35 hover:bg-white/10'}`}
           >
-            <span className="text-xl font-bold uppercase tracking-wide short:text-base short:tracking-normal">{MODES[id].label}</span>
-            <span className="text-base text-ink/85 short:text-xs">
-              {MODES[id].sec / 60} min, first to {MODES[id].kills}
+            <span className="text-lg font-bold uppercase leading-tight tracking-wide short:text-base short:tracking-normal">{MODES[id].label}</span>
+            <span className="text-sm leading-tight text-ink/75 short:text-xs">
+              {MODES[id].blurb}
             </span>
           </button>
         ))}
       </div>
-      <div className="grid gap-3 short:contents">
-        <Segment label="Bot skill" options={BOT_LEVELS} value={lobby.level} onPick={(v) => setLobby({ level: v })} />
-        <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setLobby({ bots: v })} />
+      {lobby.mode === 'friends' ? (
+        <div className="short:col-span-2">
+          <FriendsPanel />
+        </div>
+      ) : (
+        <div className="grid gap-3 short:contents">
+          <Segment label="Bot skill" options={BOT_LEVELS} value={lobby.level} onPick={(v) => setLobby({ level: v })} />
+          <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setLobby({ bots: v })} />
+        </div>
+      )}
+      <div className="short:col-span-2">
+        <MissionList />
       </div>
       <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 border-t border-white/10 bg-on-accent p-3 short:col-span-2 short:-bottom-2 short:-mx-2 short:-mb-2 short:flex short:flex-wrap short:gap-2 short:p-2 shadow-[0_-10px_16px_-6px_rgba(0,0,0,0.7)]">
-        <ChainStatus />
-        <button type="button" onClick={() => loadPickedMap() || onStart()} disabled={!worldReady} className="btn-primary w-full py-3 text-2xl tracking-[0.2em] short:w-auto short:flex-1 short:py-2 short:text-xl">
-          {!worldReady ? 'Loading' : picked !== MAP ? `Load ${MAPS[picked].name}` : live ? 'Start match' : 'Start practice'}
+        {lobby.mode !== 'friends' && <ChainStatus />}
+        <button type="button" onClick={() => loadPickedMap() || onStart()} disabled={!worldReady || (lobby.mode === 'friends' && picked === MAP && !inRoom)} className="btn-primary w-full py-3 text-2xl tracking-[0.2em] short:w-auto short:flex-1 short:py-2 short:text-xl">
+          {!worldReady ? 'Loading' : picked !== MAP ? `Load ${MAPS[picked].name}` : lobby.mode === 'friends' ? (inRoom ? 'Start match' : 'Join a room first') : live ? 'Start match' : 'Start practice'}
         </button>
         {isTouchDevice() && (
           <button type="button" onClick={() => setEditingLayout(true)} className="btn-quiet mt-2 w-full px-3 py-2 text-base short:mt-0 short:w-auto">

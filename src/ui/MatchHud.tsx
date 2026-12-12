@@ -8,6 +8,10 @@ import { setEditingLayout, useTouchLayout } from '../input/touchLayout'
 import { Lobby } from './Lobby'
 import { ChainResult } from './ChainHud'
 import { recordMatch } from '../game/profile'
+import { BOMB_GOAL } from '../game/bombSquad'
+import { getBombs } from '../game/bombStore'
+import { getLobby } from '../game/boot'
+import { NO_KILL_LIMIT } from '../game/lobbyConfig'
 import { MAP, MAPS } from '../map/theme'
 
 const PLAYER_ID = 'player'
@@ -33,7 +37,7 @@ function Count({ label, value, hot = false }: { label: string; value: number; ho
 
 /**
  * Top centre: your kills and deaths either side of the clock, and under them a race bar to the kill limit
- * (orange: you, white tick: the leader), so "am I winning" reads without a number.
+ * (gold: you, white tick: the leader), so "am I winning" reads without a number.
  */
 export function TopBar() {
   const timeLeft = useMatch((m) => Math.ceil(m.timeLeft))
@@ -50,7 +54,7 @@ export function TopBar() {
         <div className={`border-x border-white/12 px-3 text-[28px] font-extrabold tabular-nums leading-none touch:px-2.5 touch:text-[22px] ${late ? 'text-danger' : 'text-white'}`}>{fmt(timeLeft)}</div>
         <Count label="Deaths" value={deaths} />
       </div>
-      <div className="mt-1 flex w-full items-center gap-1.5 px-0.5">
+      <div className={`mt-1 flex w-full items-center gap-1.5 px-0.5 ${limit >= NO_KILL_LIMIT ? 'hidden' : ''}`}>
         <div className="relative h-[3px] flex-1 bg-black/45">
           <div className="absolute inset-y-0 left-0 bg-accent" style={{ width: pct(kills) }} />
           <div className="absolute -top-[2px] h-[7px] w-[2px] -translate-x-1/2 bg-white" style={{ left: pct(leaderKills) }} />
@@ -196,18 +200,21 @@ export function MatchOver() {
     if (!m.over || saved.current) return
     saved.current = true
     const me = m.scores[PLAYER_ID]
-    recordMatch({ kills: me?.kills ?? 0, deaths: me?.deaths ?? 0, won: m.winner === PLAYER_ID })
+    const won = getLobby().mode === 'bomb' ? getBombs().result === 'won' : m.winner === PLAYER_ID
+    recordMatch({ kills: me?.kills ?? 0, deaths: me?.deaths ?? 0, won })
   }, [m])
   if (!m.over) return null
   const place = ranking(m).findIndex((r) => r.id === PLAYER_ID) + 1
   const winner = m.winner ? m.scores[m.winner]?.name : 'Nobody'
-  const won = m.winner === PLAYER_ID
+  const bomb = getLobby().mode === 'bomb'
+  const won = bomb ? getBombs().result === 'won' : m.winner === PLAYER_ID
+  const title = bomb ? (won ? 'Town saved' : 'Town lost') : won ? 'Victory' : `${winner} wins`
   return (
     <div className="absolute inset-0 flex items-center justify-center bg-black/70 pb-[max(0.75rem,var(--sab))] pl-[max(0.75rem,var(--sal))] pr-[max(0.75rem,var(--sar))] pt-[max(0.75rem,var(--sat))] font-ui text-ink backdrop-blur-sm">
       <div className="glass grid max-h-full w-full max-w-sm animate-[card-in_0.45s_var(--ease-out)_both] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 p-5 text-center font-semibold short:max-w-3xl short:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] short:grid-rows-[minmax(0,1fr)_auto] short:gap-x-4 short:gap-y-2 short:p-3">
         <header className="stagger short:self-center">
-          <h2 className={`text-6xl font-extrabold uppercase leading-none short:text-4xl ${won ? 'text-accent' : 'text-white'}`}>{won ? 'Victory' : `${winner} wins`}</h2>
-          <p className="mt-1 text-lg uppercase tracking-[0.14em] text-ink/70">You finished #{place}</p>
+          <h2 className={`text-6xl font-extrabold uppercase leading-none short:text-4xl ${won ? 'text-accent' : 'text-white'}`}>{title}</h2>
+          <p className="mt-1 text-lg uppercase tracking-[0.14em] text-ink/70">{bomb ? `${getBombs().defused} of ${BOMB_GOAL} bombs defused` : `You finished #${place}`}</p>
         </header>
         <div className="min-h-0 overflow-y-auto pr-1 short:col-start-2 short:row-span-2 short:row-start-1">
           <Table m={m} arrive />
@@ -303,7 +310,7 @@ function PauseMenu({ onSettings }: { onSettings: () => void }) {
           <div className="mb-3 flex items-baseline justify-between">
             <h3 className="text-2xl font-bold uppercase tracking-wider">Standings</h3>
             <span className="text-lg tabular-nums text-ink/70">
-              {fmt(Math.ceil(m.timeLeft))} left, first to {m.killLimit}
+              {fmt(Math.ceil(m.timeLeft))} left{m.killLimit < NO_KILL_LIMIT && `, first to ${m.killLimit}`}
             </span>
           </div>
           <div className="max-h-[55vh] overflow-y-auto text-lg">

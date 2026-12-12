@@ -49,6 +49,7 @@ import {
   serializeMatches,
 } from "./limits";
 import { createMarket } from "./market";
+import { attachRelay } from "./relay";
 
 const env = process.env;
 const PORT = Number(env.PORT ?? env.CHAIN_SERVER_PORT ?? 8787);
@@ -578,6 +579,7 @@ async function main() {
     }
   });
 
+  attachRelay(server, ALLOWED_ORIGINS);
   server.listen(PORT, HOST, () => {
     console.log(`DustLoot chain server on http://${HOST}:${PORT} (${network.name}, contract ${d.address})`);
     console.log(`allowed origins: ${[...ALLOWED_ORIGINS].join(", ")}; ${ownMatches.size} match(es) restored`);

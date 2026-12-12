@@ -16,6 +16,8 @@ import { lobVelocity, smokeBlocks } from '../weapons/grenade'
 import { smokes, throwGrenade } from '../weapons/grenadeStore'
 import { GRENADE_KINDS } from '../weapons/loadout'
 import { isMatchLive } from '../game/matchStore'
+import { getBombs } from '../game/bombStore'
+import { BOMB_SPOTS } from '../game/bombSpots'
 import { emitShot, farthestSpawn, livingActors, recentShotNear, registerActor, type Actor } from './actors'
 import { aimErrorRad, decide, initialBrain, stepAim, type BrainState, type Difficulty, botBulletDamage } from './brain'
 import { approach, legPose, makePersonality, movingSpread, nextBurst, nextStrafe, plantsForBurst, type Strafe } from './combat'
@@ -183,8 +185,16 @@ export function Bot({ id, grid, difficulty, spawns, start, color, mask }: Props)
   }
 
   /** Where to wander next. Some patrols head into the Depot, so there is always someone to fight in there. */
-  const patrolGoal = (): Point2 =>
-    Math.random() < (holdsDepot(id) ? 0.9 : 0.3) ? DEPOT_SPOTS[Math.floor(Math.random() * DEPOT_SPOTS.length)] : randomOpenPoint(grid, Math.random)
+  const patrolGoal = (): Point2 => {
+    // Bomb Squad: most bandits drift to the live bomb to guard it
+    const live = getBombs().live
+    if (live && Math.random() < 0.6) {
+      const [x, , z] = BOMB_SPOTS[live.spot]
+      const near: Point2 = [x + (Math.random() - 0.5) * 10, z + (Math.random() - 0.5) * 10]
+      if (isOpen(grid, near[0], near[1])) return near
+    }
+    return Math.random() < (holdsDepot(id) ? 0.9 : 0.3) ? DEPOT_SPOTS[Math.floor(Math.random() * DEPOT_SPOTS.length)] : randomOpenPoint(grid, Math.random)
+  }
 
   /** Distance to the first static world collider along `dir`, or null. Uses Rapier's BVH (much faster than mesh raycasts). */
   const rayWorld = (from: THREE.Vector3, dir: THREE.Vector3, max: number): number | null => {

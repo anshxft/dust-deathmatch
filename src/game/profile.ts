@@ -13,9 +13,11 @@ export type Profile = {
   /** local date (YYYY-MM-DD) the daily counter belongs to, and the kills landed on it */
   dailyDay: string
   dailyKills: number
+  /** XP earned from match missions */
+  missionXp: number
 }
 
-export const DEFAULT_PROFILE: Profile = { name: 'Player', kills: 0, deaths: 0, matches: 0, wins: 0, dailyDay: '', dailyKills: 0 }
+export const DEFAULT_PROFILE: Profile = { name: 'Player', kills: 0, deaths: 0, matches: 0, wins: 0, dailyDay: '', dailyKills: 0, missionXp: 0 }
 export const PROFILE_KEY = 'dust-profile-v1'
 export const DAILY_KILL_GOAL = 10
 export const MAX_NAME = 16
@@ -33,7 +35,7 @@ const RANKS: ReadonlyArray<[minLevel: number, name: string]> = [
   [15, 'Legend'],
 ]
 
-export const xpOf = (p: Profile) => p.kills * XP_PER_KILL + p.matches * XP_PER_MATCH + p.wins * XP_PER_WIN
+export const xpOf = (p: Profile) => p.kills * XP_PER_KILL + p.matches * XP_PER_MATCH + p.wins * XP_PER_WIN + p.missionXp
 
 /** Level plus how far into it the player is. */
 export function levelOf(xp: number): { level: number; into: number; span: number } {
@@ -58,6 +60,7 @@ export function sanitizeProfile(raw: unknown): Profile {
     wins: count(r.wins),
     dailyDay: typeof r.dailyDay === 'string' ? r.dailyDay : '',
     dailyKills: count(r.dailyKills),
+    missionXp: count(r.missionXp),
   }
 }
 
@@ -111,6 +114,7 @@ function commit(next: Profile): void {
 
 export const getProfile = () => state
 export const recordMatch = (m: { kills: number; deaths: number; won: boolean }) => commit(withMatch(state, m, dayKey(new Date())))
+export const addMissionXp = (xp: number) => commit({ ...state, missionXp: state.missionXp + count(xp) })
 export const renameProfile = (name: string) => commit(sanitizeProfile({ ...state, name }))
 
 export function useProfile(): Profile {

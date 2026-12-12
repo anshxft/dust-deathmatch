@@ -19,6 +19,10 @@ import { FpsMeter, Hud } from './ui/Hud'
 import { KillFeed, LiveBoard, MatchClock, MatchOver, Scoreboard, StartMenu, TopBar } from './ui/MatchHud'
 import { useLobby } from './game/boot'
 import { Crates } from './game/Crates'
+import { Bombs } from './game/Bombs'
+import { RemotePlayers } from './net/RemotePlayers'
+import { BombHud } from './ui/BombHud'
+import { MissionHud } from './ui/Missions'
 import { isGlass } from './game/scopes'
 import { Pickups } from './game/Pickups'
 import { GroundGuns } from './game/GroundGuns'
@@ -175,7 +179,8 @@ export default function App() {
           <TownMap />
           <Player ref={player} spawn={SPAWN} spawns={TOWN_SPAWNS} />
           <group name="targets">
-            <Bots count={lobby.bots} level={lobby.level} playerSpawn={PLAYER_SPAWN_INDEX} />
+            <Bots count={lobby.mode === 'friends' ? 0 : lobby.bots} level={lobby.level} playerSpawn={PLAYER_SPAWN_INDEX} />
+            {lobby.mode === 'friends' && <RemotePlayers player={player} />}
             <PlayerHitbox player={player} />
           </group>
           <Grenades player={player} />
@@ -185,6 +190,7 @@ export default function App() {
         <MatchClock />
         <SpatialAudio />
         <Crates player={player} />
+        <Bombs player={player} />
         {/* mounted behind the lobby, hidden, so building them does not stall the first second of the match */}
         <group visible={!inLobby}>
           <Pickups player={player} />
@@ -209,6 +215,8 @@ export default function App() {
     <BountyIntro />
     <Toast />
     <CratePrompt />
+    <MissionHud />
+    <BombHud />
     <FheLog />
     <LootCard />
     <LiveBoard />

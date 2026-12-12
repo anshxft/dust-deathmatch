@@ -1,3 +1,4 @@
+import { useLobby } from '../game/boot'
 import { useEffect, useState } from 'react'
 import { txUrl } from '../chain/api'
 import { useChain } from '../chain/chainStore'
@@ -26,6 +27,9 @@ export function FheLog() {
     const id = setInterval(() => setNow(performance.now()), 100)
     return () => clearInterval(id)
   }, [current?.stepAt])
+  // nothing in a friends match touches the chain, so there is nothing to log
+  const friends = useLobby().mode === 'friends'
+  if (friends) return null
 
   const lines = fheLog(chain).slice(0, SHOWN)
   if (lines.length === 0) return null

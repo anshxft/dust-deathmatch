@@ -29,7 +29,8 @@
     "@openzeppelin/confidential-contracts": "0.5.3",
     "@openzeppelin/contracts": "5.6.1",
     "@openzeppelin/contracts-upgradeable": "5.6.1",
-    "encrypted-types": "^0.0.4"
+    "encrypted-types": "^0.0.4",
+    "ws": "^8.17.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.2",
