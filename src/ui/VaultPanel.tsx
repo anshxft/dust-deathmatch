@@ -129,7 +129,7 @@ export function VaultPanel() {
       <div className="flex items-baseline justify-between gap-3">
         <div className="text-sm uppercase tracking-[0.3em] text-[#c9b48f]">Daily vault</div>
         <div className="font-display text-2xl text-[#ffb199]">
-          {coins ?? (busy === 'decrypt' ? '...' : <LockIcon size={20} className="inline" />)} <span className="font-ui text-sm text-[#eef0f2]/60">coins</span>
+          {coins ?? (busy === 'decrypt' ? '...' : <LockIcon size={20} className="inline" />)} <span className="font-ui text-sm text-[#eef0f2]/60">daily coins</span>
         </div>
       </div>
 
@@ -169,7 +169,7 @@ export function VaultPanel() {
             ))}
           </div>
           <div className="mt-1 text-sm text-[#eef0f2]/55">
-            Daily streak {streak}/{STREAK_CAP} · coins are encrypted on-chain and only your key can decrypt them
+            Daily streak {streak}/{STREAK_CAP}. Coins are encrypted on-chain and only your key can decrypt them. They are separate from match GULCH.
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button

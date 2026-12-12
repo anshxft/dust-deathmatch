@@ -8,12 +8,13 @@ import { verifyCrates, type CrateProof } from '../chain/proofs'
 import { BOUNTY_ROUNDS, bountyRound, bountySummary, LOOT, tierOf, type Tier } from '../chain/rules'
 import { buffSecondsLeft } from '../game/effects'
 import { useMatch } from '../game/matchStore'
-import { revealRows } from './crateReveal'
+import { CipherNumber } from './CipherNumber'
+import { LockIcon, ShieldIcon } from './icons'
 import { vaultError } from './vaultError'
 import { isTouchDevice } from '../input/touch'
 
 const TOAST_MS = 3500
-const REVEAL_HOLD_MS = 6000
+const BOUNTY_INTRO_SEC = 6
 const PLAYER_ID = 'player'
 const link = 'underline decoration-dotted underline-offset-2 hover:text-[#ffcf7a]'
 
@@ -58,11 +59,20 @@ export function Toast() {
 
 export function CratePrompt() {
   const near = useChain((s) => s.nearCrate)
+  const ahead = useChain((s) => s.crateDistance)
+  // only a crate the chain will seal may say so
   const sealed = useChain((s) => s.arena && s.mode === 'online')
   const use = useHud((s) => s.useText)
   const hint = useHud((s) => s.useHint)
   if (near === null) {
-    if (!use && !hint) return null
+    if (!use && !hint) {
+      if (ahead === null) return null
+      return (
+        <div data-hud="prompt" className={`pointer-events-none absolute left-1/2 top-[58%] flex w-max -translate-x-1/2 items-center gap-1.5 font-ui text-sm font-semibold uppercase tracking-widest [text-shadow:0_1px_3px_#000] ${sealed ? 'text-fhe' : 'text-ink'}`}>
+          {sealed && <LockIcon size={13} />} Crate {ahead} m
+        </div>
+      )
+    }
     return (
       <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 w-max max-w-[64vw] text-center plate-sm px-3 py-1 font-ui text-base font-semibold text-ink">
         {!use ? hint : isTouchDevice() ? `Tap the glowing hand to ${use}` : (
@@ -75,12 +85,31 @@ export function CratePrompt() {
   }
   return (
     <div data-hud="prompt" className="pointer-events-none absolute left-1/2 top-[58%] -translate-x-1/2 w-max max-w-[92vw] plate-sm px-3 py-1 text-center font-ui text-base font-semibold text-ink">
-      {isTouchDevice() ? 'Tap the glowing hand to open the mystery crate' : (
+      {isTouchDevice() ? `Tap the glowing hand to open the ${sealed ? 'sealed' : 'mystery'} crate` : (
         <>
-          Press <span className="rounded-sm bg-accent px-1.5 font-bold text-[#0b0d10]">F</span> to open mystery crate
+          Press <span className="rounded-sm bg-accent px-1.5 font-bold text-[#0b0d10]">F</span> to open {sealed ? 'sealed' : 'mystery'} crate
         </>
       )}
       {sealed && <div className="text-sm font-medium text-ink/70">Sealed: only you will see what is inside</div>}
+    </div>
+  )
+}
+
+/** The first seconds of a match: the target is drawn and nobody knows it. Phones have no bounty line, so this shows there too. */
+export function BountyIntro() {
+  const elapsed = useMatch((m) => Math.floor(m.durationSec - m.timeLeft))
+  const sealed = useChain((s) => s.mode === 'online')
+  const drawn = useChain((s) => !!s.matchId)
+  // from the first ticking second: before that the deploy screen covers it
+  if (elapsed < 1 || elapsed > BOUNTY_INTRO_SEC) return null
+  return (
+    <div data-hud="bountyintro" className="pointer-events-none absolute left-1/2 top-[24%] w-max max-w-[92vw] -translate-x-1/2 text-center font-ui text-ink [text-shadow:0_1px_3px_#000]">
+      <div className="animate-[banner-in_6s_ease-out_forwards] bg-gradient-to-r from-transparent via-black/80 to-transparent px-14 py-2">
+        <div className="flex items-center justify-center gap-2 text-xl font-extrabold uppercase tracking-[0.25em] text-fhe">
+          <LockIcon size={18} /> Secret bounty active
+        </div>
+        <div className="text-sm font-semibold uppercase tracking-widest text-white/75">{!sealed ? 'Offline practice, target picked here' : drawn ? 'Target hidden on-chain' : 'Drawing the target on-chain'}</div>
+      </div>
     </div>
   )
 }
@@ -92,7 +121,7 @@ export function BountyBanner() {
   const round = bountyRound(elapsed, duration)
   const buff = buffSecondsLeft()
   return (
-    <div data-hud="bounty" className="pointer-events-none absolute left-1/2 top-[4.4rem] -translate-x-1/2 whitespace-nowrap text-center font-ui text-sm font-semibold uppercase tracking-widest text-ink [text-shadow:0_1px_3px_#000]">
+    <div data-hud="bounty" className="pointer-events-none absolute left-1/2 top-[7.4rem] -translate-x-1/2 whitespace-nowrap text-center font-ui text-sm font-semibold uppercase tracking-widest text-ink [text-shadow:0_1px_3px_#000]">
       <div className="opacity-80">
         <span className="text-[#ffd34d]">
           Bounty {round + 1}/{BOUNTY_ROUNDS}
@@ -147,11 +176,14 @@ function MatchReward() {
           <>
             <div className="mt-1 text-ink/70">Paid, and encrypted. The leaderboard shows only your kills.</div>
             <button type="button" className="btn-primary mt-2 px-4 py-1.5 text-sm" disabled={busy} onClick={() => void decrypt()}>
+              {busy && <span aria-hidden className="mr-2 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent align-[-2px]" />}
               {busy ? 'Decrypting…' : 'Decrypt my reward'}
             </button>
           </>
         ) : (
-          <div className="mt-1 text-2xl font-extrabold">+{coins} GULCH</div>
+          <div className="mt-1 text-2xl font-extrabold">
+            <CipherNumber value={coins} prefix="+" /> GULCH
+          </div>
         ))}
       {problem && <div className="mt-1 text-[#ff9a86]">{problem}</div>}
       {reward.status === 'done' && <VerifyCrates />}
@@ -238,6 +270,11 @@ export function ChainResult() {
     <MatchReward />
     <div className="mt-4 rounded bg-black/40 p-3 text-left text-xs">
       <div className="mb-1 font-bold uppercase tracking-widest opacity-80">Fairness proof</div>
+      {chain.mode === 'online' && chain.end.status === 'done' && chain.end.verified && opened.every((c) => c.verified) && (
+        <div className="mb-2 flex animate-[loot-pop_0.55s_cubic-bezier(0.16,1,0.3,1)] items-center justify-center gap-2 rounded border border-[#7fd17a] bg-[#7fd17a]/10 py-1.5 text-sm font-extrabold uppercase tracking-widest text-[#7fd17a]">
+          <ShieldIcon size={16} /> Fairness verified
+        </div>
+      )}
       {chain.mode === 'online' && chain.contract ? (
         <div className="mb-2">
           Contract <ExtLink href={addressUrl(chain.contract)}>{chain.contract.slice(0, 10)}…</ExtLink>
@@ -277,13 +314,14 @@ export function ChainResult() {
           .map(([id, n]) => `${name(id)} ×${n}`)
           .join(', ')
         return (
-          <div key={r.round}>
-            Round {r.round + 1}: <b>{name(r.bountyId)}</b> — {hunters || 'nobody caught them'}
+          <div key={r.round} className="animate-[log-in_0.4s_ease-out_both]" style={{ animationDelay: `${r.round * 0.25}s` }}>
+            Round {r.round + 1}: target was <b className="text-fhe">{name(r.bountyId)}</b> — {hunters || 'nobody caught them'}
           </div>
         )
       })}
       {chain.end.status === 'done' && (
         <div className="mt-1 text-[#ffcf7a]">
+          {chain.end.verified ? 'Revealed with an FHE proof. ' : 'Not verified on-chain. '}
           You hunted the bounty {myHunts} time{myHunts === 1 ? '' : 's'}.
           {chain.end.revealTx && (
             <>
@@ -295,37 +333,5 @@ export function ChainResult() {
       )}
     </div>
     </>
-  )
-}
-
-const icon = { done: '✓', active: '…', todo: '·', skipped: '–' } as const
-const tone = { done: '#7fd17a', active: '#ffd34d', todo: '#8a7f70', skipped: '#8a7f70' } as const
-
-/** Step-by-step crate reveal: sealed → opening on-chain → relayer decrypt → verified, with timings and tx links. */
-export function CrateReveal() {
-  const crates = useChain((s) => s.crates)
-  const [now, setNow] = useState(() => performance.now())
-  const idx = crates.reduce((best, c, i) => ((c.stepAt?.[0] ?? -1) > (crates[best]?.stepAt?.[0] ?? -1) ? i : best), -1)
-  const c = idx >= 0 ? crates[idx] : undefined
-  const last = c?.stepAt ? Math.max(...c.stepAt.filter((t) => t !== undefined)) : 0
-  const visible = !!c?.stepAt && (c.status === 'opening' || now - last < REVEAL_HOLD_MS)
-  useEffect(() => {
-    if (!c?.stepAt) return
-    const id = setInterval(() => setNow(performance.now()), 100)
-    return () => clearInterval(id)
-  }, [c?.stepAt])
-  if (!c || !visible) return null
-  return (
-    <div className="pointer-events-auto absolute right-3 top-1/3 w-64 rounded bg-black/60 p-2 font-mono text-xs text-[#eef0f2] [text-shadow:0_1px_2px_#000]">
-      <div className="mb-1 font-bold uppercase tracking-widest opacity-80">Crate #{idx + 1} reveal</div>
-      {revealRows(c, now).map((r) => (
-        <div key={r.label} className="flex items-center gap-2 py-0.5" style={{ color: tone[r.state] }}>
-          <span className="w-3 text-center">{icon[r.state]}</span>
-          <span className="flex-1">{r.label}</span>
-          {r.ms !== undefined && <span className="tabular-nums opacity-80">{(r.ms / 1000).toFixed(1)}s</span>}
-          {r.tx && <ExtLink href={txUrl(r.tx)}>tx</ExtLink>}
-        </div>
-      ))}
-    </div>
   )
 }

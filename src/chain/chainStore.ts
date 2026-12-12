@@ -4,7 +4,7 @@ import { CRATE_SPOTS } from '../game/crateSpots'
 import { api } from './api'
 import { openSealedCrate, SealedPending, settleMatch } from './arena'
 import { preloadFhe } from './fheDecrypt'
-import { BOUNTY_ROUNDS, LOOT, ROLL_RANGE, tierOf, type Tier } from './rules'
+import { BOUNTY_ROUNDS, ROLL_RANGE, tierOf, type Tier } from './rules'
 
 export type CrateState = {
   status: 'closed' | 'opening' | 'open'
@@ -44,13 +44,15 @@ export type ChainState = {
   reward: { status: 'idle' | 'pending' | 'done' | 'error'; tx?: string }
   toast: { text: string; color: string; at: number } | null
   nearCrate: number | null
+  /** metres to a closed crate the player is walking up to, not yet in reach */
+  crateDistance: number | null
 }
 
 const POLL_MS = 2000
 const POLL_MAX_MS = 120000
 const OFFLINE_OPEN_MS = 1200
 
-let state: ChainState = { mode: 'checking', crates: [], end: { status: 'idle', verified: false }, arena: false, reward: { status: 'idle' }, toast: null, nearCrate: null }
+let state: ChainState = { mode: 'checking', crates: [], end: { status: 'idle', verified: false }, arena: false, reward: { status: 'idle' }, toast: null, nearCrate: null, crateDistance: null }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<ChainState>) => {
   state = { ...state, ...patch }
@@ -65,8 +67,8 @@ export function toast(text: string, color = '#f4ead8'): void {
   set({ toast: { text, color, at: performance.now() } })
 }
 
-export function setNearCrate(index: number | null): void {
-  if (state.nearCrate !== index) set({ nearCrate: index })
+export function setNearCrate(index: number | null, distance: number | null = null): void {
+  if (state.nearCrate !== index || state.crateDistance !== distance) set({ nearCrate: index, crateDistance: distance })
 }
 
 let matchIdPromise: Promise<string | null> = Promise.resolve(null)
@@ -157,7 +159,6 @@ export async function openCrate(index: number): Promise<void> {
   const c = state.crates[index]
   if (!c || c.status !== 'closed') return
   setCrate(index, { status: 'opening', sealed: state.mode === 'online' && state.arena, stepAt: [performance.now()] })
-  toast(state.mode === 'online' ? 'Opening crate — sealed by Zama FHE…' : 'Opening crate…')
   let result: CrateState | null = null
   if (state.mode === 'online' && state.arena) {
     try {
@@ -184,9 +185,6 @@ export async function openCrate(index: number): Promise<void> {
   setCrate(index, final)
   markStep(index, 3)
   if (final.tier) {
-    const l = LOOT[final.tier]
-    if (final.sealed) toast(`${l.label.toUpperCase()} + ${final.coins} coins — only you can see this`, l.color)
-    else toast(`${l.label.toUpperCase()}! ${l.detail}${final.verified ? ' — verified on-chain ✓' : ''}`, l.color)
     spillCrate(final.tier, CRATE_SPOTS[index])
   }
 }

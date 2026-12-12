@@ -34,6 +34,29 @@ function blob(g: CanvasRenderingContext2D, x: number, y: number, rad: number, in
   g.fillRect(x - rad, y - rad, rad * 2, rad * 2)
 }
 
+/** A coated lens seen from outside: deep blue-black middle, the coloured sheen of the coating, two glints. */
+const LENS = canvasTex(256, (g) => {
+  g.fillStyle = '#03070d'
+  g.fillRect(0, 0, 256, 256)
+  const coat = g.createRadialGradient(150, 160, 10, 128, 128, 128)
+  coat.addColorStop(0, '#04101c')
+  coat.addColorStop(0.55, '#0c3550')
+  coat.addColorStop(0.78, '#1f7f86')
+  coat.addColorStop(0.9, '#4b2d7a')
+  coat.addColorStop(1, '#05070b')
+  g.fillStyle = coat
+  g.beginPath()
+  g.arc(128, 128, 128, 0, Math.PI * 2)
+  g.fill()
+  g.strokeStyle = 'rgba(190,235,255,0.85)'
+  g.lineCap = 'round'
+  g.lineWidth = 14
+  g.beginPath()
+  g.arc(128, 128, 82, Math.PI * 1.08, Math.PI * 1.42)
+  g.stroke()
+  blob(g, 176, 178, 22, 'rgba(160,215,255,0.8)')
+}, true)
+
 /** Roughness for metal: mid-grey base, shiny worn scuffs and fine scratches, a little grime. */
 const METAL_ROUGH = canvasTex(256, (g, r) => {
   g.fillStyle = '#8a8a8a'
@@ -127,6 +150,14 @@ function finish(name: string): THREE.MeshStandardMaterial {
     m.map = METAL_ALBEDO
     m.roughnessMap = METAL_ROUGH
     m.roughness = l.rough * 1.3 // the map averages ~0.55; this keeps the overall finish where the table says
+  } else if (l.kind === 'glass' && LENS) {
+    // lit from inside a little, so the lens still reads as glass in shade and against snow
+    m.color.set('#ffffff')
+    m.map = LENS
+    m.emissive.set('#ffffff')
+    m.emissiveMap = LENS
+    m.emissiveIntensity = 0.35
+    m.envMapIntensity = 0.5
   } else if (l.kind === 'wood') {
     m.map = WOOD
     m.color.multiplyScalar(1.25)
@@ -154,16 +185,36 @@ function boxUv(geo: THREE.BufferGeometry, density: number) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
 }
 
+/** A gun's glass is one mesh with a disc at each end of the scope: lay the lens picture once over each disc. */
+export function lensUv(geo: THREE.BufferGeometry) {
+  const p = geo.attributes.position
+  geo.computeBoundingBox()
+  const box = geo.boundingBox as THREE.Box3
+  const midX = (box.min.x + box.max.x) / 2
+  const discs = [new THREE.Box3(), new THREE.Box3()]
+  const point = new THREE.Vector3()
+  const discOf = (i: number) => (p.getX(i) < midX ? 0 : 1)
+  for (let i = 0; i < p.count; i += 1) discs[discOf(i)].expandByPoint(point.fromBufferAttribute(p, i))
+  const uv = new Float32Array(p.count * 2)
+  for (let i = 0; i < p.count; i += 1) {
+    const d = discs[discOf(i)]
+    uv[i * 2] = (p.getZ(i) - d.min.z) / (d.max.z - d.min.z || 1)
+    uv[i * 2 + 1] = (p.getY(i) - d.min.y) / (d.max.y - d.min.y || 1)
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+}
+
 const FINISHED = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry>>()
 
 /** Creasing normals is slow, and the same gun is built for the hands, the bots and the floor: do each once. */
-function finished(source: THREE.BufferGeometry, metresPerUnit: number): THREE.BufferGeometry {
+function finished(source: THREE.BufferGeometry, metresPerUnit: number, glass: boolean): THREE.BufferGeometry {
   const bySize = FINISHED.get(source) ?? new Map<number, THREE.BufferGeometry>()
   FINISHED.set(source, bySize)
   let geo = bySize.get(metresPerUnit)
   if (!geo) {
     geo = toCreasedNormals(source.clone(), Math.PI / 5)
-    boxUv(geo, 6 * metresPerUnit) // ~6 texture tiles per metre of gun
+    if (glass) lensUv(geo)
+    else boxUv(geo, 6 * metresPerUnit) // ~6 texture tiles per metre of gun
     bySize.set(metresPerUnit, geo)
   }
   return geo
@@ -175,8 +226,8 @@ export function dressGun(root: THREE.Object3D, metresPerUnit: number): void {
     const mesh = o as THREE.Mesh
     if (!mesh.isMesh) return
     // round parts (barrels, cylinders) shade smooth, hard edges stay crisp
-    mesh.geometry = finished(mesh.geometry, metresPerUnit)
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    mesh.geometry = finished(mesh.geometry, metresPerUnit, mats[0].name === 'Glass')
     const dressed = mats.map((m) => finish(m.name))
     mesh.material = Array.isArray(mesh.material) ? dressed : dressed[0]
   })

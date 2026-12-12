@@ -234,6 +234,7 @@ function Fold({ title, children, open = false }: { title: string; children: Reac
 export function ZamaPanel() {
   return (
     <div className="text-base">
+      <p className="mb-2 text-sm font-semibold uppercase tracking-[0.2em] text-fhe">Built with Zama FHEVM</p>
       <p className="text-lg font-bold text-ink">Why is everything locked?</p>
       <ul className="mt-1 space-y-1 text-ink/80">
         <li>Without encryption, every player could see what is inside a crate before opening it.</li>

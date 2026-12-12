@@ -22,7 +22,9 @@ import { Crates } from './game/Crates'
 import { isGlass } from './game/scopes'
 import { Pickups } from './game/Pickups'
 import { GroundGuns } from './game/GroundGuns'
-import { BountyBanner, ChainBadge, CratePrompt, CrateReveal, Toast } from './ui/ChainHud'
+import { BountyBanner, BountyIntro, ChainBadge, CratePrompt, Toast } from './ui/ChainHud'
+import { FheLog } from './ui/FheLog'
+import { LootCard } from './ui/LootCard'
 import { getSettings } from './ui/settings'
 import { SpatialAudio } from './audio/SpatialAudio'
 import { Radar } from './ui/Radar'
@@ -204,9 +206,11 @@ export default function App() {
     <Radar />
     <TopBar />
     <BountyBanner />
+    <BountyIntro />
     <Toast />
     <CratePrompt />
-    <CrateReveal />
+    <FheLog />
+    <LootCard />
     <LiveBoard />
     <KillFeed />
     <Scoreboard />

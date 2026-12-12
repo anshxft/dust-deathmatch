@@ -3,12 +3,14 @@ import { addressUrl, txUrl } from '../chain/api'
 import { arenaPlayer, claimToWallet, decryptCoins, type ArenaPlayer } from '../chain/arena'
 import { connectWallet, guestPlayer, hasWalletExtension, type Player } from '../chain/identity'
 import { peekAsStranger } from '../chain/proofs'
+import { CipherNumber } from './CipherNumber'
 import { LockIcon } from './icons'
 import { vaultError } from './vaultError'
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
+const isEmptyHandle = (handle: string) => /^0x0+$/.test(handle)
 const button = 'rounded px-3 py-1.5 text-sm font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed disabled:opacity-40'
-const primary = `${button} bg-accent text-[#0b0d10] hover:bg-[#ff8a63]`
+const unlock = `${button} bg-fhe text-[#0b0d10] hover:brightness-110`
 const secondary = `${button} border border-white/25 text-ink hover:bg-white/10`
 
 type Busy = null | 'decrypt' | 'wallet' | 'claim' | 'peek'
@@ -67,7 +69,7 @@ export function RewardsVault() {
     run('peek', async () => {
       setPeeked(null)
       const handle = (await arenaPlayer(guest.address)).balanceHandle
-      if (/^0x0+$/.test(handle)) {
+      if (isEmptyHandle(handle)) {
         setNote({ text: 'You have no coins yet. Finish a match or open a crate first.' })
         return
       }
@@ -85,7 +87,15 @@ export function RewardsVault() {
       await load()
     })
 
-  if (offline) return <div className="mb-2 rounded-lg border border-white/10 p-3 text-sm text-white/60">Match rewards are offline right now. You can still play.</div>
+  if (offline)
+    return (
+      <div className="mb-2 rounded-lg border border-white/10 p-3 text-sm text-white/60">
+        The chain server is not answering, so match rewards cannot be read. You can still play.
+        <button type="button" className={`${secondary} mt-2 w-full`} onClick={() => void load()}>
+          Try again
+        </button>
+      </div>
+    )
 
   return (
     <div className="mb-2 rounded-lg border border-accent/40 bg-[#140e09]/90 p-3">
@@ -105,20 +115,21 @@ export function RewardsVault() {
         ))}
       </dl>
 
-      <div className="mt-3 text-xs font-semibold uppercase tracking-widest text-accent">Only you can see</div>
-      <div className="mt-1 flex items-center justify-between gap-2 rounded border border-accent/30 bg-black/40 px-3 py-2">
+      <div className="mt-3 text-xs font-semibold uppercase tracking-widest text-fhe">Only you can see</div>
+      <div className="mt-1 flex items-center justify-between gap-2 rounded border border-fhe/40 bg-black/40 px-3 py-2">
         <span className="flex items-center gap-2 text-2xl font-extrabold tabular-nums" aria-live="polite">
           {coins === null ? (
             <>
-              <LockIcon size={20} /> <span className="tracking-[0.2em] text-white/50">••••</span>
+              <LockIcon size={20} className="text-fhe" /> <span className="tracking-[0.2em] text-white/50">••••</span>
             </>
           ) : (
-            coins
+            <CipherNumber value={coins} />
           )}
           <span className="text-sm font-semibold text-white/60">GULCH</span>
         </span>
         {coins === null ? (
-          <button type="button" className={primary} disabled={busy !== null || !info} onClick={() => void decrypt()}>
+          <button type="button" className={unlock} disabled={busy !== null || !info} onClick={() => void decrypt()}>
+            {busy === 'decrypt' && <span aria-hidden className="mr-2 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent align-[-2px]" />}
             {busy === 'decrypt' ? 'Decrypting…' : 'Decrypt Vault'}
           </button>
         ) : (
@@ -127,6 +138,18 @@ export function RewardsVault() {
           </button>
         )}
       </div>
+
+      {info && (
+        <div className="mt-1 text-xs text-white/55">
+          {isEmptyHandle(info.balanceHandle) ? (
+            'No GULCH yet. Finish a match to earn some.'
+          ) : (
+            <>
+              What the chain stores: <span className="break-all font-mono text-fhe/80">{info.balanceHandle.slice(0, 26)}…</span>
+            </>
+          )}
+        </div>
+      )}
 
       <button type="button" className={`${secondary} mt-2 w-full`} disabled={busy !== null || !info} onClick={() => void peek()}>
         {busy === 'peek' ? 'Trying…' : 'Try to peek as a stranger'}
@@ -158,7 +181,9 @@ export function RewardsVault() {
               {busy === 'wallet' ? 'Decrypting…' : 'Decrypt wallet'}
             </button>
           ) : (
-            <span className="font-bold tabular-nums">{walletCoins} GULCH</span>
+            <span className="font-bold tabular-nums">
+              <CipherNumber value={walletCoins} /> GULCH
+            </span>
           )}
         </div>
       )}

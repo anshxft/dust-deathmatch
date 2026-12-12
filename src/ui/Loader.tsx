@@ -87,10 +87,11 @@ export function Loader() {
         <div className="flex items-center gap-3 text-base font-semibold uppercase tracking-[0.3em] text-accent">
           <span className="h-[3px] w-10 bg-accent" />
           {mode.label}
+          <span className="ml-auto text-sm tracking-[0.2em] text-fhe">Built with Zama FHEVM</span>
         </div>
-        <h1 className="mt-1 text-6xl font-extrabold uppercase leading-[0.9] tracking-wide text-white sm:text-8xl">{MAPS[MAP].name}</h1>
-        <p className="mt-2 text-lg uppercase tracking-[0.12em] text-ink/70">{MAPS[MAP].blurb}</p>
-        <p className="mt-5 min-h-[3.5rem] max-w-2xl border-l-2 border-white/25 pl-3 text-lg leading-snug text-ink/85 sm:text-xl">{TIPS[tip]}</p>
+        <h1 className="mt-1 text-6xl font-extrabold uppercase leading-[0.9] tracking-wide text-white sm:text-8xl [@media(max-height:520px)]:text-5xl">{MAPS[MAP].name}</h1>
+        <p className="mt-2 text-lg uppercase tracking-[0.12em] text-ink/70 [@media(max-height:520px)]:hidden">{MAPS[MAP].blurb}</p>
+        <p className="mt-5 min-h-[3.5rem] max-w-2xl border-l-2 border-white/25 pl-3 text-lg leading-snug text-ink/85 sm:text-xl [@media(max-height:520px)]:mt-2 [@media(max-height:520px)]:min-h-0 [@media(max-height:520px)]:text-base">{TIPS[tip]}</p>
         <div className="mt-4 flex items-baseline justify-between text-base font-semibold uppercase tracking-[0.2em]">
           <span className="text-ink/70">{stageOf(item, progress >= 100 && !active && !worldReady)}</span>
           <span className="text-2xl tabular-nums text-white">{pct}%</span>

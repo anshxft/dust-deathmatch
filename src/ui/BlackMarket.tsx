@@ -2,29 +2,31 @@ import { useCallback, useEffect, useState } from 'react'
 import { txUrl } from '../chain/api'
 import { guestPlayer } from '../chain/identity'
 import { BADGES, makeOffer, marketPlayer, PRICE_SPREAD, type MarketPlayer, type OfferResult } from '../chain/market'
+import { checkOffer, defaultOffer } from './offer'
 import { vaultError } from './vaultError'
 
 const button = 'rounded px-3 py-1.5 text-sm font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed disabled:opacity-40'
 const primary = `${button} bg-accent text-[#0b0d10] hover:bg-[#ff8a63]`
 
 /** Sealed offers for cosmetic badges: the dealer's price is hidden on-chain and so is your offer. */
-export function BlackMarket() {
+export function BlackMarket({ onSettled }: { onSettled: () => void }) {
   const [guest] = useState(guestPlayer)
   const [info, setInfo] = useState<MarketPlayer | null>(null)
   const [item, setItem] = useState<number>(0)
-  const [amount, setAmount] = useState('60')
+  const [amount, setAmount] = useState(() => String(defaultOffer(BADGES[0].floor)))
   const [busy, setBusy] = useState(false)
   const [sealed, setSealed] = useState<string | null>(null)
   const [result, setResult] = useState<(OfferResult & { offered: number }) | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   /** Badges bought on this visit: a lagging RPC node may not list them yet. */
   const [bought, setBought] = useState(0)
+  const [closed, setClosed] = useState(false)
 
   const load = useCallback(async () => {
     try {
       setInfo(await marketPlayer(guest.address))
     } catch {
-      setInfo(null) // the server has no market: the card stays hidden
+      setClosed(true) // the server has no market
     }
   }, [guest])
 
@@ -32,10 +34,19 @@ export function BlackMarket() {
     void load()
   }, [load])
 
-  if (!info) return null
+  if (!info) return <p className="p-2 text-sm text-white/60">{closed ? 'The black market is closed right now.' : 'Looking for the dealer…'}</p>
 
   const owned = (i: number) => ((info.badges | bought) & (1 << i)) !== 0
   const value = Number(amount)
+  const offer = checkOffer(amount, BADGES[item].floor)
+
+  const pick = (next: number) => {
+    setItem(next)
+    setAmount(String(defaultOffer(BADGES[next].floor)))
+    setResult(null)
+    setProblem(null)
+    setSealed(null)
+  }
 
   const send = async () => {
     setBusy(true)
@@ -46,6 +57,7 @@ export function BlackMarket() {
       const outcome = await makeOffer(item, value, setSealed)
       setResult({ ...outcome, offered: value })
       if (outcome.sold) setBought((bits) => bits | (1 << item))
+      onSettled() // the balance has a new ciphertext, whether or not the dealer sold
     } catch (e) {
       const message = String((e as Error)?.message ?? e)
       setProblem(/NothingToMove|no coins/i.test(message) ? 'You have no coins yet. Finish a match first.' : vaultError(e))
@@ -67,7 +79,7 @@ export function BlackMarket() {
             type="button"
             aria-pressed={item === b.item}
             disabled={busy}
-            onClick={() => setItem(b.item)}
+            onClick={() => pick(b.item)}
             className={`rounded border px-1 py-1.5 text-center ${item === b.item ? 'border-accent bg-accent/15' : 'border-white/15 bg-white/5'}`}
           >
             <span className="block text-sm font-bold uppercase">{b.name}</span>
@@ -90,15 +102,16 @@ export function BlackMarket() {
               className="w-full min-w-0 rounded border border-white/20 bg-black/40 px-2 py-1 text-base font-bold text-ink tabular-nums"
             />
           </label>
-          <button type="button" className={primary} disabled={busy || !Number.isInteger(value) || value < 1} onClick={() => void send()}>
+          <button type="button" className={primary} disabled={busy || !offer.ok} onClick={() => void send()}>
             {busy ? 'Dealing…' : 'Send sealed'}
           </button>
         </div>
       )}
+      {!owned(item) && !busy && <p className={`mt-1 text-sm ${offer.ok ? 'text-white/55' : 'text-[#ffb35a]'}`}>{offer.hint}</p>}
 
       <div aria-live="polite" className="text-sm">
         {busy && <p className="mt-2 text-white/70">{sealed ? 'Sealed. The dealer is deciding on-chain, about a minute…' : 'Sealing your offer in this browser…'}</p>}
-        {sealed && <p className="mt-1 break-all font-mono text-xs text-white/45">Chain sees only: {sealed}</p>}
+        {sealed && <p className="mt-1 break-all font-mono text-xs text-fhe/80">Chain sees only: {sealed}</p>}
         {result && (
           <p className={`mt-2 font-bold ${result.sold ? 'text-[#9be08a]' : 'text-[#ffb35a]'}`}>
             {result.sold
@@ -115,7 +128,7 @@ export function BlackMarket() {
         )}
         {problem && <p className="mt-2 text-[#ff9a86]">{problem}</p>}
       </div>
-      <p className="mt-2 text-xs text-white/45">Badges are cosmetic. They change nothing in a match.</p>
+      <p className="mt-2 text-xs text-white/45">Paid with match GULCH, not daily coins. Badges are cosmetic and change nothing in a match.</p>
     </div>
   )
 }

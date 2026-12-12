@@ -1,12 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { updateSettings, useSettings } from './settings'
-import { ChevronIcon, ExitFullscreenIcon, FullscreenIcon, HomeIcon, SettingsIcon, ShieldIcon, SoundOffIcon, SoundOnIcon } from './icons'
+import { ExitFullscreenIcon, FullscreenIcon, HomeIcon, SettingsIcon, SoundOffIcon, SoundOnIcon } from './icons'
 import { LeftCards, NameCard } from './LobbyCards'
 import { ControlsPanel, LoadoutPanel, PlayPanel, ZamaPanel } from './LobbyPanels'
 import { uiSound } from './uiSound'
-import { BlackMarket } from './BlackMarket'
-import { RewardsVault } from './RewardsVault'
-import { VaultPanel } from './VaultPanel'
+import { VaultCard } from './VaultCard'
 
 type Tab = 'loadout' | 'play' | 'zama' | 'controls'
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -78,33 +76,18 @@ function TopBar({ tab, onTab, onSettings }: { tab: Tab | null; onTab: (t: Tab | 
   )
 }
 
-/** Zama vault and wallet: a one-line card that opens in place, so it never covers the soldier. */
-function VaultCard() {
-  const [open, setOpen] = useState(false)
-  return (
-    <section data-vault={open ? 'open' : 'closed'} className={`glass shrink-0 self-end overflow-hidden ${open ? 'w-full' : ''}`}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-base font-bold uppercase tracking-wide hover:bg-white/5">
-        <ShieldIcon size={18} className="text-accent" />
-        <span className="flex-1 pr-2">Zama vault</span>
-        <ChevronIcon open={open} size={18} className="text-white/60" />
-      </button>
-      {open && (
-        <div className="max-h-[48vh] overflow-y-auto px-2 pb-2 [@media(max-height:520px)]:max-h-[calc(100dvh-7.5rem)]">
-          <RewardsVault />
-          <BlackMarket />
-          <VaultPanel />
-        </div>
-      )}
-    </section>
-  )
-}
-
 /**
  * Start-up lobby over the blurred town (App.tsx): a thin
  * top bar, news and missions on the left, the vault and the open menu panel on the right.
  */
 export function Lobby({ onStart, onSettings, hint }: { onStart: () => void; onSettings: () => void; hint: ReactNode }) {
   const [tab, setTab] = useState<Tab | null>('play') // the map choice and Start are on screen from the first moment
+  const [vaultOpen, setVaultOpen] = useState(false)
+  // any menu button closes the vault, so what it asks for is never hidden behind it
+  const showTab = (next: Tab | null) => {
+    setVaultOpen(false)
+    setTab(next)
+  }
   // the town behind drifts against the mouse (App.tsx reads these)
   useEffect(() => {
     const root = document.documentElement
@@ -123,16 +106,16 @@ export function Lobby({ onStart, onSettings, hint }: { onStart: () => void; onSe
     <div {...uiSound} className="absolute inset-0 overflow-hidden font-ui text-ink [scrollbar-color:#ffffff33_transparent] [scrollbar-width:thin]">
       {/* darkened edges so the panels read the same over a bright snow town or a bright desert */}
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(6,7,9,0.78),transparent_32%,transparent_62%,rgba(6,7,9,0.82))]" />
-      <TopBar tab={tab} onTab={setTab} onSettings={onSettings} />
+      <TopBar tab={vaultOpen ? null : tab} onTab={showTab} onSettings={onSettings} />
       <div className="absolute inset-x-0 bottom-0 top-14 grid grid-rows-[minmax(0,1fr)] gap-3 p-3 md:grid-cols-[minmax(220px,280px)_1fr_minmax(280px,380px)] lg:p-6">
         <div className="hidden md:contents">
-          <LeftCards onOpenLoadout={() => setTab('loadout')} />
+          <LeftCards onOpenLoadout={() => showTab('loadout')} />
         </div>
         <aside className="flex min-h-0 flex-col gap-2.5 max-md:absolute max-md:inset-x-2 max-md:bottom-2 max-md:max-h-[62%] md:col-start-3 md:row-start-1">
-          <VaultCard />
-          {/* a phone has no room for both: the open vault takes the column until it is closed */}
+          <VaultCard open={vaultOpen} onOpen={setVaultOpen} />
+          {/* no room for both: the open vault takes the column until it is closed */}
           {tab && (
-            <section key={tab} className="glass min-h-0 animate-[lobby-drift_0.25s_ease-out_both] overflow-y-auto p-3 max-md:[[data-vault=open]~&]:hidden [@media(max-height:520px)]:[[data-vault=open]~&]:hidden">
+            <section key={tab} className="glass min-h-0 animate-[lobby-drift_0.25s_ease-out_both] overflow-y-auto p-3 [[data-vault=open]~&]:hidden">
               <h2 className="mb-3 text-2xl font-bold uppercase tracking-wide">{TITLES[tab]}</h2>
               {tab === 'play' && <PlayPanel onStart={onStart} hint={hint} />}
               {tab === 'loadout' && <LoadoutPanel />}
@@ -142,7 +125,7 @@ export function Lobby({ onStart, onSettings, hint }: { onStart: () => void; onSe
           )}
         </aside>
       </div>
-      <div className={`absolute bottom-2 left-1/2 -translate-x-1/2 ${tab ? 'max-lg:hidden' : ''}`}>
+      <div className={`absolute bottom-2 left-1/2 -translate-x-1/2 ${tab || vaultOpen ? 'max-lg:hidden' : ''}`}>
         <NameCard />
       </div>
     </div>

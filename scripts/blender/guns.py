@@ -146,6 +146,25 @@ def pin(name, r, x, z, w, finish_name, segs=10):
     return turned(name, [(-w / 2, r), (w / 2, r)], finish_name, 'Y', (x, 0, z), segs)
 
 
+def lensed_tube(name, outer, x0, z, r_eye, r_obj, depth=0.012):
+    """A scope tube that reads as glass, not as a plugged rod: both mouths are hollow with a lip, and a domed lens
+    sits back inside each one. `outer` is the outside profile [(t, r), ...] from the eye end (t 0) to the far end."""
+    length = outer[-1][0]
+    in_eye, in_obj = r_eye * 0.84, r_obj * 0.88
+    profile = [(depth, 0.0), (depth, in_eye * 0.96), (0.0, in_eye), *outer, (length, in_obj), (length - depth, in_obj * 0.96), (length - depth, 0.0)]
+    P = [turned(name, profile, 'Black', 'X', (x0, 0, z), 32)]
+    # (distance behind the mouth, share of the radius) from the middle of the dome out to its rim
+    dome = ((0.0035, 0.0), (0.0042, 0.4), (0.0058, 0.72), (0.0085, 0.99))
+    P.append(turned(f'{name}_glass_eye', [(t, k * in_eye) for t, k in dome], 'Glass', 'X', (x0, 0, z), 32))
+    P.append(turned(f'{name}_glass_obj', [(length - t, k * in_obj) for t, k in reversed(dome)], 'Glass', 'X', (x0, 0, z), 32))
+    return P
+
+
+def bands(name, x0, z, r, count, finish_name, pitch=0.0042):
+    """Raised grip ridges round a scope tube (focus and zoom rings)."""
+    return [turned(f'{name}{k}', [(0, r), (pitch * 0.55, r)], finish_name, 'X', (x0 + k * pitch, 0, z), 32) for k in range(count)]
+
+
 def teeth(name, x0, x1, z, w, finish_name, pitch=0.01):
     """Picatinny rail cross-teeth on top of a rail whose top is at z."""
     out = []
@@ -422,16 +441,17 @@ def sniper():
     P.append(side('mag_base', [(-0.016, -0.085), (0.054, -0.092), (0.056, -0.101), (-0.016, -0.093)], 0.033, 'Black', bevel=0.0015))
     P.append(tube('mag_round', 0.006, -0.006, 0.04, 'Brass', z=-0.01, segs=14))
     # scope: big objective bell, long tube, eyepiece; elevation, windage and parallax turrets; two rings on the rail
-    P.append(turned('scope', [(0, 0.0), (0, 0.021), (0.012, 0.022), (0.05, 0.016), (0.065, 0.015), (0.27, 0.015), (0.32, 0.029),
-                              (0.39, 0.03), (0.39, 0.0)], 'Black', 'X', (-0.2, 0, 0.106), 28))
+    P += lensed_tube('scope', [(0, 0.022), (0.05, 0.0215), (0.064, 0.015), (0.27, 0.015), (0.32, 0.029), (0.39, 0.03)],
+                     -0.2, 0.106, 0.022, 0.03)
+    P += bands('focus_ring', -0.184, 0.106, 0.0232, 6, 'DarkMetal')
+    P += bands('zoom_ring', -0.128, 0.106, 0.0168, 4, 'DarkMetal')
+    P.append(turned('bell_band', [(0, 0.0308), (0.004, 0.0308)], 'LightMetal', 'X', (0.158, 0, 0.106), 32))
     P.append(turned('turret_top', [(0, 0.012), (0.022, 0.012), (0.024, 0.0)], 'Black', 'Z', (0.0, 0, 0.12), 20))
     P.append(turned('turret_side', [(0, 0.012), (0.022, 0.012), (0.024, 0.0)], 'Black', 'Y', (0.0, -0.014, 0.106), 20))
     P.append(turned('turret_parallax', [(0, 0.011), (0.02, 0.011), (0.022, 0.0)], 'Black', 'Y', (0.0, 0.014, 0.106), 20))
     for rx in (-0.09, 0.05):
         P.append(turned(f'ring{rx}', [(0, 0.018), (0.018, 0.018)], 'DarkMetal', 'X', (rx, 0, 0.106), 24))
         P.append(box(f'ring_foot{rx}', rx + 0.002, rx + 0.016, 0.069, 0.09, 0.016, 'DarkMetal', bevel=0.0015))
-    for gx, gr in ((-0.202, 0.019), (0.192, 0.027)):
-        P.append(turned(f'glass{gx}', [(0, 0.0), (0, gr), (0.002, gr), (0.002, 0.0)], 'Glass', 'X', (gx, 0, 0.106), 28))
     for sx, sz in ((-0.45, -0.1), (0.38, -0.014)):
         P.append(turned(f'stud{sx}', [(-0.004, 0.007), (0.004, 0.007)], 'LightMetal', 'Y', (sx, 0, sz - 0.008), 14))
     # fluted heavy barrel, bolt shroud, rail and action screws, QD sling cups
@@ -706,10 +726,9 @@ def optic(name, length, r_eye, r_tube, r_obj, axis):
     both ends, elevation and windage turrets, two clamp feet."""
     P = []
     h = length / 2
-    P.append(turned('body', [(0, r_eye - 0.003), (0, r_eye), (length * 0.18, r_eye), (length * 0.26, r_tube), (length * 0.66, r_tube),
-                             (length * 0.8, r_obj), (length, r_obj), (length, r_obj - 0.003)], 'Black', 'X', (-h, 0, axis), 28))
-    for gx, gr, tag in ((-h + 0.001, r_eye - 0.003, 'eye'), (h - 0.003, r_obj - 0.003, 'obj')):
-        P.append(turned(f'glass_{tag}', [(0, 0.0), (0, gr), (0.002, gr), (0.002, 0.0)], 'Glass', 'X', (gx, 0, axis), 28))
+    P += lensed_tube('body', [(0, r_eye), (length * 0.18, r_eye), (length * 0.26, r_tube), (length * 0.66, r_tube),
+                              (length * 0.8, r_obj), (length, r_obj)], -h, axis, r_eye, r_obj, 0.01)
+    P += bands('eye_ring', -h + 0.012, axis, r_eye + 0.001, 2, 'DarkMetal')
     P.append(turned('turret_top', [(0, 0.009), (0.013, 0.009), (0.015, 0.0)], 'DarkMetal', 'Z', (-0.004, 0, axis + r_tube - 0.002), 18))
     P.append(turned('turret_side', [(0, 0.008), (0.012, 0.008), (0.014, 0.0)], 'DarkMetal', 'Y', (-0.004, -r_tube + 0.002, axis), 18))
     P.append(box('clamp', -length * 0.24, length * 0.18, 0.0, 0.008, 0.026, 'DarkMetal', bevel=0.0015))
