@@ -35,6 +35,8 @@ html.ios #root {
 }
 
 @custom-variant touch (html.touch &);
+/* landscape phones and squat windows: the one breakpoint that is about height */
+@custom-variant short (@media (max-height: 520px));
 
 @theme {
   --font-display: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
@@ -42,6 +44,17 @@ html.ios #root {
   --color-accent: #ff6a3d;
   --color-accent-hi: #ff8a63;
   --color-ink: #eef0f2;
+  --color-on-accent: #0b0d10;
+  /* one meaning per colour: danger = you are being hurt or something failed, success = gained or verified,
+     warn = waiting or careful, gold = first place and the best loot tier */
+  --color-danger: #ff5747;
+  --color-danger-hi: #ff8b7d;
+  --color-danger-deep: #d8321e;
+  --color-success: #7fd17a;
+  --color-warn: #ffb35a;
+  --color-gold: #e8b04a;
+  /* one curve for everything that arrives: fast start, long soft stop */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   /* Zama yellow: marks what is encrypted or only the player can read */
   --color-fhe: #ffd208;
 }
@@ -99,9 +112,19 @@ html.ios #root {
   background: radial-gradient(circle at 50% 35%, rgba(40, 44, 52, 0.5), rgba(8, 10, 12, 0.5));
   border: 1.5px solid rgba(255, 255, 255, 0.28);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 3px rgba(0, 0, 0, 0.18);
-  backdrop-filter: blur(3px);
   transition: transform 0.08s, background-color 0.08s;
   &:active { transform: scale(0.93); background: rgba(255, 106, 61, 0.35); }
+}
+/* the parts the browser draws take the same palette */
+::selection { background: var(--color-accent); color: var(--color-on-accent); }
+:focus-visible { outline: 2px solid var(--color-accent-hi); outline-offset: 2px; }
+* { scrollbar-color: rgba(255, 255, 255, 0.22) transparent; scrollbar-width: thin; }
+input[type='range'] { accent-color: var(--color-accent); height: 1.75rem; }
+button, summary, label, select, input { touch-action: manipulation; }
+button:not(:disabled), summary, select { cursor: pointer; }
+/* fingers need 44px: menu buttons grow on phones without changing the desktop rhythm */
+@utility tap {
+  html.touch & { min-height: 2.75rem; }
 }
 @keyframes respawn-ring {
   from { stroke-dashoffset: 0; }
@@ -188,7 +211,7 @@ html.touch [data-hud='radar'] { top: calc(var(--sat) + 8px); left: calc(var(--sa
 html.touch [data-hud='topbar'] { top: calc(var(--sat) + 6px); }
 html.touch [data-hud='board'] { top: calc(var(--sat) + 6px); right: calc(var(--sar) + 6px); }
 html.touch [data-hud='feed'] { top: calc(var(--sat) + 8px); right: auto; left: calc(var(--sal) + 108px); align-items: flex-start; }
-html.touch [data-hud='toast'] { top: calc(var(--sat) + 62px); left: 50%; bottom: auto; transform: translateX(-50%); }
+html.touch [data-hud='toast'] { top: calc(var(--sat) + 96px); left: 50%; bottom: auto; transform: translateX(-50%); }
 html.touch [data-hud='nearby'] { top: calc(var(--sat) + 62px); }
 
 /* a scope is up (class and --scope-r, the lens radius, are set by ScopePass): nothing sits on the lens */

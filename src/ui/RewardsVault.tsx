@@ -10,7 +10,7 @@ import { vaultError } from './vaultError'
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
 const isEmptyHandle = (handle: string) => /^0x0+$/.test(handle)
 const button = 'rounded px-3 py-1.5 text-sm font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed disabled:opacity-40'
-const unlock = `${button} bg-fhe text-[#0b0d10] hover:brightness-110`
+const unlock = `${button} bg-fhe text-on-accent hover:brightness-110`
 const secondary = `${button} border border-white/25 text-ink hover:bg-white/10`
 
 type Busy = null | 'decrypt' | 'wallet' | 'claim' | 'peek'
@@ -98,8 +98,8 @@ export function RewardsVault() {
     )
 
   return (
-    <div className="mb-2 rounded-lg border border-accent/40 bg-[#140e09]/90 p-3">
-      <div className="text-sm font-bold uppercase tracking-[0.25em] text-[#c9b48f]">Match rewards</div>
+    <div className="mb-2 rounded-lg border border-accent/40 bg-on-accent/90 p-3">
+      <div className="text-sm font-bold uppercase tracking-[0.25em] text-ink/60">Match rewards</div>
 
       <div className="mt-2 text-xs font-semibold uppercase tracking-widest text-white/50">Everyone can see</div>
       <dl className="mt-1 grid grid-cols-3 gap-2 text-center">
@@ -158,7 +158,7 @@ export function RewardsVault() {
         <div className="mt-2 rounded border border-white/15 bg-black/40 p-2 text-sm" aria-live="polite">
           <div className="text-white/55">What everyone else sees on-chain</div>
           <div className="break-all font-mono text-xs text-white/80">{peeked.handle}</div>
-          <div className="mt-1 font-bold text-[#ff9a86]">
+          <div className="mt-1 font-bold text-danger-hi">
             Zama refused: key {short(peeked.stranger)} may not decrypt this.
           </div>
         </div>

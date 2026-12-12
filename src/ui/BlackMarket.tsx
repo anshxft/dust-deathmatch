@@ -6,7 +6,7 @@ import { checkOffer, defaultOffer } from './offer'
 import { vaultError } from './vaultError'
 
 const button = 'rounded px-3 py-1.5 text-sm font-bold uppercase tracking-wider transition-colors disabled:cursor-not-allowed disabled:opacity-40'
-const primary = `${button} bg-accent text-[#0b0d10] hover:bg-[#ff8a63]`
+const primary = `${button} bg-accent text-on-accent hover:bg-accent-hi`
 
 /** Sealed offers for cosmetic badges: the dealer's price is hidden on-chain and so is your offer. */
 export function BlackMarket({ onSettled }: { onSettled: () => void }) {
@@ -68,8 +68,8 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
   }
 
   return (
-    <div className="mb-2 rounded-lg border border-accent/40 bg-[#140e09]/90 p-3">
-      <div className="text-sm font-bold uppercase tracking-[0.25em] text-[#c9b48f]">Black market</div>
+    <div className="mb-2 rounded-lg border border-accent/40 bg-on-accent/90 p-3">
+      <div className="text-sm font-bold uppercase tracking-[0.25em] text-ink/60">Black market</div>
       <p className="mt-1 text-sm text-white/60">The dealer has a secret price. Your offer is encrypted, so nobody can see either number.</p>
 
       <div className="mt-2 grid grid-cols-3 gap-2">
@@ -83,7 +83,7 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
             className={`rounded border px-1 py-1.5 text-center ${item === b.item ? 'border-accent bg-accent/15' : 'border-white/15 bg-white/5'}`}
           >
             <span className="block text-sm font-bold uppercase">{b.name}</span>
-            <span className="block text-xs text-white/55">{owned(b.item) ? 'owned ✓' : `${b.floor}–${b.floor + PRICE_SPREAD - 1}`}</span>
+            <span className="block text-xs text-white/55">{owned(b.item) ? 'owned' : `${b.floor}–${b.floor + PRICE_SPREAD - 1}`}</span>
           </button>
         ))}
       </div>
@@ -107,13 +107,13 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
           </button>
         </div>
       )}
-      {!owned(item) && !busy && <p className={`mt-1 text-sm ${offer.ok ? 'text-white/55' : 'text-[#ffb35a]'}`}>{offer.hint}</p>}
+      {!owned(item) && !busy && <p className={`mt-1 text-sm ${offer.ok ? 'text-white/55' : 'text-warn'}`}>{offer.hint}</p>}
 
       <div aria-live="polite" className="text-sm">
         {busy && <p className="mt-2 text-white/70">{sealed ? 'Sealed. The dealer is deciding on-chain, about a minute…' : 'Sealing your offer in this browser…'}</p>}
         {sealed && <p className="mt-1 break-all font-mono text-xs text-fhe/80">Chain sees only: {sealed}</p>}
         {result && (
-          <p className={`mt-2 font-bold ${result.sold ? 'text-[#9be08a]' : 'text-[#ffb35a]'}`}>
+          <p className={`mt-2 font-bold ${result.sold ? 'text-[#9be08a]' : 'text-warn'}`}>
             {result.sold
               ? `Sold! You paid ${result.paid}. The dealer would have taken ${result.price}.`
               : result.offered >= result.price
@@ -126,7 +126,7 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
             )}
           </p>
         )}
-        {problem && <p className="mt-2 text-[#ff9a86]">{problem}</p>}
+        {problem && <p className="mt-2 text-danger-hi">{problem}</p>}
       </div>
       <p className="mt-2 text-xs text-white/45">Paid with match GULCH, not daily coins. Badges are cosmetic and change nothing in a match.</p>
     </div>

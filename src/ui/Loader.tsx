@@ -3,7 +3,7 @@ import { useProgress } from '@react-three/drei'
 import { getLobby } from '../game/boot'
 import { MODES } from '../game/lobbyConfig'
 import { useWorldReady } from '../game/worldReady'
-import { MAP, MAPS } from '../map/theme'
+import { LoadScreen } from './LoadScreen'
 
 /** All true: each line is something the game really does. */
 const TIPS = [
@@ -66,10 +66,9 @@ export function Loader() {
   }, [])
   const pct = useSteadyPercent(done, loaded / Math.max(total, EXPECTED_FILES))
   if (gone) return null
-  const mode = MODES[getLobby().mode]
   return (
     <div
-      className="absolute inset-0 z-50 overflow-hidden bg-[#0b0d10] font-ui text-ink transition-opacity duration-700"
+      className="absolute inset-0 z-50 font-ui text-ink transition-opacity duration-700"
       style={{ opacity: done ? 0 : 1 }}
       role="progressbar"
       aria-valuenow={pct}
@@ -77,29 +76,7 @@ export function Loader() {
       aria-valuemax={100}
       aria-label="Loading"
     >
-      <img src={MAPS[MAP].image} alt="" className="absolute inset-0 h-full w-full animate-[load-zoom_14s_ease-out_both] object-cover" />
-      <div className="absolute inset-0 bg-[linear-gradient(0deg,rgba(6,7,9,0.95),rgba(6,7,9,0.25)_45%,rgba(6,7,9,0.55))]" />
-      <div className="absolute inset-y-0 left-0 w-2/3 bg-gradient-to-r from-black/70 to-transparent" />
-      <div className="absolute left-6 top-6 font-display text-2xl font-extrabold uppercase tracking-[0.12em] text-white sm:left-12 sm:top-9 sm:text-3xl">
-        <img src="/logo.svg" alt="" className="mr-3 inline-block h-[1.5em] w-[1.5em] align-middle" />Cipher<span className="ml-2 text-accent">Gulch</span>
-      </div>
-      <div className="absolute inset-x-0 bottom-0 px-6 pb-7 sm:px-12 sm:pb-10">
-        <div className="flex items-center gap-3 text-base font-semibold uppercase tracking-[0.3em] text-accent">
-          <span className="h-[3px] w-10 bg-accent" />
-          {mode.label}
-          <span className="ml-auto text-sm tracking-[0.2em] text-fhe">Built with Zama FHEVM</span>
-        </div>
-        <h1 className="mt-1 text-6xl font-extrabold uppercase leading-[0.9] tracking-wide text-white sm:text-8xl [@media(max-height:520px)]:text-5xl">{MAPS[MAP].name}</h1>
-        <p className="mt-2 text-lg uppercase tracking-[0.12em] text-ink/70 [@media(max-height:520px)]:hidden">{MAPS[MAP].blurb}</p>
-        <p className="mt-5 min-h-[3.5rem] max-w-2xl border-l-2 border-white/25 pl-3 text-lg leading-snug text-ink/85 sm:text-xl [@media(max-height:520px)]:mt-2 [@media(max-height:520px)]:min-h-0 [@media(max-height:520px)]:text-base">{TIPS[tip]}</p>
-        <div className="mt-4 flex items-baseline justify-between text-base font-semibold uppercase tracking-[0.2em]">
-          <span className="text-ink/70">{stageOf(item, progress >= 100 && !active && !worldReady)}</span>
-          <span className="text-2xl tabular-nums text-white">{pct}%</span>
-        </div>
-        <div className="mt-1.5 h-[3px] bg-white/15">
-          <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${pct}%` }} />
-        </div>
-      </div>
+      <LoadScreen mode={MODES[getLobby().mode].label} stage={stageOf(item, progress >= 100 && !active && !worldReady)} pct={pct} tip={TIPS[tip]} />
     </div>
   )
 }

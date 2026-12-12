@@ -69,7 +69,7 @@ export function LootCard() {
   const revealed = crate.status === 'open' && !!crate.tier
   if (revealed && (openedAt === undefined || performance.now() - openedAt > HOLD_MS)) return null
   return (
-    <div data-hud="lootcard" aria-live="polite" className="pointer-events-none absolute left-1/2 top-[max(10rem,20%)] [@media(max-height:520px)]:top-[18%] w-max max-w-[92vw] -translate-x-1/2 text-center font-ui text-ink">
+    <div data-hud="lootcard" aria-live="polite" className="pointer-events-none absolute left-1/2 bottom-[calc(50%+1.75rem)] short:bottom-auto short:top-[18%] w-max max-w-[92vw] -translate-x-1/2 text-center font-ui text-ink">
       {revealed ? <Reveal crate={crate} /> : <Progress crate={crate} index={index} />}
     </div>
   )

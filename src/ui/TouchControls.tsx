@@ -65,7 +65,7 @@ const BAG_ITEMS: Array<['medkit' | 'bandage' | 'inhaler', string]> = [
   ['inhaler', 'Inhaler'],
 ]
 /** extra classes for a toggle that is on: lit in the signal colour, like a switch */
-const ON = ' !border-accent-hi !bg-accent/85 !text-[#0b0d10]'
+const ON = ' !border-accent-hi !bg-accent/85 !text-on-accent'
 
 const round = 'touch-btn select-none'
 /** the main trigger: bigger, ringed in the signal colour */
@@ -201,7 +201,7 @@ export function TouchControls() {
             <button type="button" className={tool} onClick={resetLayout}>
               Reset
             </button>
-            <button type="button" className={`${tool} !bg-accent !text-[#0b0d10]`} onClick={() => setEditingLayout(false)}>
+            <button type="button" className={`${tool} !bg-accent !text-on-accent`} onClick={() => setEditingLayout(false)}>
               Done
             </button>
           </div>

@@ -32,7 +32,7 @@ export function Crosshair({ spread }: { spread: number }) {
 }
 
 export function AimDot() {
-  return <div className="pointer-events-none absolute left-1/2 top-1/2 h-[4px] w-[4px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff4a3a] shadow-[0_0_3px_#000]" />
+  return <div className="pointer-events-none absolute left-1/2 top-1/2 h-[4px] w-[4px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-danger shadow-[0_0_3px_#000]" />
 }
 
 /** Weapon slots, stacked in the bottom-right corner; the one in your hands is lit. */
@@ -43,7 +43,7 @@ export function WeaponBar({ active, name, slots }: { active: number; name: strin
         const on = i === active
         return (
           <div key={i} className={`plate-sm flex items-center gap-2.5 border-r-[3px] px-2.5 uppercase tracking-wider ${on ? 'border-accent py-1.5' : 'border-white/15 py-0.5 text-ink/60 opacity-80'}`}>
-            <span className={`grid h-4 w-4 place-items-center rounded-[2px] text-[11px] font-bold ${on ? 'bg-accent text-[#0b0d10]' : 'bg-white/15'}`}>{i + 1}</span>
+            <span className={`grid h-4 w-4 place-items-center rounded-[2px] text-[11px] font-bold ${on ? 'bg-accent text-on-accent' : 'bg-white/15'}`}>{i + 1}</span>
             <span className={`flex-1 truncate text-right font-semibold ${on ? 'text-xl leading-tight text-white' : 'text-sm'}`}>{on ? name || label : label}</span>
           </div>
         )
@@ -87,7 +87,7 @@ export function AmmoCounter({ ammo, mag, isReloading }: { ammo: number; mag: num
         <span className="animate-pulse text-2xl font-bold uppercase tracking-[0.3em] text-accent">Reloading</span>
       ) : (
         <>
-          <span className={`text-5xl font-extrabold tabular-nums leading-none ${low ? 'text-[#ff5a4a]' : 'text-white'}`}>{ammo}</span>
+          <span className={`text-5xl font-extrabold tabular-nums leading-none ${low ? 'text-danger' : 'text-white'}`}>{ammo}</span>
           <span className="text-xl font-semibold tabular-nums text-ink/60">/ {mag}</span>
         </>
       )}
@@ -129,8 +129,8 @@ function PickupToast({ pickup }: { pickup: { label: string; at: number } | null 
   }, [pickup])
   if (!on || !pickup) return null
   return (
-    <div data-hud="toast" className="plate-sm pointer-events-none absolute bottom-20 left-4 flex items-center gap-2 border-l-[3px] border-[#7fd17a] px-3 py-1 font-ui text-lg font-bold uppercase tracking-wider text-ink">
-      <span className="text-[#7fd17a]">+</span> {pickup.label}
+    <div data-hud="toast" className="plate-sm pointer-events-none absolute bottom-20 left-4 flex items-center gap-2 border-l-[3px] border-success px-3 py-1 font-ui text-lg font-bold uppercase tracking-wider text-ink">
+      <span className="text-success">+</span> {pickup.label}
     </div>
   )
 }
@@ -195,7 +195,7 @@ export function VitalsStrip() {
             <span className="animate-pulse text-sm font-bold uppercase tracking-widest text-accent-hi">Reload</span>
           ) : (
             <>
-              <span className={`text-xl font-extrabold tabular-nums leading-none ${low ? 'text-[#ff5a4a]' : 'text-white'}`}>{ammo}</span>
+              <span className={`text-xl font-extrabold tabular-nums leading-none ${low ? 'text-danger' : 'text-white'}`}>{ammo}</span>
               <span className="text-xs font-semibold tabular-nums text-ink/55">/{mag}</span>
             </>
           )}
@@ -251,8 +251,8 @@ function NearbyAlert() {
   if (!near) return null
   return (
     <>
-      <div data-hud="nearby" className="pointer-events-none absolute left-1/2 top-[6.5rem] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap bg-gradient-to-r from-transparent via-[#7a0f08]/85 to-transparent px-10 py-0.5 font-ui text-base font-bold uppercase tracking-[0.2em] text-white">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-[#ff4a3a]" />
+      <div data-hud="nearby" className="pointer-events-none absolute left-1/2 top-[10.4rem] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap bg-gradient-to-r from-transparent via-[#7a0f08]/85 to-transparent px-10 py-0.5 font-ui text-base font-bold uppercase tracking-[0.2em] text-white">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-danger" />
         Enemy nearby
         <span className="tabular-nums text-[#ffb3a8]">{Math.round(near.dist)} m</span>
       </div>
@@ -332,7 +332,7 @@ function RespawnRing({ respawnIn }: { respawnIn: number }) {
       <div className="relative h-[52px] w-[52px] touch:h-[46px] touch:w-[46px]">
         <svg viewBox="0 0 52 52" className="absolute inset-0 h-full w-full -rotate-90">
           <circle cx="26" cy="26" r="21" fill="rgba(11,13,16,0.75)" stroke="rgba(255,255,255,0.14)" strokeWidth="4" />
-          <circle cx="26" cy="26" r="21" fill="none" stroke="#ff6a3d" strokeWidth="4" strokeLinecap="butt" strokeDasharray={c}
+          <circle cx="26" cy="26" r="21" fill="none" stroke="var(--color-accent)" strokeWidth="4" strokeLinecap="butt" strokeDasharray={c}
             style={{ ['--ring' as string]: `${c}px`, animation: `respawn-ring ${total}s linear forwards` }} />
         </svg>
         <span className="absolute inset-0 flex items-center justify-center text-xl font-extrabold tabular-nums text-white touch:text-lg">{respawnIn}</span>
@@ -367,7 +367,7 @@ function KillerHealth({ hp }: { hp: number }) {
 function DeathScreen({ respawnIn, killer, headshot, killcam }: { respawnIn: number; killer: string | null; headshot: boolean; killcam: Killcam | null }) {
   const dist = killcam?.distance == null ? null : `${Math.round(killcam.distance)} m`
   return (
-    <div data-hud="death" className="pointer-events-none absolute inset-0 overflow-hidden font-ui text-ink [backdrop-filter:grayscale(0.75)_contrast(1.05)_brightness(0.82)]">
+    <div data-hud="death" className="pointer-events-none absolute inset-0 overflow-hidden font-ui text-ink [backdrop-filter:grayscale(0.75)_contrast(1.05)_brightness(0.82)] touch:bg-black/25 touch:[backdrop-filter:none]">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(70,6,2,0.62)_100%)]" />
       {/* cinematic bars */}
       <div className="absolute inset-x-0 top-0 h-[9%] bg-black/85" style={{ animation: 'bar-top 0.4s ease-out both' }} />
@@ -376,27 +376,27 @@ function DeathScreen({ respawnIn, killer, headshot, killcam }: { respawnIn: numb
       {/* killer marker in the middle, once the camera has turned to them */}
       {killer && (
         <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ animation: 'death-in 0.3s ease-out 0.7s both' }}>
-          <span className="mb-1 bg-[#d8321e] px-2 py-0.5 text-xs font-extrabold uppercase tracking-[0.18em] text-white [clip-path:polygon(4px_0,100%_0,100%_calc(100%-4px),calc(100%-4px)_100%,0_100%,0_4px)]">{killer}</span>
-          <svg width="18" height="12" viewBox="0 0 18 12" className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"><path d="M0 0h18L9 12z" fill="#ff4a34" /></svg>
-          <span className="mt-1 h-10 w-10 rounded-full border-2 border-[#ff4a34]/80 touch:h-8 touch:w-8" style={{ animation: 'mark-pulse 1.2s ease-out 0.9s infinite' }} />
+          <span className="mb-1 bg-danger-deep px-2 py-0.5 text-xs font-extrabold uppercase tracking-[0.18em] text-white [clip-path:polygon(4px_0,100%_0,100%_calc(100%-4px),calc(100%-4px)_100%,0_100%,0_4px)]">{killer}</span>
+          <svg width="18" height="12" viewBox="0 0 18 12" className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]"><path d="M0 0h18L9 12z" fill="var(--color-danger)" /></svg>
+          <span className="mt-1 h-10 w-10 rounded-full border-2 border-danger/80 touch:h-8 touch:w-8" style={{ animation: 'mark-pulse 1.2s ease-out 0.9s infinite' }} />
         </div>
       )}
 
       {/* killer card + respawn, above the bottom bar */}
       <div className="absolute inset-x-0 bottom-[calc(9%+14px)] flex flex-col items-center px-4 touch:bottom-[calc(9%+6px)]" style={{ animation: 'card-in 0.45s cubic-bezier(.2,.9,.25,1) 0.15s both' }}>
         <div className="mb-2 flex items-center gap-3 touch:mb-1.5">
-          <span className="h-[2px] w-12 bg-gradient-to-r from-transparent to-[#e0321f]" />
-          <span className="text-xl font-extrabold uppercase tracking-[0.45em] text-[#ff5a44] [text-shadow:0_1px_8px_rgba(0,0,0,0.7)] touch:text-base">{killer ? 'Eliminated' : 'You died'}</span>
-          <span className="h-[2px] w-12 bg-gradient-to-l from-transparent to-[#e0321f]" />
+          <span className="h-[2px] w-12 bg-gradient-to-r from-transparent to-danger-deep" />
+          <span className="text-xl font-extrabold uppercase tracking-[0.45em] text-danger [text-shadow:0_1px_8px_rgba(0,0,0,0.7)] touch:text-base">{killer ? 'Eliminated' : 'You died'}</span>
+          <span className="h-[2px] w-12 bg-gradient-to-l from-transparent to-danger-deep" />
         </div>
         <div className="flex items-end gap-3">
         <div className="plate flex items-stretch py-2.5 pr-1 touch:py-2">
-          <div className="w-1 self-stretch bg-[#e0321f]" />
+          <div className="w-1 self-stretch bg-danger-deep" />
           <div className="flex min-w-0 flex-col justify-center pl-3 pr-4 touch:pl-2.5 touch:pr-3">
             <span className="text-[10px] font-bold uppercase tracking-[0.28em] text-ink/60">{killer ? 'Killed by' : 'Fell'}</span>
             <div className="flex items-center gap-2">
               <span className="max-w-[12rem] truncate text-3xl font-extrabold uppercase leading-tight tracking-wide text-white touch:text-2xl">{killer ?? 'You died'}</span>
-              {headshot && <span className="bg-[#d8321e] px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-white">Headshot</span>}
+              {headshot && <span className="bg-danger-deep px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-white">Headshot</span>}
             </div>
             {killcam && <span className="text-xs font-semibold uppercase tracking-[0.14em] text-accent-hi">{killcam.weapon}{dist ? <span className="text-ink/60"> · {dist}</span> : null}</span>}
           </div>

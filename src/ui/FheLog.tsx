@@ -8,8 +8,8 @@ import { LockIcon } from './icons'
 
 const SHOWN = 5
 const STEPS_HOLD_MS = 6000
-const TONE: Record<LogTone, string> = { active: '#ffd208', done: '#7fd17a', warn: '#ffb35a' }
-const link = 'pointer-events-auto underline decoration-dotted underline-offset-2 hover:text-[#ffcf7a]'
+const TONE: Record<LogTone, string> = { active: 'var(--color-fhe)', done: 'var(--color-success)', warn: 'var(--color-warn)' }
+const link = 'pointer-events-auto underline decoration-dotted underline-offset-2 hover:text-warn'
 
 /** The running Zama log at the right edge: every FHE step of the match, with the timing of the crate in progress. */
 export function FheLog() {
@@ -30,7 +30,7 @@ export function FheLog() {
   const lines = fheLog(chain).slice(0, SHOWN)
   if (lines.length === 0) return null
   return (
-    <div data-hud="fhelog" className={`${over ? 'z-10 max-lg:hidden' : ''} pointer-events-none absolute right-3 top-[42%] w-64 rounded border-l-2 border-fhe/70 bg-black/55 p-2 font-mono text-[11px] leading-snug text-[#eef0f2] [text-shadow:0_1px_2px_#000] touch:hidden`}>
+    <div data-hud="fhelog" className={`${over ? 'z-10 max-lg:hidden' : ''} pointer-events-none absolute right-3 top-[42%] w-64 rounded-[3px] border border-fhe/40 bg-black/60 p-2 font-mono text-[11px] leading-snug text-ink [text-shadow:0_1px_2px_#000] touch:hidden`}>
       <div className="mb-1 flex items-center gap-1.5 font-bold uppercase tracking-widest text-fhe">
         <LockIcon size={12} /> Zama FHE log
       </div>

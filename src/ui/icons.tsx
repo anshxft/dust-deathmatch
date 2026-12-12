@@ -57,6 +57,11 @@ export const ShieldIcon = (p: P) => (
     <path d="m9.2 12 2 2 3.6-4" />
   </Icon>
 )
+export const CheckIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m5 12.5 4.5 4.5L19 7" />
+  </Icon>
+)
 export const LockIcon = (p: P) => (
   <Icon {...p}>
     <rect x="5" y="11" width="14" height="9" rx="2" />

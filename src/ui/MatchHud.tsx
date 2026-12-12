@@ -47,7 +47,7 @@ export function TopBar() {
     <div data-hud="topbar" className="pointer-events-none absolute left-1/2 top-10 flex -translate-x-1/2 select-none flex-col items-center font-ui text-ink">
       <div className="plate flex items-center gap-1 px-2 py-1 touch:py-0.5">
         <Count label="Kills" value={kills} hot />
-        <div className={`border-x border-white/12 px-3 text-[28px] font-extrabold tabular-nums leading-none touch:px-2.5 touch:text-[22px] ${late ? 'text-[#ff5a4a]' : 'text-white'}`}>{fmt(timeLeft)}</div>
+        <div className={`border-x border-white/12 px-3 text-[28px] font-extrabold tabular-nums leading-none touch:px-2.5 touch:text-[22px] ${late ? 'text-danger' : 'text-white'}`}>{fmt(timeLeft)}</div>
         <Count label="Deaths" value={deaths} />
       </div>
       <div className="mt-1 flex w-full items-center gap-1.5 px-0.5">
@@ -77,7 +77,7 @@ export function LiveBoard() {
         const me = r.id === PLAYER_ID
         return (
           <div key={r.id} className={`flex items-center gap-2 border-l-[3px] py-[3px] pl-1.5 pr-2.5 text-[15px] font-semibold leading-none touch:py-[2px] touch:text-[13px] ${me ? 'border-accent bg-accent/30 text-white' : 'border-transparent'} ${rank > 5 ? 'mt-1 border-t border-t-white/10' : ''}`}>
-            <span className={`w-4 text-center text-xs font-extrabold tabular-nums touch:text-[11px] ${rank === 1 ? 'text-[#ffd34d]' : 'text-ink/50'}`}>{rank}</span>
+            <span className={`w-4 text-center text-xs font-extrabold tabular-nums touch:text-[11px] ${rank === 1 ? 'text-gold' : 'text-ink/50'}`}>{rank}</span>
             <span className="flex-1 truncate uppercase tracking-wide">{r.name}</span>
             <span className="font-extrabold tabular-nums">{r.kills}</span>
           </div>
@@ -120,7 +120,7 @@ export function KillFeed() {
           return (
             <div key={`${f.at}-${f.killer}-${f.victim}-${i}`} className={`plate-sm flex items-center gap-1.5 py-[3px] pl-2 pr-2 leading-none ${mine ? 'border-r-[3px] border-accent' : ''}`}>
               <span className={f.killer === PLAYER_ID ? 'text-accent-hi' : ''}>{name(f.killer)}</span>
-              <span className={f.headshot ? 'text-[#ff5a4a]' : 'text-ink/55'}>{f.headshot ? HEADSHOT : SKULL}</span>
+              <span className={f.headshot ? 'text-danger' : 'text-ink/55'}>{f.headshot ? HEADSHOT : SKULL}</span>
               <span className={f.victim === PLAYER_ID ? 'text-accent-hi' : 'text-ink/85'}>{name(f.victim)}</span>
             </div>
           )
@@ -134,19 +134,19 @@ function Table({ m }: { m: MatchState }) {
     <table className="w-full text-left text-sm">
       <thead className="text-xs uppercase tracking-[0.18em] text-ink/55">
         <tr>
-          <th className="py-1">#</th>
+          <th className="py-1 pl-1.5">#</th>
           <th>Name</th>
           <th className="text-right">K</th>
-          <th className="text-right">D</th>
+          <th className="pr-1.5 text-right">D</th>
         </tr>
       </thead>
       <tbody>
         {ranking(m).map((r, i) => (
-          <tr key={r.id} className={`tabular-nums ${r.id === PLAYER_ID ? 'text-accent-hi' : ''}`}>
-            <td className="py-0.5">{i + 1}</td>
+          <tr key={r.id} className={`border-t border-white/5 text-base tabular-nums ${r.id === PLAYER_ID ? 'bg-accent/20 text-white' : ''}`}>
+            <td className="py-0.5 pl-1.5">{i + 1}</td>
             <td>{r.name}</td>
             <td className="text-right">{r.kills}</td>
-            <td className="text-right">{r.deaths}</td>
+            <td className="pr-1.5 text-right">{r.deaths}</td>
           </tr>
         ))}
       </tbody>
@@ -186,7 +186,9 @@ export function Scoreboard() {
 export function MatchOver() {
   const m = useMatch((s) => s)
   useEffect(() => {
-    if (m.over) document.exitPointerLock()
+    if (!m.over) return
+    document.exitPointerLock?.() // iPhone Safari has no pointer lock at all
+    setTouchPlaying(false) // or the phone controls stay on top of the result and Play again
   }, [m.over])
   // the finished match goes into the saved career once (kills, deaths, win)
   const saved = useRef(false)
@@ -199,21 +201,19 @@ export function MatchOver() {
   if (!m.over) return null
   const place = ranking(m).findIndex((r) => r.id === PLAYER_ID) + 1
   const winner = m.winner ? m.scores[m.winner]?.name : 'Nobody'
+  const won = m.winner === PLAYER_ID
   return (
-    <div className="absolute inset-0 flex justify-center overflow-y-auto bg-black/70 py-3 font-ui text-ink backdrop-blur-sm">
-      <div className="glass my-auto h-fit w-96 shrink-0 p-6 text-center font-semibold [@media(max-height:520px)]:p-4">
-        <div className="text-sm font-bold uppercase tracking-[0.3em] text-ink/60">Match over</div>
-        <div className="mt-1 text-5xl font-extrabold uppercase leading-none text-white">{winner} wins</div>
-        <div className="mt-1 text-lg">You finished #{place}</div>
-        <div className="mt-4">
+    <div className="absolute inset-0 flex items-center justify-center bg-black/70 pb-[max(0.75rem,var(--sab))] pl-[max(0.75rem,var(--sal))] pr-[max(0.75rem,var(--sar))] pt-[max(0.75rem,var(--sat))] font-ui text-ink backdrop-blur-sm">
+      <div className="glass grid max-h-full w-full max-w-sm animate-[card-in_0.45s_var(--ease-out)_both] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 p-5 text-center font-semibold short:max-w-3xl short:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] short:grid-rows-[minmax(0,1fr)_auto] short:gap-x-4 short:gap-y-2 short:p-3">
+        <header className="short:self-center">
+          <h2 className={`text-6xl font-extrabold uppercase leading-none short:text-4xl ${won ? 'text-accent' : 'text-white'}`}>{won ? 'Victory' : `${winner} wins`}</h2>
+          <p className="mt-1 text-lg uppercase tracking-[0.14em] text-ink/70">You finished #{place}</p>
+        </header>
+        <div className="min-h-0 overflow-y-auto pr-1 short:col-start-2 short:row-span-2 short:row-start-1">
           <Table m={m} />
+          <ChainResult />
         </div>
-        <ChainResult />
-        <button
-          type="button"
-          className="btn-primary mt-5 px-6 py-2.5 text-lg"
-          onClick={() => window.location.reload()}
-        >
+        <button type="button" className="btn-primary w-full py-3 text-xl short:py-2 short:text-lg" onClick={() => window.location.reload()}>
           Play again
         </button>
       </div>
@@ -266,23 +266,23 @@ function LockHint() {
     }
   }, [])
   if (!failed) return null
-  return <div className="mt-3 text-base text-[#ffb27a]">Couldn't grab the mouse. Click Start again.</div>
+  return <div className="mt-3 text-base text-warn">Couldn't grab the mouse. Click Start again.</div>
 }
 
-const menuItem = 'flex w-full items-center border-l-4 px-5 py-3 text-left text-2xl font-bold uppercase tracking-[0.14em] transition-colors [@media(max-height:520px)]:py-1.5 [@media(max-height:520px)]:text-lg'
-const menuQuiet = `${menuItem} border-transparent bg-white/5 text-ink/85 hover:border-white/60 hover:bg-white/10 hover:text-white`
+const menuItem = 'tap flex w-full items-center rounded-[3px] border px-5 py-3 text-left text-2xl font-bold uppercase tracking-[0.14em] transition-colors short:py-1.5 short:text-lg'
+const menuQuiet = `${menuItem} border-transparent bg-white/5 text-ink/85 hover:border-white/40 hover:bg-white/10 hover:text-white`
 
 /** Full-screen pause: the menu down the left, the match standings on the right. */
 function PauseMenu({ onSettings }: { onSettings: () => void }) {
   const m = useMatch((s) => s)
   return (
     <div className="absolute inset-0 overflow-y-auto bg-[linear-gradient(90deg,rgba(7,8,10,0.96),rgba(7,8,10,0.82)_45%,rgba(7,8,10,0.55))] font-ui text-ink backdrop-blur-sm">
-      <div className="flex min-h-full items-center justify-between gap-8 px-[6vw] py-4">
+      <div className="flex min-h-full items-center justify-between gap-8 pb-[max(1rem,var(--sab))] pl-[max(6vw,var(--sal))] pr-[max(6vw,var(--sar))] pt-[max(1rem,var(--sat))] short:gap-4 short:py-2">
         <div className="w-full max-w-sm">
           <div className="text-sm font-semibold uppercase tracking-[0.4em] text-accent">{MAPS[MAP].name}</div>
-          <h2 className="mb-6 text-7xl font-extrabold uppercase leading-none tracking-wide text-white [@media(max-height:520px)]:mb-2 [@media(max-height:520px)]:text-4xl">Paused</h2>
+          <h2 className="mb-6 text-7xl font-extrabold uppercase leading-none tracking-wide text-white short:mb-2 short:text-4xl">Paused</h2>
           <div className="flex flex-col gap-1.5">
-            <button type="button" onClick={lockPointer} className={`${menuItem} border-white bg-accent text-[#0b0d10] hover:bg-accent-hi`}>
+            <button type="button" onClick={lockPointer} className={`${menuItem} border-transparent bg-accent text-on-accent hover:bg-accent-hi`}>
               Resume
             </button>
             <button type="button" onClick={onSettings} className={menuQuiet}>
@@ -330,7 +330,7 @@ export function StartMenu() {
   if (isLocked || over || editingControls) return null
   if (showSettings)
     return (
-      <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-black/60 py-3 backdrop-blur-sm">
+      <div className="absolute inset-0 flex overflow-y-auto bg-black/60 py-3 backdrop-blur-sm">
         <SettingsMenu onClose={() => setShowSettings(false)} />
       </div>
     )

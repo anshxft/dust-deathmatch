@@ -111,7 +111,7 @@ export function NameCard() {
   const { level, into, span } = levelOf(xpOf(profile))
   return (
     <div className="glass pointer-events-auto flex w-[min(92vw,22rem)] items-center gap-3 px-3 py-1.5">
-      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-accent text-xl font-bold leading-none text-[#0b0d10]" title="Level">
+      <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-accent text-xl font-bold leading-none text-on-accent" title="Level">
         {level}
       </div>
       <div className="min-w-0 flex-1">

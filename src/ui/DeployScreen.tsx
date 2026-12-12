@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { DEPLOY_MIN_MS, deployGate, shouldLift } from '../game/deployGate'
 import { endDeploy, hasStarted, isMatchLive, useMatch } from '../game/matchStore'
-import { MAP, MAPS } from '../map/theme'
+import { getLobby } from '../game/boot'
+import { MODES } from '../game/lobbyConfig'
+import { LoadScreen } from './LoadScreen'
 
 /** A frame quicker than this counts as smooth. */
 const SMOOTH_MS = 55
@@ -38,15 +40,8 @@ export function DeployScreen() {
   }, [waiting])
   if (!waiting) return null
   return (
-    <div role="status" aria-label="Deploying" className="absolute inset-0 z-50 flex flex-col justify-end bg-black font-ui text-ink">
-      <img src={MAPS[MAP].image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60" />
-      <div className="relative bg-gradient-to-t from-black to-transparent px-[6vw] pb-10 pt-24">
-        <div className="text-6xl font-extrabold uppercase leading-none tracking-wide text-white">{MAPS[MAP].name}</div>
-        <div className="mt-2 text-xl font-semibold uppercase tracking-[0.3em] text-accent">Deploying</div>
-        <div className="mt-4 h-1.5 w-full bg-white/20">
-          <div className="h-full bg-accent" style={{ width: `${progress * 100}%` }} />
-        </div>
-      </div>
+    <div role="status" aria-label="Deploying" className="absolute inset-0 z-50 font-ui text-ink">
+      <LoadScreen mode={MODES[getLobby().mode].label} stage="Deploying" pct={Math.round(progress * 100)} />
     </div>
   )
 }

@@ -44,7 +44,7 @@ const CONTRACTS: Array<[string, string]> = [
 ]
 
 function Heading({ children }: { children: ReactNode }) {
-  return <h3 className="mb-1.5 text-base font-semibold uppercase tracking-[0.14em] text-ink/90">{children}</h3>
+  return <h3 className="mb-1 text-base font-semibold uppercase tracking-[0.14em] text-ink/90">{children}</h3>
 }
 
 function Segment<T extends string | number>({ label, options, value, onPick }: { label: string; options: readonly T[]; value: T; onPick: (v: T) => void }) {
@@ -58,7 +58,7 @@ function Segment<T extends string | number>({ label, options, value, onPick }: {
             type="button"
             aria-pressed={o === value}
             onClick={() => onPick(o)}
-            className={`flex-1 rounded px-2 py-1 text-base font-semibold uppercase tracking-wider transition-colors ${o === value ? 'bg-accent text-[#0b0d10]' : 'text-ink/80 hover:bg-white/10'}`}
+            className={`tap flex-1 rounded px-2 py-1 text-base font-semibold uppercase tracking-wider transition-colors ${o === value ? 'bg-accent text-on-accent' : 'text-ink/80 hover:bg-white/10'}`}
           >
             {String(o)}
           </button>
@@ -83,16 +83,16 @@ function MapPicker() {
               type="button"
               aria-pressed={on}
               onClick={() => pickMap(id)}
-              className={`group relative aspect-[4/3] overflow-hidden rounded-[3px] border-2 text-left transition-colors ${on ? 'border-accent' : 'border-white/10 hover:border-white/50'}`}
+              className={`group relative aspect-[16/10] short:aspect-[2/1] overflow-hidden rounded-[3px] border-2 text-left transition-colors ${on ? 'border-accent' : 'border-white/10 hover:border-white/50'}`}
             >
               <img src={MAPS[id].image} alt="" className={`absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-110 ${on ? '' : 'brightness-[0.6] group-hover:brightness-90'}`} />
-              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-2 pb-1 pt-5 text-lg font-bold uppercase leading-tight tracking-wide text-white">{MAPS[id].name}</span>
-              {on && <span className="absolute left-0 top-0 bg-accent px-1.5 text-sm font-bold uppercase tracking-wider text-[#0b0d10]">Selected</span>}
+              <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-2 pb-1 pt-5 text-lg font-bold uppercase leading-tight tracking-wide text-white short:text-sm">{MAPS[id].name}</span>
+              {on && <span className="absolute left-0 top-0 bg-accent px-1.5 text-sm font-bold uppercase tracking-wider text-on-accent">Selected</span>}
             </button>
           )
         })}
       </div>
-      <p className="mt-1 text-base text-ink/75">{MAPS[picked].blurb}</p>
+      <p className="mt-1 text-base text-ink/75 short:hidden">{MAPS[picked].blurb}</p>
       {picked !== MAP && <p className="mt-0.5 text-sm text-accent">Loads when you start the match</p>}
     </div>
   )
@@ -104,40 +104,44 @@ export function PlayPanel({ onStart, hint }: { onStart: () => void; hint: ReactN
   const picked = usePickedMap()
   const worldReady = useWorldReady()
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-2.5 short:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] short:items-start short:gap-x-3 short:gap-y-2">
       <MapPicker />
-      <div className="grid gap-1.5">
-        <Heading>Mode</Heading>
+      <div className="grid gap-1.5 short:grid-cols-3 short:gap-1">
+        <div className="short:col-span-3">
+          <Heading>Mode</Heading>
+        </div>
         {(Object.keys(MODES) as ModeId[]).map((id) => (
           <button
             key={id}
             type="button"
             aria-pressed={id === lobby.mode}
             onClick={() => setLobby({ mode: id })}
-            className={`flex items-baseline justify-between rounded-md border-l-4 px-3 py-2 text-left transition-colors ${id === lobby.mode ? 'border-accent bg-accent/20' : 'border-transparent bg-black/35 hover:bg-white/10'}`}
+            className={`tap flex items-center justify-between gap-2 rounded-[3px] border px-3 py-1.5 text-left transition-colors short:flex-col short:justify-center short:gap-0 short:px-1 short:py-1 short:text-center ${id === lobby.mode ? 'border-accent bg-accent/20' : 'border-transparent bg-black/35 hover:bg-white/10'}`}
           >
-            <span className="text-xl font-bold uppercase tracking-wide">{MODES[id].label}</span>
-            <span className="text-base text-ink/85">
+            <span className="text-xl font-bold uppercase tracking-wide short:text-base short:tracking-normal">{MODES[id].label}</span>
+            <span className="text-base text-ink/85 short:text-xs">
               {MODES[id].sec / 60} min, first to {MODES[id].kills}
             </span>
           </button>
         ))}
       </div>
-      <Segment label="Bot skill" options={BOT_LEVELS} value={lobby.level} onPick={(v) => setLobby({ level: v })} />
-      <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setLobby({ bots: v })} />
-      <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 border-t border-white/10 bg-[#0b0d10] p-3 shadow-[0_-10px_16px_-6px_rgba(0,0,0,0.7)]">
-        <button type="button" onClick={() => loadPickedMap() || onStart()} disabled={!worldReady} className="btn-primary w-full py-3 text-2xl tracking-[0.2em]">
+      <div className="grid gap-3 short:contents">
+        <Segment label="Bot skill" options={BOT_LEVELS} value={lobby.level} onPick={(v) => setLobby({ level: v })} />
+        <Segment label="Bots" options={BOT_COUNTS} value={lobby.bots as (typeof BOT_COUNTS)[number]} onPick={(v) => setLobby({ bots: v })} />
+      </div>
+      <div className="sticky -bottom-3 z-10 -mx-3 -mb-3 border-t border-white/10 bg-on-accent p-3 short:col-span-2 short:-bottom-2 short:-mx-2 short:-mb-2 short:flex short:flex-wrap short:gap-2 short:p-2 shadow-[0_-10px_16px_-6px_rgba(0,0,0,0.7)]">
+        <button type="button" onClick={() => loadPickedMap() || onStart()} disabled={!worldReady} className="btn-primary w-full py-3 text-2xl tracking-[0.2em] short:w-auto short:flex-1 short:py-2 short:text-xl">
           {!worldReady ? 'Loading' : picked !== MAP ? `Load ${MAPS[picked].name}` : 'Start match'}
         </button>
         {isTouchDevice() && (
-          <button type="button" onClick={() => setEditingLayout(true)} className="btn-quiet mt-2 w-full px-3 py-2 text-base">
+          <button type="button" onClick={() => setEditingLayout(true)} className="btn-quiet mt-2 w-full px-3 py-2 text-base short:mt-0 short:w-auto">
             Edit controls
           </button>
         )}
         {hint}
       </div>
       {isIosBrowserTab() && (
-        <div className="rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm text-[#e8eaed]">
+        <div className="rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm text-ink">
           <b>iPhone full screen:</b> tap <b>Share</b>, then <b>Add to Home Screen</b>, and open Cipher Gulch from the new icon.
         </div>
       )}
@@ -184,7 +188,7 @@ export function LoadoutPanel() {
                 type="button"
                 aria-pressed={pref.gun === g}
                 onClick={() => setPref({ gun: g })}
-                className={`rounded-md border-l-4 px-3 py-2 text-left transition-colors ${pref.gun === g ? 'border-accent bg-accent/20' : 'border-transparent bg-black/35 hover:bg-white/10'}`}
+                className={`rounded-[3px] border px-3 py-2 text-left transition-colors ${pref.gun === g ? 'border-accent bg-accent/20' : 'border-transparent bg-black/35 hover:bg-white/10'}`}
               >
                 <div className="text-lg font-bold uppercase leading-tight tracking-wide">{GUNS[g as GunId].name}</div>
                 <div className="mt-1 grid gap-0.5">
@@ -207,7 +211,7 @@ export function LoadoutPanel() {
               type="button"
               aria-pressed={pref.mask === o.id}
               onClick={() => setPref({ mask: o.id })}
-              className={`rounded-md px-3 py-2 text-left text-base font-semibold uppercase tracking-wide transition-colors ${pref.mask === o.id ? 'bg-accent text-[#0b0d10]' : 'bg-black/35 hover:bg-white/10'}`}
+              className={`tap rounded-[3px] px-3 py-2 text-left text-base font-semibold uppercase tracking-wide transition-colors ${pref.mask === o.id ? 'bg-accent text-on-accent' : 'bg-black/35 hover:bg-white/10'}`}
             >
               {o.label}
             </button>
@@ -222,7 +226,7 @@ export function LoadoutPanel() {
 function Fold({ title, children, open = false }: { title: string; children: ReactNode; open?: boolean }) {
   return (
     <details open={open} className="group border-t border-white/10 py-1.5 first:border-t-0">
-      <summary className="flex cursor-pointer list-none items-center justify-between py-1 text-base font-semibold text-[#e7c38f] marker:hidden [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between py-1 text-base font-semibold text-ink marker:hidden [&::-webkit-details-marker]:hidden">
         {title}
         <ChevronIcon open={false} size={16} className="text-white/50 transition-transform group-open:rotate-180" />
       </summary>
@@ -259,7 +263,7 @@ export function ZamaPanel() {
           <ul className="space-y-1">
             {CONTRACTS.map(([name, address]) => (
               <li key={address}>
-                <a href={addressUrl(address)} target="_blank" rel="noopener noreferrer" className="text-[#ffd208] underline">
+                <a href={addressUrl(address)} target="_blank" rel="noopener noreferrer" className="text-fhe underline">
                   {name}
                 </a>
               </li>
@@ -277,7 +281,7 @@ export function ControlsPanel() {
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-base">
         {CONTROLS.map(([k, v]) => (
           <Fragment key={k}>
-            <dt className="font-semibold text-[#e7c38f]">{k}</dt>
+            <dt className="font-semibold text-ink">{k}</dt>
             <dd className="text-ink/80">{v}</dd>
           </Fragment>
         ))}

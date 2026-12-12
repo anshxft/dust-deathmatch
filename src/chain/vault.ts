@@ -41,7 +41,7 @@ export const VAULT_PERKS: Record<number, { name: string; detail: string; color: 
   1: { name: 'Common', detail: '+25 armor next match', color: '#e8e2d4' },
   2: { name: 'Rare', detail: 'Helmet next match', color: '#6fb3ff' },
   3: { name: 'Epic', detail: 'Helmet + 50 armor next match', color: '#c07bff' },
-  4: { name: 'Legendary', detail: 'Helmet + 75 armor + 1.25x damage for 60 s', color: '#ffc94a' },
+  4: { name: 'Legendary', detail: 'Helmet + 75 armor + 1.25x damage for 60 s', color: '#e8b04a' },
   5: { name: 'Not enough coins', detail: 'Nothing was spent', color: '#9a8f80' },
 }
 

@@ -39,7 +39,7 @@ function TopBar({ tab, onTab, onSettings }: { tab: Tab | null; onTab: (t: Tab | 
   const fullscreen = useFullscreen()
   const muted = useSettings((s) => s.master) === 0
   return (
-    <header className="absolute inset-x-0 top-0 z-20 grid h-14 grid-cols-[1fr_auto_1fr] border-b border-white/10 bg-gradient-to-b from-black/80 to-black/45 backdrop-blur-md">
+    <header className="absolute inset-x-0 top-0 z-20 grid h-[calc(3.5rem+var(--sat))] grid-cols-[1fr_auto_1fr] border-b pl-[var(--sal)] pr-[var(--sar)] pt-[var(--sat)] short:h-[calc(2.75rem+var(--sat))] border-white/10 bg-gradient-to-b from-black/80 to-black/45 backdrop-blur-md">
       <div className="flex items-stretch">
         <IconButton label="Home" onClick={() => onTab(null)}>
           <HomeIcon />
@@ -91,13 +91,20 @@ export function Lobby({ onStart, onSettings, hint }: { onStart: () => void; onSe
   // the town behind drifts against the mouse (App.tsx reads these)
   useEffect(() => {
     const root = document.documentElement
+    // once a frame at most: a style write on :root restyles the whole page
+    let frame = 0
     const move = (e: PointerEvent) => {
-      root.style.setProperty('--mx', String((e.clientX / window.innerWidth) * 2 - 1))
-      root.style.setProperty('--my', String((e.clientY / window.innerHeight) * 2 - 1))
+      const { clientX, clientY } = e
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        root.style.setProperty('--mx', String((clientX / window.innerWidth) * 2 - 1))
+        root.style.setProperty('--my', String((clientY / window.innerHeight) * 2 - 1))
+      })
     }
     window.addEventListener('pointermove', move)
     return () => {
       window.removeEventListener('pointermove', move)
+      cancelAnimationFrame(frame)
       root.style.removeProperty('--mx')
       root.style.removeProperty('--my')
     }
@@ -107,16 +114,16 @@ export function Lobby({ onStart, onSettings, hint }: { onStart: () => void; onSe
       {/* darkened edges so the panels read the same over a bright snow town or a bright desert */}
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(6,7,9,0.78),transparent_32%,transparent_62%,rgba(6,7,9,0.82))]" />
       <TopBar tab={vaultOpen ? null : tab} onTab={showTab} onSettings={onSettings} />
-      <div className="absolute inset-x-0 bottom-0 top-14 grid grid-rows-[minmax(0,1fr)] gap-3 p-3 md:grid-cols-[minmax(220px,280px)_1fr_minmax(280px,380px)] lg:p-6">
+      <div className="absolute inset-x-0 bottom-0 top-[calc(3.5rem+var(--sat))] grid grid-rows-[minmax(0,1fr)] gap-3 pb-[max(0.75rem,var(--sab))] pl-[max(0.75rem,var(--sal))] pr-[max(0.75rem,var(--sar))] pt-3 md:grid-cols-[minmax(220px,280px)_1fr_minmax(280px,380px)] lg:p-6 short:top-[calc(2.75rem+var(--sat))] short:grid-cols-[1fr_minmax(0,34rem)] short:gap-2 short:pt-2">
         <div className="hidden md:contents">
           <LeftCards onOpenLoadout={() => showTab('loadout')} />
         </div>
-        <aside className="flex min-h-0 flex-col gap-2.5 max-md:absolute max-md:inset-x-2 max-md:bottom-2 max-md:max-h-[62%] md:col-start-3 md:row-start-1">
+        <aside className="flex min-h-0 flex-col gap-2.5 max-md:absolute max-md:inset-x-2 max-md:bottom-[max(0.5rem,var(--sab))] max-md:max-h-[82%] md:col-start-3 md:row-start-1 short:static short:col-start-2 short:row-start-1 short:max-h-none short:gap-1.5">
           <VaultCard open={vaultOpen} onOpen={setVaultOpen} />
           {/* no room for both: the open vault takes the column until it is closed */}
           {tab && (
-            <section key={tab} className="glass min-h-0 animate-[lobby-drift_0.25s_ease-out_both] overflow-y-auto p-3 [[data-vault=open]~&]:hidden">
-              <h2 className="mb-3 text-2xl font-bold uppercase tracking-wide">{TITLES[tab]}</h2>
+            <section key={tab} className="glass min-h-0 animate-[lobby-drift_0.25s_ease-out_both] overflow-y-auto p-3 short:p-2 [[data-vault=open]~&]:hidden">
+              <h2 className="mb-3 text-2xl font-bold uppercase tracking-wide short:hidden">{TITLES[tab]}</h2>
               {tab === 'play' && <PlayPanel onStart={onStart} hint={hint} />}
               {tab === 'loadout' && <LoadoutPanel />}
               {tab === 'zama' && <ZamaPanel />}
