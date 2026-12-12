@@ -23,7 +23,7 @@ Sepolia addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
 | `openCrate(player, matchId, index, signature)` | operator, with the player's signature | Draws roll and coins with FHE randomness, mints the coins |
 | `settleMatch(player, matchId, kills, headshots, signature)` | operator, with the player's signature | Updates the leaderboard, mints the encrypted reward, makes that match's crate rolls publicly decryptable |
 | `revealCrate(player, matchId, index, clearRoll, proof)` | anyone, after settlement | Checks the KMS proof and publishes the tier |
-| `claim(from, to, deadline, signature)` | anyone holding `from`'s signature | Moves all of `from`'s coins to `to`, still encrypted |
+| `claim(from, to, deadline, signature)` | anyone holding `from`'s signature; only `to` itself when `to` is a contract | Moves all of `from`'s coins to `to`, still encrypted |
 | `setOperator(address)` | owner | Rotates the game server key |
 
 Deploy: `npx hardhat deploy --network sepolia --tags DustArena`. Tests: `test/DustArena.ts`.

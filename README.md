@@ -8,14 +8,22 @@ Built for the Zama Developer Program, Season 5 (Confidential Gaming). Runs on Et
 
 ## Why FHE matters
 
-A game on a public blockchain has no secrets: every value is readable by everyone. Take the encryption away and this game breaks.
+A game on a public blockchain has no secrets: every value is readable by everyone. This is what the encryption hides here.
 
 | If the state were public | With Zama FHE |
 |---|---|
-| Anyone could read a crate before opening it, so players would run only to the Legendary ones. | The loot is drawn as a ciphertext. Only the player who opened it can decrypt it during the match. |
-| The secret bounty target would be known, and everyone would hunt that one player at once. | The target is an encrypted random number, revealed after the match ends. |
+| Anyone could see what you found in a crate. | The loot is drawn as a ciphertext when you open the crate. Only you can decrypt it during the match. |
+| The secret bounty target would be known from the start. | Each round's target is an encrypted random number, revealed after the match ends. |
 | Anyone could read your coin balance. | Balances are an ERC-7984 confidential token. Only you can decrypt yours. |
 | Whoever runs the server could pick the outcomes. | Randomness is generated on-chain (`FHE.randEuint8`). The server cannot choose or preview it. |
+
+### Why it matters when the opponents are bots
+
+The bots are code running in your browser. They never read the chain, so encryption does not protect you from them. What it does here:
+
+- **The people who share the chain with you cannot read your loot or your money.** The leaderboard is shared by every player; coin amounts, balances and market offers stay private.
+- **The server that relays your moves cannot choose, preview or read the outcomes.** Randomness comes from `FHE.randEuint8` on-chain and the values are allowed to you alone.
+- **It is the groundwork a multiplayer version needs.** This build has no multiplayer: you play against bots.
 
 ## Features
 
@@ -26,6 +34,8 @@ A game on a public blockchain has no secrets: every value is readable by everyon
 - **Play first, connect later.** A key made in your browser holds your rewards, so there is no popup mid-game. When you want them in your wallet, press **Claim to my wallet**; they move over still encrypted.
 - **Multiple game modes.** Quick Draw (5 minutes, first to 15 kills), Deathmatch (10 minutes, first to 30), High Noon (15 minutes, first to 50).
 - **On-chain fairness.** After a match, each opened crate's roll is published with a Zama KMS proof that the contract checks on-chain.
+- **Secret bounty.** Each match has three rounds with a hidden target each. After the match the targets are revealed and the result screen shows who hunted them. It pays no coins.
+- **Daily vault.** A daily login reward and a 50-coin vault crate that grants a perk for your next match, with its own encrypted balance, separate from GULCH.
 
 ## How it works
 
@@ -76,6 +86,13 @@ The secret bounty of each round is `roll % playerCount`, with the roll uniform i
 
 ## Contracts
 
+| Contract | What it does | In the live game |
+|---|---|---|
+| `DustArena` | Sealed crates, the reward for a finished match, the public leaderboard, and moving your coins to a wallet. Creates `DustCoin`. | Yes: every crate, match reward, leaderboard and claim |
+| `DustLoot` | Draws the three encrypted bounty targets when a match starts and reveals them when it ends. It can also run crates with a public reveal. | Yes: every on-chain match starts and ends here (its match id is the one `DustArena` uses). Its crates are only the fallback if a sealed crate fails |
+| `DustVault` | Daily login coins and the lobby's vault crate, with its own encrypted balance. | Yes: the daily reward and vault crate in the lobby |
+| `BlackMarket` | Sealed offers for three cosmetic badges against the dealer's hidden price. | Yes: the Black market in the lobby |
+
 Network: **Sepolia** (chain id 11155111)
 
 | Contract | Address | What is encrypted |
@@ -95,9 +112,10 @@ Source: [contracts/contracts](contracts/contracts). Function reference: [contrac
 - Kills, matches played, and the fact that a crate was opened are public on purpose.
 - Once a match is settled its crate tiers are public, so an observer can estimate roughly what you earned. The exact amounts stay hidden behind the random bonuses.
 - On the black market, who made an offer, for which badge, and whether it sold are public. So a sale tells an observer only that the buyer paid at least the badge's lowest price.
-- The black market claim signature is visible in the pending transaction. Someone who sends it to `DustArena` first would strand your coins in the market. It costs them gas and gains them nothing.
-- Kill and headshot counts come from the game client. A chain cannot watch a browser, so the contract only caps them at 50 and accepts each match once. They are visible in the transaction data.
-- The server pays gas and decides which requests to relay. It cannot act for you (every crate, result and claim needs your signature) and cannot decrypt your values.
+- A claim whose receiver is a contract (the black market) can only be sent by that contract, so nobody can front-run it. Claims to a wallet can be relayed by anyone, but the coins only go where you signed. A contract wallet such as a Safe cannot receive a claim; a normal wallet, including one delegated under EIP-7702, can.
+- **Kill and headshot counts come from the game client.** A chain cannot watch a browser, so a modified client can lie about them. The contract caps them at 50 and accepts each match once. They are visible in the transaction data.
+- The game server makes farming slow, not impossible: it refuses a result that arrives sooner than the match could have been played, paces crate opens, and caps matches, crates and rewarded kills per IP address. A script can still earn about what a fast player earns, several IP addresses raise the caps, and the counters reset when the server restarts. These rules live in the server, not in the contracts.
+- The server holds the operator key, pays gas and decides which requests to relay, so it can refuse or delay you. In `DustArena`, `DustVault` and `BlackMarket` it cannot act in your name (each request needs your signature) and it cannot decrypt your values. In `DustLoot` it alone starts, opens and ends matches, but cannot choose what is inside.
 - If the chain or relayer is unavailable, the game keeps working and labels those results as not verified.
 
 ## How to run and demo
