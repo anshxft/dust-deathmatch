@@ -84,6 +84,21 @@ describe("BlackMarket", function () {
     marketAddress = await market.getAddress();
   });
 
+  it("cannot be front-run: nobody else can submit the buyer's claim to the market", async function () {
+    await earn(alice);
+    const before = await balance(alice);
+    const r = await request(alice, 0, await sealedPrice(100n));
+    await expect(
+      arena.connect(stranger).claim(r.player, marketAddress, r.deadline, r.claimSignature),
+    ).to.be.revertedWithCustomError(arena, "NotReceiver");
+    expect(await balance(alice)).to.eq(before);
+    // the claim was not used up, so the same request still goes through
+    await market.makeOffer(r);
+    await settle(Number(await market.offerCount()) - 1);
+    expect(await market.badges(alice.address)).to.eq(1n);
+    expect(await balance(alice)).to.eq(before - 100n);
+  });
+
   it("sells to a high enough sealed offer and returns the change", async function () {
     await earn(alice);
     const before = await balance(alice);

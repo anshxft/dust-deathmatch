@@ -154,6 +154,18 @@ describe("DustArena", function () {
       expect(await balance(alice)).to.eq(0n);
     });
 
+    it("treats an EIP-7702 delegated wallet as a wallet, not a contract", async function () {
+      await settle(alice, 10, 0);
+      const delegated = "0x00000000000000000000000000000000000077a2";
+      await ethers.provider.send("hardhat_setCode", [delegated, "0xef0100" + "11".repeat(20)]);
+      await expect(claim(alice, delegated)).to.emit(arena, "RewardsClaimed");
+    });
+
+    it("refuses a claim to a contract sent by anyone else", async function () {
+      await settle(alice, 10, 0);
+      await expect(claim(alice, coinAddress)).to.be.revertedWithCustomError(arena, "NotReceiver");
+    });
+
     it("refuses a claim the guest did not sign, or with nothing to move", async function () {
       await settle(alice, 10, 0);
       await expect(claim(alice, bob.address, bob)).to.be.revertedWithCustomError(arena, "BadSignature");

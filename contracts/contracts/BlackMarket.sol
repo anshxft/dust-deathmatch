@@ -22,9 +22,8 @@ import { DustCoin } from "./DustCoin.sol";
  *
  * Payment without the buyer holding ETH: the buyer signs a DustArena claim to this contract, which receives the
  * whole (encrypted) balance and returns everything except the price in the same transaction.
- *
- * Known limit: that claim signature is visible in the pending transaction. Someone who submits it to DustArena
- * first would strand the buyer's coins here. It costs them gas and gains them nothing.
+ * That signature is visible in the pending transaction, but DustArena only lets this contract submit a claim that
+ * pays this contract, so nobody can front-run it.
  */
 contract BlackMarket is ZamaEthereumConfig {
     uint8 public constant ITEM_COUNT = 3;

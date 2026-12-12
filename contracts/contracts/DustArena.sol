@@ -103,6 +103,7 @@ contract DustArena is ZamaEthereumConfig, Ownable {
     error MatchNotSettled();
     error TooManyKills();
     error BadAddress();
+    error NotReceiver();
 
     modifier onlyOperator() {
         if (msg.sender != operator) revert NotOperator();
@@ -209,12 +210,16 @@ contract DustArena is ZamaEthereumConfig, Ownable {
 
     /**
      * @notice Moves all coins earned by `from` (for example a guest key) to `to` (their wallet), still encrypted.
+     *         Anyone may relay a claim to a wallet. When `to` is a contract (such as {BlackMarket}) only that
+     *         contract may send it, so nobody can submit its signature first and strand the coins there.
+     * @dev An EOA delegated under EIP-7702 has code but is still a wallet, so it is treated as one.
      * @param signature `from`'s signature over
      *        actionDigest(ACTION_CLAIM, from, keccak256(abi.encode(to, claimNonces[from], deadline))).
      */
     function claim(address from, address to, uint256 deadline, bytes calldata signature) external {
         if (block.timestamp > deadline) revert Expired();
         if (to == address(0) || to == from) revert BadAddress();
+        if (msg.sender != to && _isContract(to)) revert NotReceiver();
         _checkSignature(ACTION_CLAIM, from, keccak256(abi.encode(to, claimNonces[from]++, deadline)), signature);
         coin.moveAll(from, to);
         emit RewardsClaimed(from, to);
@@ -261,6 +266,12 @@ contract DustArena is ZamaEthereumConfig, Ownable {
             players[i] = _roster[offset + i];
             kills[i] = stats[players[i]].kills;
         }
+    }
+
+    /// @dev True for deployed contracts; false for plain accounts and EIP-7702 delegated accounts (0xef0100 + address).
+    function _isContract(address account) private view returns (bool) {
+        bytes memory code = account.code;
+        return code.length != 0 && !(code.length == 23 && bytes3(code) == 0xef0100);
     }
 
     /// @dev Coins by tier plus a hidden luck bonus, all computed on ciphertexts.

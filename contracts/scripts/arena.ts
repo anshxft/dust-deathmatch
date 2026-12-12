@@ -153,6 +153,9 @@ export function createArena(d: ArenaDeps) {
     const nonce = await arena.claimNonces(player);
     await checkSigned(await arena.ACTION_CLAIM(), player, ["address", "uint256", "uint256"], [to, nonce, deadline], signature);
     if ((await arena.stats(player)).matches === 0n) return fail(400, "finish a match before claiming");
+    // the contract refuses a relayed claim to a contract (EIP-7702 delegated wallets are fine)
+    const code = await ethers.provider.getCode(to);
+    if (code !== "0x" && !(code.length === 48 && code.startsWith("0xef0100"))) return fail(400, "claim to a normal wallet, not a contract");
     claimTimes = claimTimes.filter((t) => Date.now() - t < 3_600_000);
     if (claimTimes.length >= MAX_CLAIMS_PER_HOUR) return fail(429, "claim limit reached for this hour, try later");
     claimTimes.push(Date.now());
