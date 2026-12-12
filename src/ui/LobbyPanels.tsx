@@ -39,8 +39,9 @@ const CRATE_ODDS: Array<[string, string]> = [
 const CONTRACTS: Array<[string, string]> = [
   ['DustLoot (match crates, bounty)', '0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219'],
   ['DustVault v2 (coins, vault crates)', '0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17'],
-  ['DustArena (sealed crates, rewards)', '0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1'],
-  ['DustCoin (ERC-7984 reward coin)', '0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103'],
+  ['DustArena (sealed crates, rewards)', '0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827'],
+  ['DustCoin (ERC-7984 reward coin)', '0x737fba13a348d322b37DF91b33e00A9A12ed68F4'],
+  ['BlackMarket (sealed offers)', '0x0a02eb350fAc2EE028FA405EeEc08708fD378fae'],
 ]
 
 function Heading({ children }: { children: ReactNode }) {

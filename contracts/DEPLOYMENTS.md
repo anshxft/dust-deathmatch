@@ -4,14 +4,21 @@
 
 | Contract | Address | Deployed |
 |---|---|---|
-| DustArena (sealed crates, match rewards) | [`0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1`](https://sepolia.etherscan.io/address/0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1) | 2026-12-11, tx `0x097dd7b68e9886f6ee50429fd8960f32d735b4430f2559e6c6209b8ae2a4aab9` |
-| DustCoin (ERC-7984, created by DustArena) | [`0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103`](https://sepolia.etherscan.io/address/0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103) | same tx |
-| BlackMarket (sealed offers) | [`0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7`](https://sepolia.etherscan.io/address/0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7) | 2026-12-12, tx `0x8b22e65a18605cd8f9e2494f37d5d26910ee7d03d87cf47ccbc7d7cc926ee5be` |
+| DustArena (sealed crates, match rewards) | [`0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827`](https://sepolia.etherscan.io/address/0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827) | 2026-12-12, tx `0x8948bc96c1b5f66c4c424505c41afacffc5054e5f77a542961002114a973299f` |
+| DustCoin (ERC-7984, created by DustArena) | [`0x737fba13a348d322b37DF91b33e00A9A12ed68F4`](https://sepolia.etherscan.io/address/0x737fba13a348d322b37DF91b33e00A9A12ed68F4) | same tx |
+| BlackMarket (sealed offers) | [`0x0a02eb350fAc2EE028FA405EeEc08708fD378fae`](https://sepolia.etherscan.io/address/0x0a02eb350fAc2EE028FA405EeEc08708fD378fae) | 2026-12-12, tx `0x86801e32e14d3803ec3aaeccf1fd675b9a78f0ceefe50e797424da84378aa873` |
 | DustLoot | [`0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219`](https://sepolia.etherscan.io/address/0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219) | 2026-11-18, tx `0xefdea68dea3c412ce6c021136a336f84c438bb2b3f4206e67c6495e5f35071f2` |
 | DustVault v2 (player-signed, player-decrypted coins) | [`0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17`](https://sepolia.etherscan.io/address/0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17) | 2026-11-22, tx `0x5b6861053e15d1e8c31e5040486ab2ac034b6878015f0d6fefc37e6cd608d067` |
 | DustVault v1 (retired: operator-held ids) | [`0x5eb0C83Ad703da94885B7875f0AE2DaAbCAbB1a4`](https://sepolia.etherscan.io/address/0x5eb0C83Ad703da94885B7875f0AE2DaAbCAbB1a4) | superseded by v2 |
+| DustArena v1, retired (sealed crates, match rewards) | [`0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1`](https://sepolia.etherscan.io/address/0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1) | 2026-12-11, tx `0x097dd7b68e9886f6ee50429fd8960f32d735b4430f2559e6c6209b8ae2a4aab9` |
+| DustCoin v1, retired (ERC-7984, created by DustArena) | [`0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103`](https://sepolia.etherscan.io/address/0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103) | same tx |
+| BlackMarket v1, retired (sealed offers) | [`0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7`](https://sepolia.etherscan.io/address/0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7) | 2026-12-12, tx `0x8b22e65a18605cd8f9e2494f37d5d26910ee7d03d87cf47ccbc7d7cc926ee5be` |
 
 Operator (game server test wallet): `0x57f31C0eF081eF30d8958540aC43dE3047e2EB2F`
+
+### v2 end-to-end check (2026-12-12, script with the Zama relayer SDK, chain server run locally)
+
+Match 54. Sealed crate opened and user-decrypted (roll 125, 115 coins, tx `0x40dcb8ac2767dce6b845b8ba32c279ad24641ef194ef47cba4031987250da3a7`); settled with 15 kills (tx `0x31970c2bb2101a6b7765eea2d49cedbc9c0311a19cfd4370ba7a8c37e51f0279`), balance 196; a stranger's attempt to submit the market claim reverted `NotReceiver`; offer of 100 for Outlaw sold against a price of 55, balance 96; claim moved 96 to a fresh wallet key (tx `0x4b654338ee1c2658d4562cb41d4b491665924c863c0e87591d4c5f6b7813a17c`), which alone decrypted it.
 
 ### BlackMarket end-to-end check (2026-12-12, in the browser, chain server run locally)
 

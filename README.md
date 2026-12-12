@@ -97,13 +97,13 @@ Network: **Sepolia** (chain id 11155111)
 
 | Contract | Address | What is encrypted |
 |---|---|---|
-| `DustArena` | [`0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1`](https://sepolia.etherscan.io/address/0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1) | Crate rolls, crate coins, match rewards |
-| `DustCoin` (ERC-7984) | [`0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103`](https://sepolia.etherscan.io/address/0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103) | Balances, transfer amounts, total supply |
+| `DustArena` | [`0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827`](https://sepolia.etherscan.io/address/0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827) | Crate rolls, crate coins, match rewards |
+| `DustCoin` (ERC-7984) | [`0x737fba13a348d322b37DF91b33e00A9A12ed68F4`](https://sepolia.etherscan.io/address/0x737fba13a348d322b37DF91b33e00A9A12ed68F4) | Balances, transfer amounts, total supply |
 | `DustLoot` | [`0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219`](https://sepolia.etherscan.io/address/0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219) | Secret bounty rolls (and crate rolls if `DustArena` is unreachable) |
-| `BlackMarket` | [`0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7`](https://sepolia.etherscan.io/address/0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7) | Offers, the dealer's price, the amount paid |
+| `BlackMarket` | [`0x0a02eb350fAc2EE028FA405EeEc08708fD378fae`](https://sepolia.etherscan.io/address/0x0a02eb350fAc2EE028FA405EeEc08708fD378fae) | Offers, the dealer's price, the amount paid |
 | `DustVault` | [`0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17`](https://sepolia.etherscan.io/address/0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17) | Daily login coins and their balance |
 
-`DustArena`, `DustCoin` and `BlackMarket` source is verified on Sourcify: [DustArena](https://repo.sourcify.dev/11155111/0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1), [DustCoin](https://repo.sourcify.dev/11155111/0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103), [BlackMarket](https://repo.sourcify.dev/11155111/0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7).
+`DustArena`, `DustCoin` and `BlackMarket` source is verified on Sourcify: [DustArena](https://repo.sourcify.dev/11155111/0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827), [DustCoin](https://repo.sourcify.dev/11155111/0x737fba13a348d322b37DF91b33e00A9A12ed68F4), [BlackMarket](https://repo.sourcify.dev/11155111/0x0a02eb350fAc2EE028FA405EeEc08708fD378fae).
 
 Source: [contracts/contracts](contracts/contracts). Function reference: [contracts/README.md](contracts/README.md). Deployment history: [contracts/DEPLOYMENTS.md](contracts/DEPLOYMENTS.md).
 
