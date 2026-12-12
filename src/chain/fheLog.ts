@@ -8,7 +8,7 @@ function crateLine(c: CrateState, i: number): LogLine {
   const line = (text: string, tone: LogTone, tx?: string): LogLine => ({ id: `crate-${i}`, text: `Crate #${i + 1}: ${text}`, tone, tx })
   if (c.status === 'opening') {
     if (c.stepAt?.[2] !== undefined) return line(c.sealed ? 'decrypting for you only' : 'waiting for the reveal', 'active', c.openTx)
-    return line(c.sealed ? 'sealed, drawing on-chain' : 'opening', 'active', c.openTx)
+    return line(c.sealed ? 'sealed, drawing with FHE.randEuint8' : 'opening', 'active', c.openTx)
   }
   if (!c.verified) return line('opened offline, not verified', 'warn')
   if (c.sealed) return line('decrypted, only you can see it', 'done', c.openTx)

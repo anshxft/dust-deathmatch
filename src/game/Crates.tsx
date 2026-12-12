@@ -86,7 +86,7 @@ function Crate({ index, state }: { index: number; state: CrateState }) {
       else lid.rotation.x = 0
     }
     if (glow.current) {
-      const base = state.status === 'closed' ? 0.6 + Math.sin(t * 2.5 + index) * 0.25 : state.status === 'opening' ? 2 + Math.sin(t * 20) : 3
+      const base = state.status === 'closed' ? 1 + Math.sin(t * 3.2 + index) * 0.8 : state.status === 'opening' ? 2 + Math.sin(t * 20) : 3
       glow.current.material.opacity = Math.min(1, 0.25 + base * 0.2)
       glow.current.scale.setScalar(1.1 + base * 0.35)
     }
@@ -131,7 +131,7 @@ function Crate({ index, state }: { index: number; state: CrateState }) {
         <bufferGeometry boundingSphere={MOTE_BOUNDS}>
           <bufferAttribute attach="attributes-position" args={[moteBuffer, 3]} />
         </bufferGeometry>
-        <pointsMaterial map={GLOW_TEX} color={MOTE_COLOR} size={0.09} transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} />
+        <pointsMaterial map={GLOW_TEX} color={MOTE_COLOR} size={0.14} transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} />
       </points>
       <sprite ref={glow} position={[0, CRATE_SIZE + 0.4, 0]}>
         <spriteMaterial map={GLOW_TEX} color={color} transparent blending={THREE.AdditiveBlending} depthWrite={false} />

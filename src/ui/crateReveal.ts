@@ -4,7 +4,7 @@ export type RevealRow = { label: string; state: 'done' | 'active' | 'todo' | 'sk
 
 export const REVEAL_LABELS = ['Encrypted', 'Opening on-chain', 'Decrypting (Zama relayer)', 'Verified'] as const
 /** A sealed crate is decrypted by the player's browser alone; its proof is published after the match. */
-export const SEALED_LABELS = ['Sealed', 'Encrypted random draw', 'Decrypting for your eyes only', 'Only you can see it'] as const
+export const SEALED_LABELS = ['Sealed crate', 'Drawing on-chain with FHE.randEuint8', 'Decrypting only for you', 'Loot revealed, only you can see it'] as const
 
 /** Turns a crate's step timestamps into the four-row reveal sequence. Offline crates skip the chain steps. */
 export function revealRows(c: CrateState, now: number): RevealRow[] {

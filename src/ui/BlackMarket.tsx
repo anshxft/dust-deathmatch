@@ -110,8 +110,8 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
 
       {!owned(item) && (
         <div className="mt-2 flex items-center gap-2">
-          <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-white/60">
-            Offer
+          <label className="flex min-w-0 flex-1 items-center gap-2 text-sm text-fhe">
+            Sealed offer (encrypted)
             <input
               type="number"
               min={1}
@@ -131,7 +131,12 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
 
       <div aria-live="polite" className="text-sm">
         {busy && <StepTrail steps={OFFER_STEPS} current={step} />}
-        {sealed && <p className="mt-1 break-all font-mono text-xs text-fhe/80">Chain sees only: {sealed}</p>}
+        {sealed && (
+          <p className="mt-1 text-xs text-fhe">
+            <span className="font-bold uppercase tracking-wider">Sealed offer sent (ciphertext)</span>
+            <span className="block break-all font-mono text-fhe/80">{sealed}</span>
+          </p>
+        )}
         {result && (
           <Once key={result.sealed} anim="animate-[loot-pop_0.55s_var(--ease-out)_backwards]" className={`mt-2 rounded-lg border bg-black/45 p-2.5 ${result.sold ? 'border-success' : 'border-warn/60'}`}>
           <p className={`font-bold ${result.sold ? 'text-success' : 'text-warn'}`}>
@@ -146,6 +151,7 @@ export function BlackMarket({ onSettled }: { onSettled: () => void }) {
               </a>
             )}
           </p>
+          <p className="mt-1 text-xs text-white/60">The chain made only sold or not sold public. Your offer and the dealer's price stayed encrypted; the numbers here were decrypted for you alone.</p>
           </Once>
         )}
         {problem && <p className="mt-2 text-danger-hi">{problem}</p>}

@@ -19,7 +19,7 @@ describe('revealRows', () => {
 
   it('says a sealed crate is only for the player', () => {
     const rows = revealRows({ status: 'open', sealed: true, verified: true, openTx: '0xa', stepAt: [0, 10, 2000, 4000] }, 4500)
-    expect(rows[3].label).toBe('Only you can see it')
+    expect(rows[3].label).toBe('Loot revealed, only you can see it')
     expect(rows[1].tx).toBe('0xa')
   })
 

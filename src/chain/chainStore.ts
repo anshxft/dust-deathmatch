@@ -3,6 +3,7 @@ import { spillCrate } from '../game/crateLoot'
 import { CRATE_SPOTS } from '../game/crateSpots'
 import { api } from './api'
 import { openSealedCrate, SealedPending, settleMatch } from './arena'
+import { waitForServer } from './connect'
 import { preloadFhe } from './fheDecrypt'
 import { BOUNTY_ROUNDS, ROLL_RANGE, tierOf, type Tier } from './rules'
 
@@ -36,6 +37,8 @@ export type ChainState = {
   mode: 'checking' | 'online' | 'offline'
   /** why the chain is offline, shown on the badge */
   offlineReason?: string
+  /** the first health check failed and the server is being woken */
+  waking?: boolean
   contract?: string
   matchId?: string
   startTx?: string
@@ -43,7 +46,7 @@ export type ChainState = {
   end: EndState
   /** the server has DustArena: sealed crates and confidential match rewards */
   arena: boolean
-  reward: { status: 'idle' | 'pending' | 'done' | 'error'; tx?: string }
+  reward: { status: 'idle' | 'pending' | 'done' | 'error'; tx?: string; error?: string }
   toast: { text: string; color: string; at: number } | null
   nearCrate: number | null
   /** metres to a closed crate the player is walking up to, not yet in reach */
@@ -87,18 +90,33 @@ export function setChainPlayers(players: number): void {
 export async function initChain(crateCount: number, players: number): Promise<void> {
   playerCount = players
   set({ crates: Array.from({ length: crateCount }, () => ({ status: 'closed', verified: false })) })
-  try {
-    const h = await api.health()
-    // the sponsor pays every transaction: with almost no test ETH left, matches cannot be recorded
-    const broke = typeof h.balanceEth === 'number' && h.balanceEth < MIN_SPONSOR_ETH
-    set({ mode: h.ok && !broke ? 'online' : 'offline', contract: h.contract, arena: !!h.arena, offlineReason: broke ? 'sponsor wallet needs Sepolia ETH' : undefined })
-  } catch {
-    set({ mode: 'offline', offlineReason: 'chain server not running' })
-  }
+  await connectChain()
+}
+
+let connecting: Promise<void> | null = null
+
+/** Ask the server until it answers. The lobby's Retry button calls this again. */
+export function connectChain(): Promise<void> {
+  connecting ??= connect().finally(() => {
+    connecting = null
+  })
+  return connecting
+}
+
+async function connect(): Promise<void> {
+  set({ mode: 'checking', waking: false, offlineReason: undefined })
+  const h = await waitForServer(api.health, () => set({ waking: true }), () => state.mode === 'checking')
+  // a match that started in the meantime stays practice to its end
+  if (state.mode !== 'checking') return
+  if (!h) return set({ mode: 'offline', waking: false, offlineReason: 'chain server is not answering' })
+  // the sponsor pays every transaction: with almost no test ETH left, matches cannot be recorded
+  const broke = typeof h.balanceEth === 'number' && h.balanceEth < MIN_SPONSOR_ETH
+  set({ mode: broke ? 'offline' : 'online', waking: false, contract: h.contract, arena: !!h.arena, offlineReason: broke ? 'sponsor wallet is out of Sepolia ETH' : undefined })
 }
 
 /** Draw every crate and bounty roll on-chain (encrypted) as the match starts. */
 export function beginChainMatch(): void {
+  if (state.mode === 'checking') set({ mode: 'offline', waking: false, offlineReason: 'match started before the chain server woke' })
   if (state.mode !== 'online') return
   if (state.arena) preloadFhe()
   matchIdPromise = api
@@ -214,8 +232,8 @@ async function sendResult(): Promise<void> {
     const matchId = await matchIdPromise
     if (!matchId) throw new Error('match was not recorded on-chain')
     set({ reward: { status: 'done', tx: await settleMatch(matchId, result.kills, result.headshots, result.bountyKills) } })
-  } catch {
-    set({ reward: { status: 'error' } })
+  } catch (e) {
+    set({ reward: { status: 'error', error: String((e as Error)?.message ?? e) } })
   }
 }
 

@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react'
 import { useChain, type CrateState } from '../chain/chainStore'
 import { LOOT } from '../chain/rules'
 import { CipherNumber } from './CipherNumber'
-import { LockIcon } from './icons'
+import { LockIcon, UnlockIcon } from './icons'
 
 const HOLD_MS = 4200
 
 /** The three steps a sealed crate really goes through; `stepAt` says how far the chain has got. */
 const SEALED_STEPS = ['Sealed', 'Drawing', 'Decrypting'] as const
 const PLAIN_STEPS = ['Opening', 'Drawing', 'Revealing'] as const
+// phones have no side log, so the card itself says what each sealed step is
+const SEALED_WHY = ['Nobody knows what is inside', 'Drawn on-chain with FHE.randEuint8, still encrypted', 'Your browser alone is opening it'] as const
 
 function Progress({ crate, index }: { crate: CrateState; index: number }) {
   const reached = crate.stepAt?.[2] !== undefined ? 2 : crate.stepAt?.[1] !== undefined ? 1 : 0
@@ -24,6 +26,7 @@ function Progress({ crate, index }: { crate: CrateState; index: number }) {
           </span>
         ))}
       </div>
+      {crate.sealed && <div className="mt-1 text-sm font-medium text-white/70">{SEALED_WHY[reached]}</div>}
     </div>
   )
 }
@@ -33,9 +36,12 @@ function Reveal({ crate }: { crate: CrateState }) {
   return (
     <div className="relative animate-[loot-pop_0.55s_cubic-bezier(0.16,1,0.3,1)] overflow-hidden rounded border-2 bg-black/75 px-8 py-3 [@media(max-height:520px)]:px-5 [@media(max-height:520px)]:py-1" style={{ borderColor: loot.color, boxShadow: `0 0 48px ${loot.color}66` }}>
       <span aria-hidden className="absolute inset-y-0 -left-1/3 w-1/4 -skew-x-12 animate-[loot-shine_1.1s_0.2s_ease-out_both] bg-white/20" />
+      <span aria-hidden className="mx-auto mb-1 grid h-12 w-12 animate-[loot-pop_0.7s_0.15s_cubic-bezier(0.16,1,0.3,1)_backwards] place-items-center rounded-full border-2 short:hidden" style={{ borderColor: loot.color, color: loot.color, boxShadow: `0 0 28px ${loot.color}99` }}>
+        <UnlockIcon size={26} />
+      </span>
       <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-[0.3em] text-white/65">
         {crate.sealed && <LockIcon size={12} className="text-fhe" />}
-        {crate.sealed ? 'Decrypted for you only' : crate.verified ? 'Revealed on-chain' : 'Offline, not verified'}
+        {crate.sealed ? 'Sealed, drawn, decrypted for you only' : crate.verified ? 'Revealed on-chain' : 'Offline, not verified'}
       </div>
       <div className="text-4xl font-extrabold uppercase leading-tight tracking-wide [@media(max-height:520px)]:text-2xl" style={{ color: loot.color }}>
         {loot.label}

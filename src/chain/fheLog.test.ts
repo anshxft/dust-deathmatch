@@ -16,7 +16,7 @@ describe('fheLog', () => {
       { status: 'closed', verified: false },
       { status: 'opening', sealed: true, verified: false, stepAt: [100, 120] },
     ]
-    expect(texts({ crates })).toEqual(['Crate #3: sealed, drawing on-chain', 'Crate #1: decrypted, only you can see it'])
+    expect(texts({ crates })).toEqual(['Crate #3: sealed, drawing with FHE.randEuint8', 'Crate #1: decrypted, only you can see it'])
     crates[2] = { ...crates[2], stepAt: [100, 120, 900] }
     expect(texts({ crates })[0]).toBe('Crate #3: decrypting for you only')
   })

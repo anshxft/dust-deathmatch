@@ -24,10 +24,10 @@ export function ChainBadge() {
   const reason = useChain((s) => s.offlineReason)
   const label =
     mode === 'online'
-      ? `Zama FHE · Sepolia${matchId ? ` · match #${matchId}` : ''}`
+      ? `Zama FHE · Sepolia live${matchId ? ` · match #${matchId}` : ''}`
       : mode === 'checking'
         ? 'Connecting to chain…'
-        : `Offline practice${reason ? ` · ${reason}` : ' (not verified)'}`
+        : `Offline practice · not recorded${reason ? ` · ${reason}` : ''}`
   const color = mode === 'online' ? 'var(--color-success)' : 'var(--color-warn)'
   return (
     <div data-hud="badge" className="pointer-events-none absolute left-3 top-[13.5rem] max-w-[15rem] bg-black/50 px-2 py-0.5 font-ui text-[13px] font-semibold" style={{ color }}>
@@ -166,7 +166,7 @@ function MatchReward() {
       {reward.status === 'pending' && <div className="mt-1 text-ink/70">Sealing it on-chain… about 30 s. You can leave, it will still be paid.</div>}
       {reward.status === 'error' && (
         <>
-          <div className="mt-1 text-ink/70">The reward is not recorded yet. The chain server did not answer.</div>
+          <div className="mt-1 text-ink/70">The reward is not recorded yet{reward.error ? `: ${reward.error.slice(0, 140)}` : ''}.</div>
           <button type="button" className="btn-primary mt-2 px-4 py-1.5 text-sm" onClick={() => void retryReward()}>
             Try again
           </button>
@@ -272,9 +272,12 @@ export function ChainResult() {
     <MatchReward />
     <div className="mt-4 rounded bg-black/40 p-3 text-left text-xs">
       <div className="mb-1 font-bold uppercase tracking-widest opacity-80">Fairness proof</div>
-      {chain.mode === 'online' && chain.end.status === 'done' && chain.end.verified && opened.every((c) => c.verified) && (
-        <div className="mb-2 flex animate-[loot-pop_0.55s_cubic-bezier(0.16,1,0.3,1)] items-center justify-center gap-2 rounded border border-success bg-success/10 py-1.5 text-sm font-extrabold uppercase tracking-widest text-success">
-          <ShieldIcon size={16} /> Fairness verified
+      {chain.mode === 'online' && chain.end.status === 'done' && chain.end.verified && chain.end.revealTx && opened.every((c) => c.verified) && (
+        <div className="mb-2 animate-[loot-pop_0.55s_cubic-bezier(0.16,1,0.3,1)] rounded border border-success bg-success/10 py-1.5 text-center text-success">
+          <div className="flex items-center justify-center gap-2 text-sm font-extrabold uppercase tracking-widest">
+            <ShieldIcon size={16} /> KMS proof verified
+          </div>
+          <div className="text-xs text-white/70">Fair match: the contract checked the reveal before accepting it</div>
         </div>
       )}
       {chain.mode === 'online' && chain.contract ? (
