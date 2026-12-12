@@ -523,7 +523,8 @@ async function main() {
           const signature = signatureOf(b.signature);
           if (!(await vault.players(player)).exists) return send(404, { error: "claim a daily reward first" });
           await checkSigned(await vault.ACTION_CRATE(), player, deadline, signature);
-          if (!takeVaultCrateSlot(player)) return send(429, { error: "crate limit reached for this hour" });
+          // per IP as well: a fresh key would otherwise get a fresh allowance
+          if (!ipLimits.take("crates", ip) || !takeVaultCrateSlot(player)) return send(429, { error: "crate limit reached for this hour" });
           const key = `${player.slice(2, 10)}-${Date.now()}`;
           const job: Job = { status: "pending", key };
           vaultCrateJobs.set(key, job);
