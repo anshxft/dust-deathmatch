@@ -38,6 +38,7 @@ import path from "node:path";
 import { deployments, ethers, fhevm, network } from "hardhat";
 
 import { createArena } from "./arena";
+import { createMarket } from "./market";
 
 const env = process.env;
 const PORT = Number(env.PORT ?? env.CHAIN_SERVER_PORT ?? 8787);
@@ -213,6 +214,12 @@ async function main() {
     env.DUSTARENA_ADDRESS?.trim() || (await deployments.getOrNull("DustArena"))?.address || publishedArena;
   const arenaContract = arenaAddress ? await ethers.getContractAt("DustArena", arenaAddress) : null;
   const coinAddress = arenaContract ? await arenaContract.coin() : null;
+  const coinContract = coinAddress ? await ethers.getContractAt("DustCoin", coinAddress) : null;
+  // the black market is bound to the published arena, so it is only offered alongside that arena
+  const publishedMarket = publishedArena && arenaAddress?.toLowerCase() === publishedArena.toLowerCase() ? "0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7" : null;
+  const marketAddress =
+    env.BLACKMARKET_ADDRESS?.trim() || (await deployments.getOrNull("BlackMarket"))?.address || publishedMarket;
+  const marketContract = marketAddress && arenaContract ? await ethers.getContractAt("BlackMarket", marketAddress) : null;
   const sponsorEth = async () => Number(ethers.formatEther(await ethers.provider.getBalance(signer.address)));
   /** Refuse new work while the sponsor wallet is nearly empty (cached: one RPC call per 30 s). */
   let gasCheck = { at: 0, eth: Infinity };
@@ -372,6 +379,7 @@ async function main() {
           vaultVersion: 2,
           arena: arenaAddress,
           coin: coinAddress,
+          market: marketContract ? marketAddress : null,
           operator: signer.address,
           balanceEth,
           lowBalance: balanceEth !== null && balanceEth < MIN_SPONSOR_ETH,
@@ -430,6 +438,24 @@ async function main() {
 
       if (req.method === "GET" && parts[0] === "match" && parts[2] === "result") {
         return send(200, matchJobs.get(parts[1]) ?? { status: "unknown" });
+      }
+
+      if (parts[0] === "market") {
+        if (!marketContract) return send(503, { error: "market contract not deployed" });
+        const market = createMarket({
+          market: marketContract,
+          balanceHandle: (player) => coinContract!.confidentialBalanceOf(player),
+          serial,
+          publicDecrypt: publicDecryptWithRetry,
+          readBody: () => readBody(req),
+          intIn,
+          address: playerAddress,
+          signature: signatureOf,
+          deadline: deadlineOf,
+          errorText,
+        });
+        const reply = await market(req.method ?? "GET", parts);
+        return send(reply.code, reply.body);
       }
 
       if (parts[0] === "arena") {

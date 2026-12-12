@@ -21,6 +21,8 @@ A game on a public blockchain has no secrets: every value is readable by everyon
 
 - **Sealed loot crates.** Open a crate in a match and the contract draws its contents with encrypted randomness: a loot tier (guns, sight, ammo, armor vest, damage tonic) plus a hidden number of coins. Your browser decrypts it; nobody else can.
 - **Confidential rewards vault.** Crates and finished matches mint GULCH, an ERC-7984 token. The vault shows it locked until you press **Decrypt Vault**. The public leaderboard holds addresses and kills, never amounts.
+- **Black market.** Spend GULCH on a cosmetic badge. The dealer's price is drawn on-chain as a ciphertext and your offer is encrypted in your browser, so neither number is ever public. You learn whether it sold, and only you can read what the dealer wanted.
+- **Check it yourself, in the game.** **Try to peek as a stranger** asks Zama to decrypt your balance with a brand-new key and shows the refusal. **Verify my crates** reads the KMS-proven results straight from Sepolia after a match.
 - **Play first, connect later.** A key made in your browser holds your rewards, so there is no popup mid-game. When you want them in your wallet, press **Claim to my wallet**; they move over still encrypted.
 - **Multiple game modes.** Quick Draw (5 minutes, first to 15 kills), Deathmatch (10 minutes, first to 30), High Noon (15 minutes, first to 50).
 - **On-chain fairness.** After a match, each opened crate's roll is published with a Zama KMS proof that the contract checks on-chain.
@@ -45,6 +47,20 @@ Browser (game)  ──signed request──▶  Game server (relays, pays gas)  �
       └──────────────── user decryption (only your key) ──▶  Zama relayer + KMS  ◀───┘
 ```
 
+**Buying on the black market**
+
+1. Your browser encrypts your offer. Your key signs it, together with a claim that lets the market take your balance for the length of one transaction.
+2. `BlackMarket.makeOffer` receives the balance, draws the dealer's price (`floor + FHE.randEuint8`), compares the two ciphertexts and returns everything except what you paid, all in one transaction.
+3. Only the sold / not sold bit is made public, and it is accepted on-chain with a KMS proof (`settleOffer`). You user-decrypt the dealer's price and what you paid.
+
+| Badge | Dealer's hidden price |
+|---|---|
+| Outlaw | 30 to 93 |
+| Marshal | 80 to 143 |
+| Legend | 200 to 263 |
+
+A new price is drawn for every offer, so a refused offer tells you nothing about the next one. Badges are cosmetic.
+
 ### Published odds
 
 The crate roll is uniform in [0, 128):
@@ -67,9 +83,10 @@ Network: **Sepolia** (chain id 11155111)
 | `DustArena` | [`0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1`](https://sepolia.etherscan.io/address/0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1) | Crate rolls, crate coins, match rewards |
 | `DustCoin` (ERC-7984) | [`0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103`](https://sepolia.etherscan.io/address/0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103) | Balances, transfer amounts, total supply |
 | `DustLoot` | [`0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219`](https://sepolia.etherscan.io/address/0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219) | Secret bounty rolls (and crate rolls if `DustArena` is unreachable) |
+| `BlackMarket` | [`0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7`](https://sepolia.etherscan.io/address/0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7) | Offers, the dealer's price, the amount paid |
 | `DustVault` | [`0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17`](https://sepolia.etherscan.io/address/0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17) | Daily login coins and their balance |
 
-`DustArena` and `DustCoin` source is verified on Sourcify: [DustArena](https://repo.sourcify.dev/11155111/0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1), [DustCoin](https://repo.sourcify.dev/11155111/0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103).
+`DustArena`, `DustCoin` and `BlackMarket` source is verified on Sourcify: [DustArena](https://repo.sourcify.dev/11155111/0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1), [DustCoin](https://repo.sourcify.dev/11155111/0x94434edb23a5c8c472Fc1850f6e820Aaeea3A103), [BlackMarket](https://repo.sourcify.dev/11155111/0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7).
 
 Source: [contracts/contracts](contracts/contracts). Function reference: [contracts/README.md](contracts/README.md). Deployment history: [contracts/DEPLOYMENTS.md](contracts/DEPLOYMENTS.md).
 
@@ -77,6 +94,8 @@ Source: [contracts/contracts](contracts/contracts). Function reference: [contrac
 
 - Kills, matches played, and the fact that a crate was opened are public on purpose.
 - Once a match is settled its crate tiers are public, so an observer can estimate roughly what you earned. The exact amounts stay hidden behind the random bonuses.
+- On the black market, who made an offer, for which badge, and whether it sold are public. So a sale tells an observer only that the buyer paid at least the badge's lowest price.
+- The black market claim signature is visible in the pending transaction. Someone who sends it to `DustArena` first would strand your coins in the market. It costs them gas and gains them nothing.
 - Kill and headshot counts come from the game client. A chain cannot watch a browser, so the contract only caps them at 50 and accepts each match once. They are visible in the transaction data.
 - The server pays gas and decides which requests to relay. It cannot act for you (every crate, result and claim needs your signature) and cannot decrypt your values.
 - If the chain or relayer is unavailable, the game keeps working and labels those results as not verified.
@@ -102,6 +121,12 @@ Source: [contracts/contracts](contracts/contracts). Function reference: [contrac
 2. Opening a crate emits `SealedCrateOpened`, which carries only ciphertext handles.
 3. After the match the server calls `revealCrate` for each opened crate, which emits `CrateRevealed` with the roll and tier. Compare them with the odds table above, or call `tierOf(roll)` on the contract.
 4. `revealCrate` succeeds only because `FHE.checkSignatures` accepted the KMS proof for that exact ciphertext. A made-up value reverts ([test](contracts/test/DustArena.ts)).
+
+### Black market
+
+1. Finish a match so you have coins, then open **Zama vault** in the lobby.
+2. Pick a badge, type an offer and press **Send sealed**. The panel shows the only thing the chain sees: a ciphertext handle.
+3. After about a minute it says sold or no deal, and what the dealer wanted (decrypted for you alone).
 
 ### Run locally
 
@@ -138,10 +163,10 @@ The game is playable without the chain server. Point it at another server with `
 ```bash
 cd contracts
 npx hardhat test          # contract tests on the FHEVM mock
-npm run deploy:sepolia    # DustLoot, DustVault and DustArena (which creates DustCoin)
+npm run deploy:sepolia    # DustLoot, DustVault, DustArena (which creates DustCoin) and BlackMarket
 ```
 
-Set `DUSTLOOT_ADDRESS`, `DUSTVAULT_ADDRESS` and `DUSTARENA_ADDRESS` on the chain server's host (see [docs/DEPLOY.md](docs/DEPLOY.md)). The deployer becomes the owner and the operator; the owner can move the operator role to a new key with `setOperator`.
+Set `DUSTLOOT_ADDRESS`, `DUSTVAULT_ADDRESS`, `DUSTARENA_ADDRESS` and `BLACKMARKET_ADDRESS` on the chain server's host (see [docs/DEPLOY.md](docs/DEPLOY.md)). The deployer becomes the owner and the operator; the owner can move the operator role to a new key with `setOperator`.
 
 ### Tests
 

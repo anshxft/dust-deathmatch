@@ -62,6 +62,13 @@ async function permitFor(fhe: FhevmInstance, player: Player, contract: string, r
   return permit
 }
 
+/** Encrypt a number for `contract`, to be submitted by `sender` (the account that will send the transaction). */
+export async function encryptAmount(contract: string, sender: string, amount: number): Promise<{ handle: Uint8Array; proof: Uint8Array }> {
+  const input = (await sdk()).createEncryptedInput(contract, sender)
+  const out = await input.add64(BigInt(amount)).encrypt()
+  return { handle: out.handles[0], proof: out.inputProof }
+}
+
 /** Start downloading the Zama SDK early, so the first crate does not wait for it. */
 export function preloadFhe(): void {
   void sdk().catch(() => undefined)

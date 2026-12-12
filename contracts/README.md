@@ -8,6 +8,7 @@ Sepolia addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
 | `DustCoin.sol` | GULCH, the ERC-7984 confidential token that `DustArena` mints |
 | `DustLoot.sol` | Secret bounty, and publicly revealed crates as a fallback |
 | `DustVault.sol` | Daily login coins, player-signed and player-decrypted |
+| `BlackMarket.sol` | Sealed offers for cosmetic badges, paid in GULCH |
 
 ## DustArena and DustCoin
 
@@ -26,6 +27,21 @@ Sepolia addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
 | `setOperator(address)` | owner | Rotates the game server key |
 
 Deploy: `npx hardhat deploy --network sepolia --tags DustArena`. Tests: `test/DustArena.ts`.
+
+## BlackMarket
+
+| Value | Visibility |
+|---|---|
+| Offer, dealer's price, amount paid, balance | Encrypted, only the buyer |
+| Who offered, which badge, sold or not | Public |
+
+| Function | Who | What |
+|---|---|---|
+| `makeOffer(request)` | operator, with the player's offer and claim signatures | Takes the balance, draws the price, compares, returns the change, makes the sold bit publicly decryptable |
+| `settleOffer(id, clearWon, proof)` | anyone | Checks the KMS proof, records the sale and the badge |
+| `floorPrice(item)`, `getOffer`, `offerCount`, `badges`, `pending` | view | Read state |
+
+It uses the existing `DustArena` claim, so the arena and the token are unchanged. Deploy: `npx hardhat deploy --network sepolia --tags BlackMarket` (needs a `DustArena` deployment record). Tests: `test/BlackMarket.ts`, `test/marketRoute.ts`.
 
 # DustLoot
 

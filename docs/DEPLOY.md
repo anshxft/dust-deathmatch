@@ -24,6 +24,7 @@ The private key goes **only** in the host's secret environment settings. Never c
    | `DUSTLOOT_ADDRESS` | `0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219` |
    | `DUSTVAULT_ADDRESS` | `0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17` (daily vault; omit to disable `/vault`) |
    | `DUSTARENA_ADDRESS` | `0x6ff4db2B1B4123D3744C62b3f60DfFe3C7ADa4E1` (sealed crates and match rewards; omit to disable `/arena`) |
+   | `BLACKMARKET_ADDRESS` | `0xe6807E8dF9AFF82c3A9ff966f6e0C5ed5697F4E7` (black market; needs `DUSTARENA_ADDRESS`) |
    | `ALLOWED_ORIGINS` | your Vercel URL, e.g. `https://dust-deathmatch.vercel.app` (fill after step 2, then redeploy) |
    | `MAX_MATCHES_PER_HOUR` | optional, default 20 |
    | `MAX_CRATES_PER_MATCH` | optional, default 16 |

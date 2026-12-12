@@ -4,6 +4,7 @@ import { ChevronIcon, ExitFullscreenIcon, FullscreenIcon, HomeIcon, SettingsIcon
 import { LeftCards, NameCard } from './LobbyCards'
 import { ControlsPanel, LoadoutPanel, PlayPanel, ZamaPanel } from './LobbyPanels'
 import { uiSound } from './uiSound'
+import { BlackMarket } from './BlackMarket'
 import { RewardsVault } from './RewardsVault'
 import { VaultPanel } from './VaultPanel'
 
@@ -90,6 +91,7 @@ function VaultCard() {
       {open && (
         <div className="max-h-[48vh] overflow-y-auto px-2 pb-2 [@media(max-height:520px)]:max-h-[calc(100dvh-7.5rem)]">
           <RewardsVault />
+          <BlackMarket />
           <VaultPanel />
         </div>
       )}

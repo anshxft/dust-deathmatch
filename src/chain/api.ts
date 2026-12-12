@@ -13,6 +13,8 @@ export type Health = {
   /** DustArena and its ERC-7984 coin; absent on a server that predates them */
   arena?: string | null
   coin?: string | null
+  /** BlackMarket; absent on a server that predates it */
+  market?: string | null
 }
 export type CrateJob = { status: 'pending' | 'done' | 'error' | 'unknown'; roll?: string; tier?: number; openTx?: string; revealTx?: string; error?: string }
 export type EndJob = { status: 'pending' | 'done' | 'error' | 'unknown'; players?: number[]; endTx?: string; revealTx?: string; error?: string }
