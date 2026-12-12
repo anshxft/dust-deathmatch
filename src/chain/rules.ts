@@ -37,9 +37,30 @@ export const LOOT: Record<Tier, LootEffect> = {
 }
 
 export const BOUNTY_ROUNDS = 3
+/** The human player's id in the match log. */
+const PLAYER_ID = 'player'
 
 export function bountyRound(elapsed: number, duration: number, rounds = BOUNTY_ROUNDS): number {
   return Math.min(rounds - 1, Math.max(0, Math.floor((elapsed / duration) * rounds)))
+}
+
+/**
+ * The player's kills per (round, victim), 4 bits each, as DustArena.settleMatch takes them: it is signed before
+ * the targets are opened. Holds at most `maxKills` in all, which the contract requires.
+ */
+export function bountyKillMap(log: KillLog[], playerIds: string[], duration: number, maxKills: number): bigint {
+  const cells = new Map<number, number>()
+  let total = 0
+  for (const k of log) {
+    const index = playerIds.indexOf(k.victim)
+    if (total >= maxKills || k.killer !== PLAYER_ID || k.victim === PLAYER_ID || index < 0 || index > 15) continue
+    const cell = bountyRound(k.t, duration) * 16 + index
+    const count = cells.get(cell) ?? 0
+    if (count >= 15) continue
+    cells.set(cell, count + 1)
+    total += 1
+  }
+  return [...cells].reduce((map, [cell, n]) => map + (BigInt(n) << BigInt(cell * 4)), 0n)
 }
 
 export type BountyRoundResult = { round: number; bountyId: string; hunters: Record<string, number> }

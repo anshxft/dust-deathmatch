@@ -6,7 +6,8 @@
  *   GET  /arena/player/:address                       -> public stats + the player's encrypted handles
  *   GET  /arena/leaderboard                           -> { entries: [{ address, kills }] }  (top 10)
  *   POST /arena/crate  {player,matchId,index,signature}       then GET /arena/crate/:player/:matchId/:index
- *   POST /arena/settle {player,matchId,kills,headshots,signature}  then GET /arena/settle/:player/:matchId
+ *   POST /arena/settle {player,matchId,kills,headshots,bountyKills,signature}  then GET /arena/settle/:player/:matchId
+ *        (a waiting bounty is paid by POST /match/end, once the targets are revealed)
  *   POST /arena/claim  {player,to,deadline,signature}         then GET /arena/claim/:player
  */
 import { ethers } from "hardhat";
@@ -33,6 +34,8 @@ export type ArenaDeps = {
   signature: (v: unknown) => string;
   deadline: (v: unknown) => number;
   errorText: (e: unknown) => string;
+  /** a settle holding a kill map was mined: reveal the targets without waiting for the browser to ask */
+  onBountySettled: (matchId: number) => void;
 };
 
 const LEADERBOARD_PAGE = 200;
@@ -50,6 +53,44 @@ let board: { at: number; entries: { address: string; kills: number }[] } = { at:
 const ok = (body: unknown): Reply => ({ code: 200, body });
 const fail = (code: number, error: string): Reply => ({ code, body: { error } });
 const coder = ethers.AbiCoder.defaultAbiCoder();
+
+/** The kill map the player signed: 4 bits per (round, player), never more kills in it than the match had. */
+function killMap(v: unknown, kills: number): bigint {
+  if (typeof v !== "string" || !/^\d{1,78}$/.test(v) || BigInt(v) >= 1n << 256n) throw new Error("bountyKills is not a kill map");
+  let total = 0n;
+  for (let rest = BigInt(v); rest !== 0n; rest >>= 4n) total += rest & 15n;
+  if (total > BigInt(kills)) throw new Error("bountyKills holds more kills than the match");
+  return BigInt(v);
+}
+
+/** A load-balanced RPC node can lag behind the reveal and turn the payment away, so it is tried again. */
+const PAY_TRIES = 3;
+const PAY_RETRY_MS = 4000;
+
+/** Once a match's targets are revealed, pays its bounty if one is waiting. Returns the transaction hash. */
+export async function payBounty(
+  arena: DustArena,
+  serial: ArenaDeps["serial"],
+  matches: Map<number, MatchInfo>,
+  matchId: number,
+  retryMs = PAY_RETRY_MS,
+): Promise<string | undefined> {
+  const player = matches.get(matchId)?.player;
+  if (!player) return undefined;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      if ((await arena.pendingBounty(player, matchId)) === 0n) return undefined;
+      return await serial(async () => {
+        const tx = await arena.payBounty(player, matchId);
+        await tx.wait();
+        return tx.hash;
+      });
+    } catch (e) {
+      if (attempt >= PAY_TRIES) throw e;
+      await new Promise((r) => setTimeout(r, retryMs));
+    }
+  }
+}
 
 export function createArena(d: ArenaDeps) {
   const { arena } = d;
@@ -97,12 +138,14 @@ export function createArena(d: ArenaDeps) {
     if (!d.limits.take("crates", d.ip)) return fail(429, "crate limit reached for this hour, try later");
     match.asked!.add(index);
     return start(crateJobs, key, async (job) => {
-      job.tx = await d.serial(async () => {
+      const opened = await d.serial(async () => {
         const tx = await arena.openCrate(player, matchId, index, signature);
-        await tx.wait();
-        return tx.hash;
+        return { hash: tx.hash, receipt: await tx.wait() };
       });
-      const crate = await arena.getCrate(player, matchId, index);
+      job.tx = opened.hash;
+      // the handles come from the transaction's own event: a load-balanced node can still read an empty crate
+      const event = opened.receipt?.logs.map((log) => arena.interface.parseLog(log)).find((p) => p?.name === "SealedCrateOpened");
+      const crate = event ? (event.args as unknown as { roll: string; coins: string }) : await arena.getCrate(player, matchId, index);
       job.rollHandle = crate.roll;
       job.coinsHandle = crate.coins;
       job.status = "done";
@@ -135,11 +178,13 @@ export function createArena(d: ArenaDeps) {
     if (!match) return fail(404, "unknown match");
     const kills = d.intIn(b.kills, 0, 50, "kills");
     const headshots = d.intIn(b.headshots, 0, kills, "headshots");
+    const bountyKills = killMap(b.bountyKills, kills);
     const signature = d.signature(b.signature);
     const key = `${player}/${matchId}`;
     const existing = settleJobs.get(key);
     if (existing && existing.status !== "error") return ok(existing);
-    await checkSigned(await arena.ACTION_SETTLE(), player, ["uint256", "uint8", "uint8"], [matchId, kills, headshots], signature);
+    const types = ["uint256", "uint8", "uint8", "uint256"];
+    await checkSigned(await arena.ACTION_SETTLE(), player, types, [matchId, kills, headshots, bountyKills], signature);
     if (!claimMatch(match, player)) return fail(403, "this match belongs to another player");
     if (match.acceptedKills === undefined || kills > match.acceptedKills) {
       const tooSoon = settleRefusal(match.startedAt, kills, now());
@@ -150,12 +195,13 @@ export function createArena(d: ArenaDeps) {
     }
     return start(settleJobs, key, async (job) => {
       job.tx = await d.serial(async () => {
-        const tx = await arena.settleMatch(player, matchId, kills, headshots, signature);
+        const tx = await arena.settleMatch(player, matchId, kills, headshots, bountyKills, signature);
         await tx.wait();
         return tx.hash;
       });
       board = { ...board, at: 0 };
       job.status = "done";
+      if (bountyKills !== 0n) d.onBountySettled(matchId);
       // the reward is paid; publishing the proofs is a bonus and must not turn a paid match into an error
       await revealCrates(player, matchId, job).catch((e) => console.warn(`crate reveal for match ${matchId}: ${d.errorText(e)}`));
     });

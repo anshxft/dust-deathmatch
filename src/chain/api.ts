@@ -17,7 +17,7 @@ export type Health = {
   market?: string | null
 }
 export type CrateJob = { status: 'pending' | 'done' | 'error' | 'unknown'; roll?: string; tier?: number; openTx?: string; revealTx?: string; error?: string }
-export type EndJob = { status: 'pending' | 'done' | 'error' | 'unknown'; players?: number[]; endTx?: string; revealTx?: string; error?: string }
+export type EndJob = { status: 'pending' | 'done' | 'error' | 'unknown'; players?: number[]; endTx?: string; revealTx?: string; bountyTx?: string; error?: string }
 
 export async function call<T>(path: string, init?: RequestInit, timeoutMs = 15000): Promise<T> {
   const ctrl = new AbortController()

@@ -1,11 +1,11 @@
 import { useHud } from './hudStore'
 import { useEffect, useState } from 'react'
 import { addressUrl, txUrl } from '../chain/api'
-import { decryptLastReward } from '../chain/arena'
+import { decryptLastReward, MAX_KILLS } from '../chain/arena'
 import { endChainMatch, retryReward, settleRewards, useChain } from '../chain/chainStore'
 import { guestPlayer } from '../chain/identity'
 import { verifyCrates, type CrateProof } from '../chain/proofs'
-import { BOUNTY_ROUNDS, bountyRound, bountySummary, LOOT, tierOf, type Tier } from '../chain/rules'
+import { BOUNTY_ROUNDS, bountyKillMap, bountyRound, bountySummary, LOOT, tierOf, type Tier } from '../chain/rules'
 import { buffSecondsLeft } from '../game/effects'
 import { useMatch } from '../game/matchStore'
 import { CipherNumber } from './CipherNumber'
@@ -253,18 +253,19 @@ export function ChainResult() {
 
   useEffect(() => {
     if (!over) return
-    void endChainMatch()
-    // the log is final once the match is over
+    // the log is final once the match is over. Settle first: the reveal waits for it
     const headshots = log.filter((k) => k.killer === PLAYER_ID && k.victim !== PLAYER_ID && k.headshot).length
-    void settleRewards(scores[PLAYER_ID]?.kills ?? 0, headshots)
-  }, [over, log, scores])
+    const kills = scores[PLAYER_ID]?.kills ?? 0
+    void settleRewards(kills, headshots, bountyKillMap(log, Object.keys(scores), duration, Math.min(MAX_KILLS, kills)))
+    void endChainMatch()
+  }, [over, log, scores, duration])
   if (!over) return null
 
   const ids = Object.keys(scores)
   const name = (id: string) => scores[id]?.name ?? id
   const opened = chain.crates.map((c, i) => ({ ...c, i })).filter((c) => c.status === 'open')
   const rounds = chain.end.players ? bountySummary(log, chain.end.players, ids, duration) : []
-  const myHunts = rounds.reduce((n, r) => n + (r.hunters[PLAYER_ID] ?? 0), 0)
+  const myHunts = rounds.reduce((n, r) => n + (r.bountyId === PLAYER_ID ? 0 : (r.hunters[PLAYER_ID] ?? 0)), 0)
 
   return (
     <>
@@ -308,7 +309,7 @@ export function ChainResult() {
       ))}
 
       <div className="mb-1 mt-2 opacity-80">Secret bounties</div>
-      {chain.end.status === 'pending' && <div>Revealing bounties on Zama…</div>}
+      {chain.end.status === 'pending' && <div>{chain.reward.status === 'pending' ? 'Sealing your kills before the targets open…' : 'Revealing bounties on Zama…'}</div>}
       {chain.end.status === 'error' && <div className="text-danger-hi">Bounty reveal failed: {chain.end.error}</div>}
       {rounds.map((r) => {
         const hunters = Object.entries(r.hunters)
@@ -324,6 +325,13 @@ export function ChainResult() {
         <div className="mt-1 text-warn">
           {chain.end.verified ? 'Revealed with an FHE proof. ' : 'Not verified on-chain. '}
           You hunted the bounty {myHunts} time{myHunts === 1 ? '' : 's'}.
+          {chain.end.bountyTx && myHunts > 0 && (
+            <>
+              {' '}Bonus paid to your vault: 10 to 25 sealed GULCH per hit.{' '}
+              <ExtLink href={txUrl(chain.end.bountyTx)}>paid<CheckIcon size={12} className="ml-0.5 inline align-[-1px]" /></ExtLink>
+            </>
+          )}
+          {chain.end.verified && !chain.end.bountyTx && myHunts > 0 && ' No bonus was paid for this match.'}
           {chain.end.revealTx && (
             <>
               {' '}

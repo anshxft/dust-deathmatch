@@ -111,12 +111,13 @@ async function retry<T>(tries: number, work: () => Promise<T>): Promise<T> {
 }
 
 /** Record the finished match: kills go on the public leaderboard, the coin reward is minted encrypted. */
-export async function settleMatch(matchId: string, kills: number, headshots: number): Promise<string> {
+export async function settleMatch(matchId: string, kills: number, headshots: number, bountyKills: bigint): Promise<string> {
   const me = guestPlayer()
   const k = Math.min(MAX_KILLS, kills)
   const h = Math.min(k, headshots)
-  const signature = await sign(me, ACTION_SETTLE, ['uint256', 'uint8', 'uint8'], [matchId, k, h])
-  const started = await post<Job>('/arena/settle', { player: me.address, matchId: Number(matchId), kills: k, headshots: h, signature })
+  const signature = await sign(me, ACTION_SETTLE, ['uint256', 'uint8', 'uint8', 'uint256'], [matchId, k, h, bountyKills])
+  const body = { player: me.address, matchId: Number(matchId), kills: k, headshots: h, bountyKills: bountyKills.toString(), signature }
+  const started = await post<Job>('/arena/settle', body)
   return (await waitFor(`/arena/settle/${me.address}/${matchId}`, started)).tx ?? ''
 }
 

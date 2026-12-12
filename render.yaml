@@ -28,9 +28,9 @@ services:
       - key: DUSTVAULT_ADDRESS
         value: "0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17"
       - key: DUSTARENA_ADDRESS
-        value: "0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827"
+        value: "0x014da3D94f7ea8f0CeA52eb8F4F432D413Cf408F"
       - key: BLACKMARKET_ADDRESS
-        value: "0x0a02eb350fAc2EE028FA405EeEc08708fD378fae"
+        value: "0x2a7Fd86D0b92d3201756E943d5CC3B2387fd7456"
       - key: PRIVATE_KEY
         sync: false
       - key: SEPOLIA_RPC_URL

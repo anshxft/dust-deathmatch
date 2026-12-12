@@ -26,6 +26,8 @@ export type EndState = {
   players?: number[]
   endTx?: string
   revealTx?: string
+  /** DustArena paid the player's bounty bonus */
+  bountyTx?: string
   verified: boolean
   error?: string
 }
@@ -189,13 +191,16 @@ export async function openCrate(index: number): Promise<void> {
   }
 }
 
-let result: { kills: number; headshots: number } = { kills: 0, headshots: 0 }
+let result: { kills: number; headshots: number; bountyKills: bigint } = { kills: 0, headshots: 0, bountyKills: 0n }
+/** The reward being recorded. The bounty reveal waits for it: DustArena takes the kill map only before the targets open. */
+let settling: Promise<void> = Promise.resolve()
 
 /** Pay the confidential match reward and put the kills on the public leaderboard. */
-export async function settleRewards(kills: number, headshots: number): Promise<void> {
+export async function settleRewards(kills: number, headshots: number, bountyKills: bigint): Promise<void> {
   if (!state.arena || state.mode !== 'online' || state.reward.status !== 'idle') return
-  result = { kills, headshots }
-  await sendResult()
+  result = { kills, headshots, bountyKills }
+  settling = sendResult()
+  await settling
 }
 
 /** The player asks again after a failed reward. */
@@ -208,7 +213,7 @@ async function sendResult(): Promise<void> {
   try {
     const matchId = await matchIdPromise
     if (!matchId) throw new Error('match was not recorded on-chain')
-    set({ reward: { status: 'done', tx: await settleMatch(matchId, result.kills, result.headshots) } })
+    set({ reward: { status: 'done', tx: await settleMatch(matchId, result.kills, result.headshots, result.bountyKills) } })
   } catch {
     set({ reward: { status: 'error' } })
   }
@@ -219,6 +224,7 @@ export async function endChainMatch(): Promise<void> {
   if (state.end.status !== 'idle') return
   set({ end: { status: 'pending', verified: false } })
   const matchId = state.mode === 'online' ? await matchIdPromise : null
+  await settling // a failed reward still resolves: the reveal then goes ahead without the bounty bonus
   if (matchId) {
     try {
       let job = await api.endMatch(matchId)
@@ -228,7 +234,7 @@ export async function endChainMatch(): Promise<void> {
         job = await api.result(matchId)
       }
       if (job.status === 'done') {
-        set({ end: { status: 'done', players: job.players, endTx: job.endTx, revealTx: job.revealTx, verified: true } })
+        set({ end: { status: 'done', players: job.players, endTx: job.endTx, revealTx: job.revealTx, bountyTx: job.bountyTx, verified: true } })
         return
       }
       set({ end: { status: 'error', verified: false, error: job.error ?? 'timed out' } })

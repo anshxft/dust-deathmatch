@@ -3,7 +3,9 @@ import { HardhatRuntimeEnvironment } from "hardhat/types";
 
 const func: DeployFunction = async function (hre: HardhatRuntimeEnvironment) {
   const { deployer } = await hre.getNamedAccounts();
-  const deployed = await hre.deployments.deploy("DustArena", { from: deployer, log: true });
+  // the bounty targets live in DustLoot: use the same one the chain server does
+  const loot = process.env.DUSTLOOT_ADDRESS?.trim() || (await hre.deployments.get("DustLoot")).address;
+  const deployed = await hre.deployments.deploy("DustArena", { from: deployer, args: [loot], log: true });
   const arena = await hre.ethers.getContractAt("DustArena", deployed.address);
   console.log(`DustArena contract: `, deployed.address);
   console.log(`DustCoin (ERC-7984): `, await arena.coin());

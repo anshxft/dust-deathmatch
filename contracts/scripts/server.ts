@@ -39,7 +39,7 @@ import http from "node:http";
 import path from "node:path";
 import { deployments, ethers, fhevm, network } from "hardhat";
 
-import { createArena } from "./arena";
+import { createArena, payBounty } from "./arena";
 import {
   clientIp,
   crateRefusal,
@@ -218,14 +218,14 @@ async function main() {
   const vault = vaultAddress ? await ethers.getContractAt("DustVault", vaultAddress) : null;
   // sealed crates and match rewards are optional too: without a deployment the /arena endpoints answer 503
   // a host without a deployment record or DUSTARENA_ADDRESS still gets the published Sepolia contract
-  const publishedArena = network.name === "sepolia" ? "0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827" : null;
+  const publishedArena = network.name === "sepolia" ? "0x014da3D94f7ea8f0CeA52eb8F4F432D413Cf408F" : null;
   const arenaAddress =
     env.DUSTARENA_ADDRESS?.trim() || (await deployments.getOrNull("DustArena"))?.address || publishedArena;
   const arenaContract = arenaAddress ? await ethers.getContractAt("DustArena", arenaAddress) : null;
   const coinAddress = arenaContract ? await arenaContract.coin() : null;
   const coinContract = coinAddress ? await ethers.getContractAt("DustCoin", coinAddress) : null;
   // the black market is bound to the published arena, so it is only offered alongside that arena
-  const publishedMarket = publishedArena && arenaAddress?.toLowerCase() === publishedArena.toLowerCase() ? "0x0a02eb350fAc2EE028FA405EeEc08708fD378fae" : null;
+  const publishedMarket = publishedArena && arenaAddress?.toLowerCase() === publishedArena.toLowerCase() ? "0x2a7Fd86D0b92d3201756E943d5CC3B2387fd7456" : null;
   const marketAddress =
     env.BLACKMARKET_ADDRESS?.trim() || (await deployments.getOrNull("BlackMarket"))?.address || publishedMarket;
   const marketContract = marketAddress && arenaContract ? await ethers.getContractAt("BlackMarket", marketAddress) : null;
@@ -297,11 +297,28 @@ async function main() {
         const ev = eventArgs(reveal.receipt, "BountiesRevealed");
         job.players = ev ? [...(ev.players as bigint[])].map(Number) : (await loot.getBountyPlayers(matchId)).map(Number);
       }
+      // the targets are out: pay the bounty. A failure here must not turn a good reveal into an error
+      if (arenaContract) {
+        job.bountyTx = await payBounty(arenaContract, serial, ownMatches, matchId).catch((e) => {
+          console.warn(`bounty for match ${matchId}: ${errorText(e)}`);
+          return undefined;
+        });
+      }
       job.status = "done";
     } catch (e) {
       job.status = "error";
       job.error = errorText(e);
     }
+  };
+
+  /** One end job per match, whether the browser or a settled kill map asks first. */
+  const startEnd = (matchId: number): Job => {
+    const existing = matchJobs.get(String(matchId));
+    if (existing) return existing;
+    const job: Job = { status: "pending" };
+    matchJobs.set(String(matchId), job);
+    void runEnd(matchId, job);
+    return job;
   };
 
   const runDaily = async (player: string, deadline: number, signature: string, job: Job) => {
@@ -407,8 +424,9 @@ async function main() {
         if (!ipLimits.take("matches", ip) || !takeMatchSlot()) return send(429, { error: "match limit reached for this hour, try later" });
         const out = await serial(async () => {
           const tx = await loot.startMatch(crates, players, rounds);
-          await tx.wait();
-          return { matchId: (await loot.matchCount()).toString(), tx: tx.hash };
+          // the id comes from this transaction's event: a load-balanced node can still report the previous count
+          const started = eventArgs(await tx.wait(), "MatchStarted");
+          return { matchId: String(started?.matchId ?? (await loot.matchCount())), tx: tx.hash };
         });
         ownMatches.set(Number(out.matchId), { crates, startedAt: arrivedAt });
         saveState(ownMatches);
@@ -442,12 +460,7 @@ async function main() {
         const b = await readBody(req);
         const matchId = intIn(b.matchId, 1, 1e9, "matchId");
         if (!ownMatches.has(matchId)) return send(404, { error: "unknown match" });
-        const existing = matchJobs.get(String(matchId));
-        if (existing) return send(200, existing);
-        const job: Job = { status: "pending" };
-        matchJobs.set(String(matchId), job);
-        void runEnd(matchId, job);
-        return send(200, job);
+        return send(200, startEnd(matchId));
       }
 
       if (req.method === "GET" && parts[0] === "match" && parts[2] === "result") {
@@ -488,6 +501,7 @@ async function main() {
           signature: signatureOf,
           deadline: deadlineOf,
           errorText,
+          onBountySettled: startEnd,
         });
         const reply = await arena(req.method ?? "GET", parts);
         return send(reply.code, reply.body);

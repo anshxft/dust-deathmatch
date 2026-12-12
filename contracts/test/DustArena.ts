@@ -5,7 +5,7 @@ import { expect } from "chai";
 import { ethers, fhevm } from "hardhat";
 import * as hre from "hardhat";
 
-import { DustArena, DustArena__factory, DustCoin } from "../types";
+import { DustArena, DustArena__factory, DustCoin, DustLoot, DustLoot__factory } from "../types";
 
 const MATCH = 7n;
 const coder = ethers.AbiCoder.defaultAbiCoder();
@@ -17,6 +17,7 @@ describe("DustArena", function () {
   let bob: HardhatEthersSigner;
   let arena: DustArena;
   let coin: DustCoin;
+  let loot: DustLoot;
   let arenaAddress: string;
   let coinAddress: string;
 
@@ -28,9 +29,10 @@ describe("DustArena", function () {
     const sig = await sign(who, await arena.ACTION_CRATE(), ["uint256", "uint256"], [match, index]);
     return arena.connect(operator).openCrate(who.address, match, index, sig);
   };
-  const settle = async (who: HardhatEthersSigner, kills: number, headshots: number, match = MATCH) => {
-    const sig = await sign(who, await arena.ACTION_SETTLE(), ["uint256", "uint8", "uint8"], [match, kills, headshots]);
-    return arena.connect(operator).settleMatch(who.address, match, kills, headshots, sig);
+  const settle = async (who: HardhatEthersSigner, kills: number, headshots: number, match = MATCH, hits = 0n) => {
+    const types = ["uint256", "uint8", "uint8", "uint256"];
+    const sig = await sign(who, await arena.ACTION_SETTLE(), types, [match, kills, headshots, hits]);
+    return arena.connect(operator).settleMatch(who.address, match, kills, headshots, hits, sig);
   };
   const claim = async (from: HardhatEthersSigner, to: string, signer = from) => {
     const deadline = (await time.latest()) + 600;
@@ -58,7 +60,9 @@ describe("DustArena", function () {
 
   beforeEach(async function () {
     const factory = (await ethers.getContractFactory("DustArena")) as DustArena__factory;
-    arena = await factory.connect(operator).deploy();
+    const lootFactory = (await ethers.getContractFactory("DustLoot")) as DustLoot__factory;
+    loot = await lootFactory.connect(operator).deploy();
+    arena = await factory.connect(operator).deploy(await loot.getAddress());
     arenaAddress = await arena.getAddress();
     coin = (await ethers.getContractAt("DustCoin", await arena.coin())) as unknown as DustCoin;
     coinAddress = await coin.getAddress();
@@ -142,6 +146,65 @@ describe("DustArena", function () {
       const crate = await arena.getCrate(alice.address, MATCH, 2);
       expect(crate.revealed).to.eq(true);
       expect(crate.tier).to.eq(await arena.tierOf(BigInt(proof.clearValues[handle as `0x${string}`] as bigint)));
+    });
+  });
+
+  describe("secret bounty", function () {
+    const PLAYERS = 10;
+    const ROUNDS = 3;
+    /** The signed kill map: 4 bits per (round, player index). */
+    const cell = (round: number, player: number, n: number) => BigInt(n) << BigInt((round * 16 + player) * 4);
+    const everyone = (n: number) => {
+      let map = 0n;
+      for (let r = 0; r < ROUNDS; r++) for (let p = 1; p < PLAYERS; p++) map += cell(r, p, n);
+      return map;
+    };
+    const startMatch = async () => {
+      await loot.startMatch(12, PLAYERS, ROUNDS);
+      return loot.matchCount();
+    };
+    const reveal = async (match: bigint) => {
+      await loot.endMatch(match);
+      const handles = [...(await loot.getBountyHandles(match))];
+      const proof = await fhevm.publicDecrypt(handles);
+      await loot.revealBounties(match, proof.abiEncodedClearValues, proof.decryptionProof);
+      return (await loot.getBountyPlayers(match)).map(Number);
+    };
+
+    it("pays a hidden bonus for the kills that landed on the revealed targets, once", async function () {
+      const match = await startMatch();
+      await settle(alice, 27, 0, match, everyone(1));
+      const before = await balance(alice);
+      const targets = await reveal(match);
+      const hits = BigInt(targets.filter((t) => t !== 0).length);
+      await expect(arena.connect(stranger).payBounty(alice.address, match))
+        .to.emit(arena, "BountyPaid")
+        .withArgs(alice.address, match, hits);
+      const bonus = (await balance(alice)) - before;
+      expect(bonus).to.be.gte(10n * hits).and.lt(25n * hits + 1n);
+      await expect(arena.payBounty(alice.address, match)).to.be.revertedWithCustomError(arena, "NoBounty");
+    });
+
+    it("refuses more bounty kills than the player's kills", async function () {
+      const match = await startMatch();
+      await expect(settle(alice, 26, 0, match, everyone(1))).to.be.revertedWithCustomError(arena, "TooManyKills");
+    });
+
+    it("cannot be paid before the targets are revealed", async function () {
+      const match = await startMatch();
+      await settle(alice, 27, 0, match, everyone(1));
+      await expect(arena.payBounty(alice.address, match)).to.be.revertedWithCustomError(arena, "BountyNotRevealed");
+    });
+
+    it("pays the kills but no bounty when the targets were already open, or the match is unknown", async function () {
+      const match = await startMatch();
+      await reveal(match);
+      await settle(alice, 27, 0, match, everyone(1));
+      await settle(alice, 27, 0, 999n, everyone(1));
+      expect((await arena.stats(alice.address)).matches).to.eq(2n);
+      for (const id of [match, 999n]) {
+        await expect(arena.payBounty(alice.address, id)).to.be.revertedWithCustomError(arena, "NoBounty");
+      }
     });
   });
 

@@ -22,9 +22,9 @@ describe("BlackMarket", function () {
   /** Coins for a player: one settled match of 30 kills pays 150 to 213. */
   const earn = async (who: HardhatEthersSigner, kills = 30) => {
     match += 1;
-    const params = ethers.keccak256(coder.encode(["uint256", "uint8", "uint8"], [match, kills, 0]));
+    const params = ethers.keccak256(coder.encode(["uint256", "uint8", "uint8", "uint256"], [match, kills, 0, 0]));
     const sig = await who.signMessage(ethers.getBytes(await arena.actionDigest(await arena.ACTION_SETTLE(), who.address, params)));
-    await arena.settleMatch(who.address, match, kills, 0, sig);
+    await arena.settleMatch(who.address, match, kills, 0, 0, sig);
   };
   const balance = async (who: HardhatEthersSigner) =>
     fhevm.userDecryptEuint(FhevmType.euint64, await coin.confidentialBalanceOf(who.address), await coin.getAddress(), who);
@@ -78,7 +78,8 @@ describe("BlackMarket", function () {
 
   beforeEach(async function () {
     [operator, stranger, alice] = await ethers.getSigners();
-    arena = (await (await ethers.getContractFactory("DustArena")).deploy()) as unknown as DustArena;
+    const loot = await (await ethers.getContractFactory("DustLoot")).deploy();
+    arena = (await (await ethers.getContractFactory("DustArena")).deploy(await loot.getAddress())) as unknown as DustArena;
     coin = (await ethers.getContractAt("DustCoin", await arena.coin())) as unknown as DustCoin;
     market = (await (await ethers.getContractFactory("BlackMarket")).deploy(await arena.getAddress())) as unknown as BlackMarket;
     marketAddress = await market.getAddress();

@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { ethers } from "ethers";
 
-import { ArenaDeps, createArena } from "../scripts/arena";
+import { ArenaDeps, createArena, payBounty } from "../scripts/arena";
 import {
   clientIp,
   crateRefusal,
@@ -96,7 +96,9 @@ describe("arena route: farming", function () {
     const matches = new Map<number, MatchInfo>();
     const limits = createIpLimits(() => time);
     let body: Record<string, unknown> = {};
+    const ended: number[] = [];
     const route = createArena({
+      onBountySettled: (matchId) => ended.push(matchId),
       arena: arena as unknown as ArenaDeps["arena"],
       matches,
       saveMatches: () => undefined,
@@ -112,13 +114,13 @@ describe("arena route: farming", function () {
       deadline: (v) => Number(v),
       errorText: String,
     });
-    const settle = async (matchId: number, kills: number) => {
-      const params = coder.encode(["uint256", "uint8", "uint8"], [matchId, kills, 0]);
+    const settle = async (matchId: number, kills: number, bountyKills = "0") => {
+      const params = coder.encode(["uint256", "uint8", "uint8", "uint256"], [matchId, kills, 0, bountyKills]);
       const signature = await player.signMessage(ethers.getBytes(digestOf(ethers.keccak256(params))));
-      body = { player: player.address, matchId, kills, headshots: 0, signature };
+      body = { player: player.address, matchId, kills, headshots: 0, bountyKills, signature };
       return route("POST", ["arena", "settle"]);
     };
-    return { matches, sent, settle, wait: (sec: number) => (time += sec * 1000) };
+    return { matches, sent, ended, settle, wait: (sec: number) => (time += sec * 1000) };
   }
 
   // the routes keep their jobs for the life of the process, so every test uses its own match ids
@@ -130,6 +132,103 @@ describe("arena route: farming", function () {
     s.wait(200);
     expect((await s.settle(9001, 50)).code).to.eq(200);
     expect(s.sent).to.deep.eq(["settle"]);
+  });
+
+  it("sends nothing for a kill map holding more kills than the match", async function () {
+    const s = server();
+    s.matches.set(9002, { crates: 12, startedAt: START });
+    s.wait(200);
+    expect(await s.settle(9002, 3, "68").then(() => "sent", () => "refused")).to.eq("refused"); // 0x44: 8 kills
+    expect(s.sent).to.deep.eq([]);
+    expect((await s.settle(9002, 8, "68")).code).to.eq(200);
+  });
+
+  it("pays a waiting bounty to the match's player after the reveal, and only then", async function () {
+    const sent: string[] = [];
+    const pending = new Map([["0xabc/1", 5n]]);
+    const arena = {
+      pendingBounty: async (who: string, id: number) => pending.get(`${who}/${id}`) ?? 0n,
+      payBounty: async (who: string, id: number) => {
+        sent.push(`${who}/${id}`);
+        return { hash: "0x9", wait: async () => undefined };
+      },
+    } as unknown as ArenaDeps["arena"];
+    const matches = new Map<number, MatchInfo>([
+      [1, { crates: 12, startedAt: START, player: "0xabc" }],
+      [2, { crates: 12, startedAt: START, player: "0xabc" }],
+      [3, { crates: 12, startedAt: START }],
+    ]);
+    const run = (id: number) => payBounty(arena, (fn) => fn(), matches, id);
+    expect(await run(1)).to.eq("0x9");
+    expect(await run(2)).to.eq(undefined);
+    expect(await run(3)).to.eq(undefined);
+    expect(sent).to.deep.eq(["0xabc/1"]);
+  });
+
+  it("takes a sealed crate's handles from its own transaction, not from a node that may lag", async function () {
+    const iface = new ethers.Interface([
+      "event SealedCrateOpened(address indexed player, uint256 indexed matchId, uint256 index, bytes32 roll, bytes32 coins)",
+    ]);
+    const word = (n: number) => ethers.toBeHex(n, 32);
+    const log = iface.encodeEventLog("SealedCrateOpened", [player.address, 9005, 0, word(7), word(8)]);
+    const arena = {
+      interface: iface,
+      ACTION_CRATE: async () => ethers.id("crate"),
+      actionDigest: async (_a: string, _p: string, params: string) => ethers.keccak256(params),
+      openCrate: async () => ({ hash: "0x1", wait: async () => ({ logs: [log] }) }),
+      getCrate: async () => ({ roll: word(0), coins: word(0) }),
+    } as unknown as ArenaDeps["arena"];
+    let body: Record<string, unknown> = {};
+    const route = createArena({
+      arena,
+      matches: new Map([[9005, { crates: 12, startedAt: START }]]),
+      saveMatches: () => undefined,
+      ip: "2.2.2.2",
+      limits: createIpLimits(() => START),
+      now: () => after(10),
+      serial: (fn) => fn(),
+      publicDecrypt: async () => ({ abiEncodedClearValues: "0x", decryptionProof: "0x" }),
+      readBody: async () => body,
+      intIn: (v) => Number(v),
+      address: (v) => String(v),
+      signature: (v) => String(v),
+      deadline: (v) => Number(v),
+      errorText: String,
+      onBountySettled: () => undefined,
+    });
+    const params = coder.encode(["uint256", "uint256"], [9005, 0]);
+    const signature = await player.signMessage(ethers.getBytes(ethers.keccak256(ethers.keccak256(params))));
+    body = { player: player.address, matchId: 9005, index: 0, signature };
+    await route("POST", ["arena", "crate"]);
+    await new Promise((r) => setTimeout(r, 10));
+    const job = (await route("GET", ["arena", "crate", player.address, "9005", "0"])).body as Record<string, unknown>;
+    expect([job.status, job.rollHandle, job.coinsHandle]).to.deep.eq(["done", word(7), word(8)]);
+  });
+
+  it("retries a bounty payment that a lagging node turned away", async function () {
+    let calls = 0;
+    const arena = {
+      pendingBounty: async () => 5n,
+      payBounty: async () => {
+        calls += 1;
+        if (calls < 3) throw new Error("execution reverted");
+        return { hash: "0x9", wait: async () => undefined };
+      },
+    } as unknown as ArenaDeps["arena"];
+    const matches = new Map<number, MatchInfo>([[1, { crates: 12, startedAt: START, player: "0xabc" }]]);
+    expect(await payBounty(arena, (fn) => fn(), matches, 1, 0)).to.eq("0x9");
+    expect(calls).to.eq(3);
+  });
+
+  it("asks for the reveal itself once a kill map is settled, so a closed tab keeps its bonus", async function () {
+    const s = server();
+    s.matches.set(9003, { crates: 12, startedAt: START });
+    s.matches.set(9004, { crates: 12, startedAt: START });
+    s.wait(200);
+    await s.settle(9003, 8, "68");
+    await s.settle(9004, 8);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(s.ended).to.deep.eq([9003]);
   });
 
   it("caps the kills one IP can be paid for in an hour", async function () {

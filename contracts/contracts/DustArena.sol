@@ -8,6 +8,16 @@ import { ECDSA } from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import { MessageHashUtils } from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
 import { DustCoin } from "./DustCoin.sol";
 
+/// @dev What the arena reads from {DustLoot}, which draws and reveals each match's secret bounty targets.
+interface IBountyMatches {
+    function matches(uint256 matchId)
+        external
+        view
+        returns (uint8 crateCount, uint8 playerCount, uint8 bountyRounds, bool ended, bool bountiesRevealed);
+
+    function getBountyPlayers(uint256 matchId) external view returns (uint8[] memory);
+}
+
 /**
  * @title DustArena
  * @notice Sealed loot crates and confidential match rewards for Cipher Gulch.
@@ -39,6 +49,9 @@ import { DustCoin } from "./DustCoin.sol";
  *   roll < 120  Rare       18.75 %   40 coins
  *   otherwise   Legendary   6.25 %  100 coins
  * Match reward: 5 per kill + 3 per headshot + a hidden 0-63 luck bonus.
+ * Bounty reward: 10-25 per kill on that round's secret target. The rate is hidden. The player signs how many
+ * kills they made on each player in each round, and the contract takes that only while {DustLoot} has not yet
+ * opened the targets, so nobody can write the numbers to fit them.
  */
 contract DustArena is ZamaEthereumConfig, Ownable {
     uint8 public constant ROLL_RANGE = 128;
@@ -48,6 +61,11 @@ contract DustArena is ZamaEthereumConfig, Ownable {
     uint8 public constant MAX_KILLS = 50;
     uint64 public constant COINS_PER_KILL = 5;
     uint64 public constant COINS_PER_HEADSHOT = 3;
+    uint64 public constant COINS_PER_BOUNTY_KILL = 10;
+    uint8 public constant BOUNTY_LUCK_RANGE = 16;
+    /// @dev A kill map is 4 bits for each (round, player index): bit offset (round * 16 + player) * 4.
+    uint256 public constant BOUNTY_MAP_ROUNDS = 4;
+    uint256 private constant PLAYER_SLOTS = 16;
 
     bytes32 public constant ACTION_CRATE = keccak256("DustArena.openCrate");
     bytes32 public constant ACTION_SETTLE = keccak256("DustArena.settleMatch");
@@ -69,6 +87,8 @@ contract DustArena is ZamaEthereumConfig, Ownable {
 
     /// @notice The reward token, deployed by this contract.
     DustCoin public immutable coin;
+    /// @notice Where the secret bounty targets live.
+    IBountyMatches public immutable loot;
     /// @notice The game server account. Changeable so its key can be rotated.
     address public operator;
 
@@ -84,6 +104,8 @@ contract DustArena is ZamaEthereumConfig, Ownable {
     mapping(address player => mapping(uint256 matchId => mapping(uint256 index => Crate))) private _crates;
     mapping(address player => euint64) private _lastReward;
     address[] private _roster;
+    /// @notice Signed kill map still waiting for its targets to be revealed; 0 when there is nothing to pay.
+    mapping(address player => mapping(uint256 matchId => uint256)) public pendingBounty;
 
     event OperatorChanged(address indexed operator);
     /// @notice The handles are ciphertexts: only `player` can decrypt them.
@@ -91,6 +113,7 @@ contract DustArena is ZamaEthereumConfig, Ownable {
     event MatchSettled(address indexed player, uint256 indexed matchId, uint8 kills, euint64 reward);
     event CrateRevealed(address indexed player, uint256 indexed matchId, uint256 index, uint8 roll, uint8 tier);
     event RewardsClaimed(address indexed from, address indexed to);
+    event BountyPaid(address indexed player, uint256 indexed matchId, uint256 hits);
 
     error NotOperator();
     error BadSignature();
@@ -104,13 +127,17 @@ contract DustArena is ZamaEthereumConfig, Ownable {
     error TooManyKills();
     error BadAddress();
     error NotReceiver();
+    error NoBounty();
+    error BountyNotRevealed();
 
     modifier onlyOperator() {
         if (msg.sender != operator) revert NotOperator();
         _;
     }
 
-    constructor() Ownable(msg.sender) {
+    constructor(IBountyMatches bountyMatches) Ownable(msg.sender) {
+        if (address(bountyMatches) == address(0)) revert BadAddress();
+        loot = bountyMatches;
         operator = msg.sender;
         coin = new DustCoin();
     }
@@ -150,20 +177,24 @@ contract DustArena is ZamaEthereumConfig, Ownable {
     /**
      * @notice Records a finished match on the public leaderboard and mints its encrypted reward.
      *         The match's crate rolls become publicly verifiable from this point.
+     * @param bountyKills Kills per (round, player index), 4 bits each. Kept for {payBounty} only while the
+     *        match's targets are still sealed; otherwise ignored, and the kills are paid all the same.
      * @param signature `player`'s signature over
-     *        actionDigest(ACTION_SETTLE, player, keccak256(abi.encode(matchId, kills, headshots))).
+     *        actionDigest(ACTION_SETTLE, player, keccak256(abi.encode(matchId, kills, headshots, bountyKills))).
      */
     function settleMatch(
         address player,
         uint256 matchId,
         uint8 kills,
         uint8 headshots,
+        uint256 bountyKills,
         bytes calldata signature
     ) external onlyOperator {
-        _checkSignature(ACTION_SETTLE, player, keccak256(abi.encode(matchId, kills, headshots)), signature);
+        _checkSignature(ACTION_SETTLE, player, keccak256(abi.encode(matchId, kills, headshots, bountyKills)), signature);
         if (kills > MAX_KILLS || headshots > kills) revert TooManyKills();
         if (settled[player][matchId]) revert MatchAlreadySettled();
         settled[player][matchId] = true;
+        if (bountyKills != 0) _keepBounty(player, matchId, kills, bountyKills);
 
         Stats storage s = stats[player];
         if (s.matches == 0) _roster.push(player);
@@ -183,6 +214,31 @@ contract DustArena is ZamaEthereumConfig, Ownable {
             if (opened & (1 << i) != 0) FHE.makePubliclyDecryptable(_crates[player][matchId][i].roll);
         }
         emit MatchSettled(player, matchId, kills, reward);
+    }
+
+    /**
+     * @notice Once the targets are revealed, mints a hidden 10-25 coins for each kill made on a round's target.
+     *         Anyone may call it: the coins only ever go to `player`.
+     */
+    function payBounty(address player, uint256 matchId) external {
+        uint256 map = pendingBounty[player][matchId];
+        if (map == 0) revert NoBounty();
+        uint8[] memory targets = loot.getBountyPlayers(matchId);
+        if (targets.length == 0) revert BountyNotRevealed();
+        delete pendingBounty[player][matchId];
+
+        uint64 hits;
+        for (uint256 round = 0; round < targets.length && round < BOUNTY_MAP_ROUNDS; round++) {
+            if (targets[round] < PLAYER_SLOTS) hits += uint64((map >> ((round * PLAYER_SLOTS + targets[round]) * 4)) & 15);
+        }
+        if (hits != 0) {
+            euint64 rate = FHE.add(FHE.asEuint64(FHE.randEuint8(BOUNTY_LUCK_RANGE)), COINS_PER_BOUNTY_KILL);
+            euint64 bonus = FHE.mul(rate, hits);
+            FHE.allowThis(bonus);
+            FHE.allow(bonus, player);
+            _pay(player, bonus);
+        }
+        emit BountyPaid(player, matchId, hits);
     }
 
     /// @notice After settlement anyone may publish a crate's roll with its KMS proof; the proof is checked here.
@@ -282,6 +338,15 @@ contract DustArena is ZamaEthereumConfig, Ownable {
             FHE.select(FHE.lt(roll, 96), FHE.asEuint8(20), FHE.select(FHE.lt(roll, 120), FHE.asEuint8(40), FHE.asEuint8(100)))
         );
         return FHE.asEuint64(FHE.add(base, FHE.randEuint8(CRATE_LUCK_RANGE)));
+    }
+
+    /// @dev The map may not hold more kills than the match, and counts only while the targets are still sealed.
+    function _keepBounty(address player, uint256 matchId, uint8 kills, uint256 map) private {
+        uint256 total;
+        for (uint256 rest = map; rest != 0; rest >>= 4) total += rest & 15;
+        if (total > kills) revert TooManyKills();
+        (, uint8 playerCount, , bool ended, ) = loot.matches(matchId);
+        if (playerCount != 0 && !ended) pendingBounty[player][matchId] = map;
     }
 
     function _pay(address player, euint64 amount) private {

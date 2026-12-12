@@ -34,7 +34,7 @@ The bots are code running in your browser. They never read the chain, so encrypt
 - **Play first, connect later.** A key made in your browser holds your rewards, so there is no popup mid-game. When you want them in your wallet, press **Claim to my wallet**; they move over still encrypted.
 - **Multiple game modes.** Quick Draw (5 minutes, first to 15 kills), Deathmatch (10 minutes, first to 30), High Noon (15 minutes, first to 50).
 - **On-chain fairness.** After a match, each opened crate's roll is published with a Zama KMS proof that the contract checks on-chain.
-- **Secret bounty.** Each match has three rounds with a hidden target each. After the match the targets are revealed and the result screen shows who hunted them. It pays no coins.
+- **Secret bounty.** Each match has three rounds with a hidden target each. After the match the targets are revealed and the result screen shows who hunted them. Each kill you made on that round's target pays 10 to 25 GULCH, at an encrypted random rate. You sign your kill counts before the targets are opened, and `DustArena` checks on-chain that they are still sealed, so the numbers cannot be written to fit.
 - **Daily vault.** A daily login reward and a 50-coin vault crate that grants a perk for your next match, with its own encrypted balance, separate from GULCH.
 
 ## How it works
@@ -89,7 +89,7 @@ The secret bounty of each round is `roll % playerCount`, with the roll uniform i
 | Contract | What it does | In the live game |
 |---|---|---|
 | `DustArena` | Sealed crates, the reward for a finished match, the public leaderboard, and moving your coins to a wallet. Creates `DustCoin`. | Yes: every crate, match reward, leaderboard and claim |
-| `DustLoot` | Draws the three encrypted bounty targets when a match starts and reveals them when it ends. It can also run crates with a public reveal. | Yes: every on-chain match starts and ends here (its match id is the one `DustArena` uses). Its crates are only the fallback if a sealed crate fails |
+| `DustLoot` | Draws the three encrypted bounty targets when a match starts and reveals them when it ends. It can also run crates with a public reveal. | Yes: every on-chain match starts and ends here (its match id is the one `DustArena` uses, and `DustArena` reads its targets to pay the bounty). Its crates are only the fallback if a sealed crate fails |
 | `DustVault` | Daily login coins and the lobby's vault crate, with its own encrypted balance. | Yes: the daily reward and vault crate in the lobby |
 | `BlackMarket` | Sealed offers for three cosmetic badges against the dealer's hidden price. | Yes: the Black market in the lobby |
 
@@ -97,13 +97,13 @@ Network: **Sepolia** (chain id 11155111)
 
 | Contract | Address | What is encrypted |
 |---|---|---|
-| `DustArena` | [`0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827`](https://sepolia.etherscan.io/address/0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827) | Crate rolls, crate coins, match rewards |
-| `DustCoin` (ERC-7984) | [`0x737fba13a348d322b37DF91b33e00A9A12ed68F4`](https://sepolia.etherscan.io/address/0x737fba13a348d322b37DF91b33e00A9A12ed68F4) | Balances, transfer amounts, total supply |
+| `DustArena` | [`0x014da3D94f7ea8f0CeA52eb8F4F432D413Cf408F`](https://sepolia.etherscan.io/address/0x014da3D94f7ea8f0CeA52eb8F4F432D413Cf408F) | Crate rolls, crate coins, match rewards, the bounty rate and bonus |
+| `DustCoin` (ERC-7984) | [`0xB677b2847563E5B79dF8025B3712E86aCc5191eC`](https://sepolia.etherscan.io/address/0xB677b2847563E5B79dF8025B3712E86aCc5191eC) | Balances, transfer amounts, total supply |
 | `DustLoot` | [`0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219`](https://sepolia.etherscan.io/address/0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219) | Secret bounty rolls (and crate rolls if `DustArena` is unreachable) |
-| `BlackMarket` | [`0x0a02eb350fAc2EE028FA405EeEc08708fD378fae`](https://sepolia.etherscan.io/address/0x0a02eb350fAc2EE028FA405EeEc08708fD378fae) | Offers, the dealer's price, the amount paid |
+| `BlackMarket` | [`0x2a7Fd86D0b92d3201756E943d5CC3B2387fd7456`](https://sepolia.etherscan.io/address/0x2a7Fd86D0b92d3201756E943d5CC3B2387fd7456) | Offers, the dealer's price, the amount paid |
 | `DustVault` | [`0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17`](https://sepolia.etherscan.io/address/0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17) | Daily login coins and their balance |
 
-`DustArena`, `DustCoin` and `BlackMarket` source is verified on Sourcify: [DustArena](https://repo.sourcify.dev/11155111/0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827), [DustCoin](https://repo.sourcify.dev/11155111/0x737fba13a348d322b37DF91b33e00A9A12ed68F4), [BlackMarket](https://repo.sourcify.dev/11155111/0x0a02eb350fAc2EE028FA405EeEc08708fD378fae).
+`DustArena`, `DustCoin` and `BlackMarket` source is verified on Sourcify: [DustArena](https://repo.sourcify.dev/11155111/0x014da3D94f7ea8f0CeA52eb8F4F432D413Cf408F), [DustCoin](https://repo.sourcify.dev/11155111/0xB677b2847563E5B79dF8025B3712E86aCc5191eC), [BlackMarket](https://repo.sourcify.dev/11155111/0x2a7Fd86D0b92d3201756E943d5CC3B2387fd7456).
 
 Source: [contracts/contracts](contracts/contracts). Function reference: [contracts/README.md](contracts/README.md). Deployment history: [contracts/DEPLOYMENTS.md](contracts/DEPLOYMENTS.md).
 
@@ -113,7 +113,8 @@ Source: [contracts/contracts](contracts/contracts). Function reference: [contrac
 - Once a match is settled its crate tiers are public, so an observer can estimate roughly what you earned. The exact amounts stay hidden behind the random bonuses.
 - On the black market, who made an offer, for which badge, and whether it sold are public. So a sale tells an observer only that the buyer paid at least the badge's lowest price.
 - A claim whose receiver is a contract (the black market) can only be sent by that contract, so nobody can front-run it. Claims to a wallet can be relayed by anyone, but the coins only go where you signed. A contract wallet such as a Safe cannot receive a claim; a normal wallet, including one delegated under EIP-7702, can.
-- **Kill and headshot counts come from the game client.** A chain cannot watch a browser, so a modified client can lie about them. The contract caps them at 50 and accepts each match once. They are visible in the transaction data.
+- **Kill and headshot counts come from the game client.** A chain cannot watch a browser, so a modified client can lie about them. The contract caps them at 50 and accepts each match once. They are visible in the transaction data. The same goes for how many of them were on each player, which the bounty bonus uses: a modified client cannot aim them, because the targets are still sealed when they are signed, but it earns a bonus on kills it made up.
+- Anyone can ask the server to end a match by its number. That opens its targets early and costs that player the bounty bonus (never the match reward).
 - The game server makes farming slow, not impossible: it refuses a result that arrives sooner than the match could have been played, paces crate opens, and caps matches, crates and rewarded kills per IP address. A script can still earn about what a fast player earns, several IP addresses raise the caps, and the counters reset when the server restarts. These rules live in the server, not in the contracts.
 - The server holds the operator key, pays gas and decides which requests to relay, so it can refuse or delay you. In `DustArena`, `DustVault` and `BlackMarket` it cannot act in your name (each request needs your signature) and it cannot decrypt your values. In `DustLoot` it alone starts, opens and ends matches, but cannot choose what is inside.
 - If the chain or relayer is unavailable, the game keeps working and labels those results as not verified.

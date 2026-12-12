@@ -39,9 +39,9 @@ const CRATE_ODDS: Array<[string, string]> = [
 const CONTRACTS: Array<[string, string]> = [
   ['DustLoot (match crates, bounty)', '0x1ab0c71FcA20A7a12b75e31576Af99A615f7A219'],
   ['DustVault v2 (coins, vault crates)', '0x2E3CE9a96d38E46304E817A4aF5f27960Af12a17'],
-  ['DustArena (sealed crates, rewards)', '0x7a1188aDEa9400d72d5D89CA11F5Ccf99Ac24827'],
-  ['DustCoin (ERC-7984 reward coin)', '0x737fba13a348d322b37DF91b33e00A9A12ed68F4'],
-  ['BlackMarket (sealed offers)', '0x0a02eb350fAc2EE028FA405EeEc08708fD378fae'],
+  ['DustArena (sealed crates, rewards)', '0x014da3D94f7ea8f0CeA52eb8F4F432D413Cf408F'],
+  ['DustCoin (ERC-7984 reward coin)', '0xB677b2847563E5B79dF8025B3712E86aCc5191eC'],
+  ['BlackMarket (sealed offers)', '0x2a7Fd86D0b92d3201756E943d5CC3B2387fd7456'],
 ]
 
 function Heading({ children }: { children: ReactNode }) {
@@ -273,7 +273,7 @@ export function ZamaPanel() {
       </ul>
       <div className="mt-2">
         <Fold title="Crates">Drawn with Zama's on-chain randomness. Only you can open the result during the match, and anyone can verify it afterwards.</Fold>
-        <Fold title="Bounty">One player is marked each round, revealed after the match.</Fold>
+        <Fold title="Bounty">One player is marked each round, revealed after the match. Each kill you made on the mark pays 10 to 25 sealed GULCH.</Fold>
         <Fold title="Coins">Only your own key can decrypt your balance. The leaderboard shows kills, never coins.</Fold>
         <Fold title="Black market">Your offer is encrypted before it leaves your browser. The contract compares it with a locked price; only sold or not sold goes public.</Fold>
         <Fold title="Odds">

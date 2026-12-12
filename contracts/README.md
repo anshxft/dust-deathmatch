@@ -17,16 +17,19 @@ Sepolia addresses: [DEPLOYMENTS.md](DEPLOYMENTS.md).
 | Crate roll | Encrypted, only the opener; public with a KMS proof after the match | Nobody should know your loot while you play, and anyone should be able to check it afterwards |
 | Crate coins, match reward, balance | Encrypted, only the player | A public balance tells everyone who is rich |
 | Kills, matches, which crates were opened | Public | The leaderboard |
+| Bounty rate and bonus | Encrypted, only the player can read the bonus | Same reason as any reward |
+| Kills per player per round (the bounty kill map) | Public, signed before the targets open | The contract counts the hits from it |
 
 | Function | Who | What |
 |---|---|---|
 | `openCrate(player, matchId, index, signature)` | operator, with the player's signature | Draws roll and coins with FHE randomness, mints the coins |
-| `settleMatch(player, matchId, kills, headshots, signature)` | operator, with the player's signature | Updates the leaderboard, mints the encrypted reward, makes that match's crate rolls publicly decryptable |
+| `settleMatch(player, matchId, kills, headshots, bountyKills, signature)` | operator, with the player's signature | Updates the leaderboard, mints the encrypted reward, makes that match's crate rolls publicly decryptable |
+| `payBounty(player, matchId)` | anyone, after `DustLoot` reveals the targets, once | Mints 10 to 25 coins (hidden rate) for each kill on a round's target |
 | `revealCrate(player, matchId, index, clearRoll, proof)` | anyone, after settlement | Checks the KMS proof and publishes the tier |
 | `claim(from, to, deadline, signature)` | anyone holding `from`'s signature; only `to` itself when `to` is a contract | Moves all of `from`'s coins to `to`, still encrypted |
 | `setOperator(address)` | owner | Rotates the game server key |
 
-Deploy: `npx hardhat deploy --network sepolia --tags DustArena`. Tests: `test/DustArena.ts`.
+Deploy: `npx hardhat deploy --network sepolia --tags DustArena` (takes the `DustLoot` address from `DUSTLOOT_ADDRESS` or its deployment record; check `loot()` afterwards). Tests: `test/DustArena.ts`.
 
 ## BlackMarket
 
