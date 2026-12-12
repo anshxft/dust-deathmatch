@@ -12,14 +12,19 @@
 import { ethers } from "hardhat";
 
 import type { DustArena } from "../types";
+import { crateRefusal, IpLimits, MatchInfo, settleRefusal } from "./limits";
 
 type Job = { status: "pending" | "done" | "error"; [k: string]: unknown };
 type Reply = { code: number; body: unknown };
 
 export type ArenaDeps = {
   arena: DustArena;
-  /** matchId -> crate count, for the matches this server started */
-  matches: Map<number, number>;
+  /** the matches this server started */
+  matches: Map<number, MatchInfo>;
+  saveMatches: () => void;
+  ip: string;
+  limits: IpLimits;
+  now?: () => number;
   serial: <T>(fn: () => Promise<T>) => Promise<T>;
   publicDecrypt: (handles: string[]) => Promise<{ abiEncodedClearValues: string; decryptionProof: string }>;
   readBody: () => Promise<Record<string, unknown>>;
@@ -40,8 +45,6 @@ let claimTimes: number[] = [];
 const crateJobs = new Map<string, Job>();
 const settleJobs = new Map<string, Job>();
 const claimJobs = new Map<string, Job>();
-/** One player per match, so a single match id cannot be farmed with many throw-away keys. */
-const matchPlayer = new Map<number, string>();
 let board: { at: number; entries: { address: string; kills: number }[] } = { at: 0, entries: [] };
 
 const ok = (body: unknown): Reply => ({ code: 200, body });
@@ -68,25 +71,31 @@ export function createArena(d: ArenaDeps) {
     return ok(job);
   };
 
-  const claimMatch = (matchId: number, player: string) => {
-    const owner = matchPlayer.get(matchId);
-    if (owner && owner !== player) return false;
-    matchPlayer.set(matchId, player);
+  const now = d.now ?? Date.now;
+  /** One player per match, so a single match id cannot be farmed with many throw-away keys. */
+  const claimMatch = (match: MatchInfo, player: string) => {
+    if (match.player && match.player !== player) return false;
+    match.player = player;
+    d.saveMatches();
     return true;
   };
 
   const openCrate = async (b: Record<string, unknown>): Promise<Reply> => {
     const player = d.address(b.player);
     const matchId = d.intIn(b.matchId, 1, 1e9, "matchId");
-    const crates = d.matches.get(matchId);
-    if (crates === undefined) return fail(404, "unknown match");
-    const index = d.intIn(b.index, 0, crates - 1, "index");
+    const match = d.matches.get(matchId);
+    if (!match) return fail(404, "unknown match");
+    const index = d.intIn(b.index, 0, match.crates - 1, "index");
     const signature = d.signature(b.signature);
     const key = `${player}/${matchId}/${index}`;
     const existing = crateJobs.get(key);
     if (existing && existing.status !== "error") return ok(existing);
     await checkSigned(await arena.ACTION_CRATE(), player, ["uint256", "uint256"], [matchId, index], signature);
-    if (!claimMatch(matchId, player)) return fail(403, "this match belongs to another player");
+    if (!claimMatch(match, player)) return fail(403, "this match belongs to another player");
+    const tooFast = crateRefusal(match, index, now());
+    if (tooFast) return fail(429, tooFast);
+    if (!d.limits.take("crates", d.ip)) return fail(429, "crate limit reached for this hour, try later");
+    match.asked!.add(index);
     return start(crateJobs, key, async (job) => {
       job.tx = await d.serial(async () => {
         const tx = await arena.openCrate(player, matchId, index, signature);
@@ -122,7 +131,8 @@ export function createArena(d: ArenaDeps) {
   const settle = async (b: Record<string, unknown>): Promise<Reply> => {
     const player = d.address(b.player);
     const matchId = d.intIn(b.matchId, 1, 1e9, "matchId");
-    if (!d.matches.has(matchId)) return fail(404, "unknown match");
+    const match = d.matches.get(matchId);
+    if (!match) return fail(404, "unknown match");
     const kills = d.intIn(b.kills, 0, 50, "kills");
     const headshots = d.intIn(b.headshots, 0, kills, "headshots");
     const signature = d.signature(b.signature);
@@ -130,7 +140,14 @@ export function createArena(d: ArenaDeps) {
     const existing = settleJobs.get(key);
     if (existing && existing.status !== "error") return ok(existing);
     await checkSigned(await arena.ACTION_SETTLE(), player, ["uint256", "uint8", "uint8"], [matchId, kills, headshots], signature);
-    if (!claimMatch(matchId, player)) return fail(403, "this match belongs to another player");
+    if (!claimMatch(match, player)) return fail(403, "this match belongs to another player");
+    if (match.acceptedKills === undefined || kills > match.acceptedKills) {
+      const tooSoon = settleRefusal(match.startedAt, kills, now());
+      if (tooSoon) return fail(429, tooSoon);
+      if (!d.limits.take("kills", d.ip, kills)) return fail(429, "reward limit reached for this hour, try later");
+      match.acceptedKills = kills;
+      d.saveMatches();
+    }
     return start(settleJobs, key, async (job) => {
       job.tx = await d.serial(async () => {
         const tx = await arena.settleMatch(player, matchId, kills, headshots, signature);

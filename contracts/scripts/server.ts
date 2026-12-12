@@ -25,6 +25,8 @@
  *   GET  /vault/daily/:player                  -> { status, streak?, tx?, error? }
  *   POST /vault/crate {player,deadline,signature}  -> { status: "pending", key }   (then poll GET /vault/crate/:key)
  *   GET  /vault/crate/:key                     -> { status, result?, tier?, openTx?, revealTx?, error? }
+ *  Farming: a match cannot be settled or emptied of crates faster than it could be played, and each IP has an
+ *  hourly budget of matches, crates and rewarded kills (see limits.ts).
  *  `player` is the player's address. Each vault action carries the player's personal_sign signature over
  *  DustVault.actionDigest(action, player, nonce, deadline); the contract checks it, the server pre-checks it so a
  *  bad request never costs gas. Balances are encrypted to the player alone: the browser decrypts them itself.
@@ -38,6 +40,14 @@ import path from "node:path";
 import { deployments, ethers, fhevm, network } from "hardhat";
 
 import { createArena } from "./arena";
+import {
+  clientIp,
+  crateRefusal,
+  createIpLimits,
+  MatchInfo,
+  parseMatches,
+  serializeMatches,
+} from "./limits";
 import { createMarket } from "./market";
 
 const env = process.env;
@@ -97,8 +107,9 @@ function takeVaultCrateSlot(player: string): boolean {
   return true;
 }
 const matchJobs = new Map<string, Job>();
-/** Matches this server started -> crate count. Only these can have crates opened or be ended. */
+/** Matches this server started. Only these can have crates opened or be ended. */
 const ownMatches = loadState();
+const ipLimits = createIpLimits();
 let matchStarts: number[] = [];
 const hits = new Map<string, number[]>();
 
@@ -143,19 +154,17 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Started matches (id -> crate count) survive a restart so in-progress games can still open crates and end. */
-function loadState(): Map<number, number> {
+/** Started matches survive a restart (with their start time) so in-progress games can still open crates and end. */
+function loadState(): Map<number, MatchInfo> {
   try {
-    const raw = JSON.parse(fs.readFileSync(STATE_FILE, "utf8")) as { matches?: [number, number][] };
-    return new Map((raw.matches ?? []).filter(([id, n]) => Number.isInteger(id) && Number.isInteger(n)));
+    return parseMatches(fs.readFileSync(STATE_FILE, "utf8"), Date.now());
   } catch {
     return new Map();
   }
 }
-function saveState(matches: Map<number, number>) {
+function saveState(matches: Map<number, MatchInfo>) {
   try {
-    // keep the newest 200: older matches are long over
-    fs.writeFileSync(STATE_FILE, JSON.stringify({ matches: [...matches].slice(-200) }));
+    fs.writeFileSync(STATE_FILE, serializeMatches(matches));
   } catch (e) {
     console.warn(`could not save ${STATE_FILE}: ${(e as Error).message}`);
   }
@@ -349,6 +358,9 @@ async function main() {
   };
 
   const server = http.createServer(async (req, res) => {
+    // a match is timed from here, before any waiting on the chain
+    const arrivedAt = Date.now();
+    const ip = clientIp(req.headers, req.socket.remoteAddress);
     const origin = req.headers.origin ?? "";
     if (ALLOWED_ORIGINS.has(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Access-Control-Allow-Headers", "content-type");
@@ -358,10 +370,7 @@ async function main() {
       res.end(JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
     };
     if (req.method === "OPTIONS") return send(204, {});
-    if (req.method === "POST") {
-      const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "").split(",")[0].trim();
-      if (rateLimited(ip)) return send(429, { error: "too many requests, slow down" });
-    }
+    if (req.method === "POST" && rateLimited(ip)) return send(429, { error: "too many requests, slow down" });
 
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -394,13 +403,14 @@ async function main() {
         const crates = intIn(b.crates, 1, MAX_CRATES_PER_MATCH, "crates");
         const players = intIn(b.players, 2, 16, "players");
         const rounds = intIn(b.rounds, 0, 10, "rounds");
-        if (!takeMatchSlot()) return send(429, { error: "match limit reached for this hour, try later" });
+        // per IP first, so one caller cannot use up the hour for everyone
+        if (!ipLimits.take("matches", ip) || !takeMatchSlot()) return send(429, { error: "match limit reached for this hour, try later" });
         const out = await serial(async () => {
           const tx = await loot.startMatch(crates, players, rounds);
           await tx.wait();
           return { matchId: (await loot.matchCount()).toString(), tx: tx.hash };
         });
-        ownMatches.set(Number(out.matchId), crates);
+        ownMatches.set(Number(out.matchId), { crates, startedAt: arrivedAt });
         saveState(ownMatches);
         return send(200, out);
       }
@@ -408,12 +418,16 @@ async function main() {
       if (req.method === "POST" && url.pathname === "/crate/open") {
         const b = await readBody(req);
         const matchId = intIn(b.matchId, 1, 1e9, "matchId");
-        const crateCount = ownMatches.get(matchId);
-        if (crateCount === undefined) return send(404, { error: "unknown match" });
-        const index = intIn(b.index, 0, crateCount - 1, "index");
+        const match = ownMatches.get(matchId);
+        if (!match) return send(404, { error: "unknown match" });
+        const index = intIn(b.index, 0, match.crates - 1, "index");
         const key = `${matchId}/${index}`;
         const existing = crateJobs.get(key);
         if (existing) return send(200, existing);
+        const tooFast = crateRefusal(match, index, arrivedAt);
+        if (tooFast) return send(429, { error: tooFast });
+        if (!ipLimits.take("crates", ip)) return send(429, { error: "crate limit reached for this hour, try later" });
+        match.asked!.add(index);
         const job: Job = { status: "pending" };
         crateJobs.set(key, job);
         void runCrate(matchId, index, job);
@@ -463,6 +477,9 @@ async function main() {
         const arena = createArena({
           arena: arenaContract,
           matches: ownMatches,
+          saveMatches: () => saveState(ownMatches),
+          ip,
+          limits: ipLimits,
           serial,
           publicDecrypt: publicDecryptWithRetry,
           readBody: () => readBody(req),
